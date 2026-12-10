@@ -97,6 +97,10 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit, onTest: () -> Un
                     }
                     Button(onClick = { launcher.launch(permissions.toTypedArray()) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.allow_permissions)) }
                     OutlinedButton(onClick = { openSetupSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.enable_detection)) }
+                    OutlinedButton(onClick = {
+                        openSetupSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_info)) }
+                    Text(stringResource(R.string.accessibility_restricted_help))
                     Text(stringResource(R.string.permission_denied_help))
                 }
                 2 -> BatteryGuidance()

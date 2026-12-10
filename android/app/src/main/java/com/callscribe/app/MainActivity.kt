@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -124,7 +126,14 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AppLanguage { CallScribeTheme { CallScribeApp() } } }
+        setContent {
+            // AppLanguage supplies a configuration-wrapped Context. Provide
+            // the ActivityResultRegistry owner explicitly so launchers remain
+            // valid even when release shrinking changes context lookup.
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides this@MainActivity) {
+                AppLanguage { CallScribeTheme { CallScribeApp() } }
+            }
+        }
     }
 }
 

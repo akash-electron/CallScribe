@@ -87,8 +87,11 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Temporary launch-safety workaround: the minified release crashes
+            // at startup with No ActivityResultRegistryOwner. The proper R8
+            // fix is tracked in android/R8-TODO.md.
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -27,6 +27,10 @@ The wizard includes the optional localized Shizuku guide and can be deferred.
 permission and component status. It never copies calls, caller names/numbers,
 tokens, addresses, fingerprints, file contents or custom device identifiers.
 
+### Play Protect and Accessibility on Android 13+
+
+On some phones in India, Play Protect may show **“Blocked to protect your device”** for a sideloaded APK that uses Accessibility. Review that warning only when you downloaded the APK from a source you trust. Android 13 and later can also show **Restricted setting** when Accessibility is requested by a sideloaded app. Open **Settings → Apps → CallScribe → App info**, tap **⋮ → Allow restricted settings**, then return to **Accessibility** and enable **CallScribe call detection**. The first-run wizard has an **Open App info** button for this path.
+
 ## Apps and caller rules
 
 Settings has independent checkboxes for WhatsApp, WhatsApp Business, normal phone calls, Telegram, Google Meet (both supported package names) and Signal. WhatsApp, WhatsApp Business and phone calls are selected initially. Accessibility receives events only from the selected packages, with the filter updated when selection changes. Selecting no apps keeps a restrictive empty-selection filter. Normal calls use Android's protected phone-state broadcast, with action/state validation and sender validation when Android supplies its identity.
@@ -128,8 +132,9 @@ Until accessibility confirms the speaker control, the recording notification say
 ## Release builds and signing
 
 From `android/`, run `./gradlew assembleRelease testDebugUnitTest`. Without signing
-credentials this produces an **unsigned** release APK, with R8 minification and
-resource shrinking enabled. It builds locally without making a keystore.
+credentials this produces an **unsigned** release APK. Release minification and
+resource shrinking are temporarily disabled because of the startup crash tracked in
+[`R8-TODO.md`](R8-TODO.md); the build still works locally without making a keystore.
 `./gradlew packageReleaseApk` also copies the APK to
 `app/build/outputs/releases/CallScribe-Android.apk`. An unsigned APK needs signing
 before installation; use `assembleDebug` for an installable local debug build.

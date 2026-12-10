@@ -17,6 +17,8 @@
     <string name="not_granted">Not granted</string>
     <string name="allow_permissions">Allow permissions</string>
     <string name="enable_detection">Enable call detection</string>
+    <string name="open_app_info">Open App info</string>
+    <string name="accessibility_restricted_help">If Play Protect says “Blocked to protect your device”, review the warning only if you trust this APK. On Android 13+, if Accessibility is blocked for a sideloaded app, open App info, tap ⋮ → Allow restricted settings, then return to Accessibility settings.</string>
     <string name="permission_denied_help">If a permission is blocked, open Android Settings → Apps → CallScribe → Permissions. You can continue and grant access later.</string>
     <string name="background_recording">Background recording</string>
     <string name="allow_background">Allow background recording</string>

@@ -1,0 +1,67 @@
+name: Android release smoke
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  release-launch:
+    name: Launch release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
+
+      - name: Create throwaway release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/callscribe-smoke.jks" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname 'CN=CallScribe CI,O=CallScribe,C=IN'
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          CALLSCRIBE_KEYSTORE_PATH: ${{ runner.temp }}/callscribe-smoke.jks
+          CALLSCRIBE_KEYSTORE_PASSWORD: android
+          CALLSCRIBE_KEY_ALIAS: androiddebugkey
+          CALLSCRIBE_KEY_PASSWORD: android
+          CALLSCRIBE_REQUIRE_SIGNING: 'true'
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Launch release APK on API 34 emulator
+        uses: ReactiveCircus/android-emulator-runner@ed009f5318f15b1cf93a191b856c4f1748a2d4c1 # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb logcat -c
+            python3 android/scripts/smoke_release.py \
+              android/app/build/outputs/apk/release/app-release.apk \
+              --serial "${ANDROID_SERIAL:-emulator-5554}" \
+              --output-dir "$RUNNER_TEMP/callscribe-release-smoke"

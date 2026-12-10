@@ -17,6 +17,8 @@
     <string name="not_granted">अनुमति नहीं मिली</string>
     <string name="allow_permissions">अनुमति दें</string>
     <string name="enable_detection">कॉल पहचान चालू करें</string>
+    <string name="open_app_info">App info खोलें</string>
+    <string name="accessibility_restricted_help">अगर Play Protect “Blocked to protect your device” दिखाए, तो चेतावनी तभी स्वीकार करें जब आपको इस APK पर भरोसा हो। Android 13+ में sideload किए ऐप की Accessibility बंद हो तो App info खोलें, ⋮ → Allow restricted settings चुनें और फिर Accessibility सेटिंग्स में लौटें।</string>
     <string name="permission_denied_help">अनुमति बंद हो तो Android सेटिंग्स → ऐप → CallScribe → अनुमतियाँ खोलें। अभी आगे बढ़कर बाद में भी अनुमति दे सकते हैं।</string>
     <string name="background_recording">बैकग्राउंड रिकॉर्डिंग</string>
     <string name="allow_background">बैकग्राउंड रिकॉर्डिंग की अनुमति दें</string>
