@@ -3,44 +3,45 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import platform
 import subprocess
 import threading
 import time
 from typing import Any, Callable
 
+from .app_catalog import APPS, DEFAULT_APPS, app_for_process
 
-CALL_APPS_WINDOWS = ("whatsapp", "chrome", "msedge", "zoom", "teams")
-CALL_APPS_MAC = ("WhatsApp", "zoom.us", "Google Chrome", "Microsoft Teams", "FaceTime")
+logger = logging.getLogger(__name__)
 
 
-def _windows_registry_call_active() -> bool:
+CALL_APPS_WINDOWS = tuple(alias for app in APPS for alias in app.windows)
+CALL_APPS_MAC = tuple(alias for app in APPS for alias in app.mac)
+
+
+def _windows_active_apps(selected: tuple[str, ...] = DEFAULT_APPS) -> set[str]:
     if platform.system() != "Windows":
-        return False
+        return set()
     try:
         import winreg
     except ImportError:
-        return False
+        return set()
     path = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as root:
-            for scope in ("NonPackaged", "Packaged"):
-                try:
-                    with winreg.OpenKey(root, scope) as group:
-                        if _registry_tree_has_call(group, winreg):
-                            return True
-                except OSError:
-                    continue
+            # Store apps may be direct children of microphone; classic apps
+            # live below NonPackaged. Traverse both shapes from the root.
+            return _registry_active_apps(root, winreg, selected)
     except OSError:
-        return False
-    return False
+        return set()
 
 
-def _registry_tree_has_call(key: Any, winreg: Any) -> bool:
+def _registry_active_apps(key: Any, winreg: Any, selected: tuple[str, ...] = DEFAULT_APPS) -> set[str]:
+    active = set()
     try:
         count = winreg.QueryInfoKey(key)[0]
     except OSError:
-        return False
+        return active
     for index in range(count):
         try:
             name = winreg.EnumKey(key, index)
@@ -49,13 +50,21 @@ def _registry_tree_has_call(key: Any, winreg: Any) -> bool:
                     stopped, _ = winreg.QueryValueEx(child, "LastUsedTimeStop")
                 except OSError:
                     stopped = None
-                if stopped == 0 and any(app in name.lower() for app in CALL_APPS_WINDOWS):
-                    return True
-                if _registry_tree_has_call(child, winreg):
-                    return True
+                app = app_for_process(name, "Windows")
+                if stopped == 0 and app and app.id in selected:
+                    active.add(app.id)
+                active.update(_registry_active_apps(child, winreg, selected))
         except OSError:
             continue
-    return False
+    return active
+
+
+def _registry_tree_has_call(key: Any, winreg: Any, selected: tuple[str, ...] = DEFAULT_APPS) -> bool:
+    return bool(_registry_active_apps(key, winreg, selected))
+
+
+def _windows_registry_call_active(selected: tuple[str, ...] = DEFAULT_APPS) -> bool:
+    return bool(_windows_active_apps(selected))
 
 
 def _mac_running_apps() -> set[str]:
@@ -67,14 +76,15 @@ def _mac_running_apps() -> set[str]:
             capture_output=True,
             text=True,
             check=False,
+            timeout=3,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return set()
     return {item.strip() for item in result.stdout.split(",") if item.strip()}
 
 
 def mac_default_input_running() -> bool:
-    """Query CoreAudio's ``DeviceIsRunningSomewhere`` when available.
+    """Check the default input and every input device via CoreAudio.
 
     The AudioObject API is intentionally wrapped defensively: macOS versions
     and Python architectures expose slightly different CoreAudio symbols.  A
@@ -85,8 +95,10 @@ def mac_default_input_running() -> bool:
         return False
     try:
         core = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
-        get_default = core.AudioObjectGetPropertyData
-        get_default.restype = ctypes.c_int32
+        get_data = core.AudioObjectGetPropertyData
+        get_data.restype = ctypes.c_int32
+        get_size = core.AudioObjectGetPropertyDataSize
+        get_size.restype = ctypes.c_int32
         class AudioObjectPropertyAddress(ctypes.Structure):
             _fields_ = [
                 ("mSelector", ctypes.c_uint32),
@@ -94,40 +106,112 @@ def mac_default_input_running() -> bool:
                 ("mElement", ctypes.c_uint32),
             ]
 
-        # kAudioObjectSystemObject=1, kAudioHardwarePropertyDefaultInputDevice=87
-        address = AudioObjectPropertyAddress(87, 0, 0)
+        fourcc = lambda value: int.from_bytes(value.encode("ascii"), "big")
+        global_scope = fourcc("glob")
+        address = AudioObjectPropertyAddress(fourcc("dIn "), global_scope, 0)
         device = ctypes.c_uint32()
         size = ctypes.c_uint32(ctypes.sizeof(device))
-        status = get_default(1, ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(device))
-        if status != 0:
-            return False
-        # kAudioDevicePropertyDeviceIsRunningSomewhere=2003, global scope=0
-        running_address = AudioObjectPropertyAddress(2003, 0, 0)
-        running = ctypes.c_uint32()
-        size = ctypes.c_uint32(ctypes.sizeof(running))
-        status = get_default(device, ctypes.byref(running_address), 0, None, ctypes.byref(size), ctypes.byref(running))
-        return status == 0 and bool(running.value)
+        candidates = []
+        if get_data(1, ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(device)) == 0 and device.value:
+            candidates.append(device.value)
+        address = AudioObjectPropertyAddress(fourcc("dev#"), global_scope, 0)
+        size = ctypes.c_uint32()
+        if get_size(1, ctypes.byref(address), 0, None, ctypes.byref(size)) == 0 and 0 < size.value <= 65536:
+            devices = (ctypes.c_uint32 * (size.value // 4))()
+            if get_data(1, ctypes.byref(address), 0, None, ctypes.byref(size), devices) == 0:
+                candidates.extend(devices)
+        for device_id in dict.fromkeys(candidates):
+            streams = AudioObjectPropertyAddress(fourcc("stm#"), fourcc("inpt"), 0)
+            size = ctypes.c_uint32()
+            if get_size(device_id, ctypes.byref(streams), 0, None, ctypes.byref(size)) != 0 or size.value == 0:
+                continue
+            running_address = AudioObjectPropertyAddress(fourcc("gone"), global_scope, 0)
+            running = ctypes.c_uint32()
+            size = ctypes.c_uint32(ctypes.sizeof(running))
+            if get_data(device_id, ctypes.byref(running_address), 0, None, ctypes.byref(size), ctypes.byref(running)) == 0 and running.value:
+                return True
+        return False
     except (AttributeError, OSError, TypeError):
         return False
 
 
-def auto_call_active() -> bool:
+def auto_call_active(selected: tuple[str, ...] = DEFAULT_APPS) -> bool:
     if platform.system() == "Windows":
-        return _windows_registry_call_active()
+        return _windows_registry_call_active(selected)
     if platform.system() == "Darwin":
-        return mac_default_input_running() and bool(_mac_running_apps() & set(CALL_APPS_MAC))
+        attributed = _mac_active_input_apps()
+        if attributed is not None:
+            return bool(attributed & set(selected))
+        return mac_default_input_running() and detected_app_id(selected) is not None
     return False
 
 
-def detected_app_name() -> str | None:
+def detected_app_id(selected: tuple[str, ...] = DEFAULT_APPS) -> str | None:
     if platform.system() == "Darwin":
-        names = {"WhatsApp": "WhatsApp", "zoom.us": "Zoom", "Google Chrome": "Meet",
-                 "Microsoft Teams": "Teams", "FaceTime": "FaceTime"}
+        attributed = _mac_active_input_apps()
+        if attributed is not None:
+            return next((app.id for app in APPS if app.id in selected and app.id in attributed), None)
         running = _mac_running_apps()
-        return next((label for name, label in names.items() if name in running), None)
+        return next((app.id for app in APPS if app.id in selected and any(name in running for name in app.mac)), None)
     if platform.system() == "Windows":
-        return "Call"
+        active = _windows_active_apps(selected)
+        return next((app.id for app in APPS if app.id in active), None)
     return None
+
+
+def _mac_active_input_apps() -> set[str] | None:
+    """On recent macOS, attribute input activity to the calling process.
+
+    This prevents our own capture from keeping a mic-only call alive forever,
+    and prevents an unselected app's microphone from triggering a selected app.
+    Older macOS versions fall back to device activity plus running apps.
+    """
+    try:
+        core = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+        proc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        proc.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        proc.proc_pidpath.restype = ctypes.c_int
+        fourcc = lambda value: int.from_bytes(value.encode(), "big")
+
+        class Address(ctypes.Structure):
+            _fields_ = [("selector", ctypes.c_uint32), ("scope", ctypes.c_uint32), ("element", ctypes.c_uint32)]
+
+        def read_uint(device: int, selector: str) -> int | None:
+            address = Address(fourcc(selector), fourcc("glob"), 0)
+            value, size = ctypes.c_uint32(), ctypes.c_uint32(4)
+            status = core.AudioObjectGetPropertyData(device, ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(value))
+            return value.value if status == 0 else None
+
+        address = Address(fourcc("prs#"), fourcc("glob"), 0)
+        size = ctypes.c_uint32()
+        if core.AudioObjectGetPropertyDataSize(1, ctypes.byref(address), 0, None, ctypes.byref(size)) != 0 or size.value > 65536:
+            return None
+        processes = (ctypes.c_uint32 * (size.value // 4))()
+        if core.AudioObjectGetPropertyData(1, ctypes.byref(address), 0, None, ctypes.byref(size), processes) != 0:
+            return None
+        active = set()
+        for process in processes:
+            if not read_uint(process, "piri"):
+                continue
+            pid = read_uint(process, "ppid")
+            if not pid:
+                continue
+            path = ctypes.create_string_buffer(4096)
+            if proc.proc_pidpath(pid, path, len(path)) > 0:
+                parts = path.value.decode("utf-8", "replace").split("/")
+                for name in [part[:-4] for part in parts if part.endswith(".app")] + parts[-1:]:
+                    app = app_for_process(name, "Darwin")
+                    if app:
+                        active.add(app.id)
+                        break
+        return active
+    except (AttributeError, OSError, TypeError):
+        return None
+
+
+def detected_app_name(selected: tuple[str, ...] = DEFAULT_APPS) -> str | None:
+    app_id = detected_app_id(selected)
+    return next((app.label for app in APPS if app.id == app_id), None)
 
 
 class AutoDetector:
@@ -135,12 +219,13 @@ class AutoDetector:
 
     def __init__(
         self,
-        on_start: Callable[[], None],
+        on_start: Callable[[], bool | None],
         on_stop: Callable[[], None],
         poll_seconds: float = 3.0,
         active_fn: Callable[[], bool] = auto_call_active,
         stop_fn: Callable[[], bool] | None = None,
         stop_on_inactive: bool = True,
+        on_error: Callable[[str, Exception], None] | None = None,
     ) -> None:
         self.on_start = on_start
         self.on_stop = on_stop
@@ -148,15 +233,31 @@ class AutoDetector:
         self.active_fn = active_fn
         self.stop_fn = stop_fn
         self.stop_on_inactive = stop_on_inactive
+        self.on_error = on_error
         self._running = False
         self._stop = threading.Event()
         self.thread: threading.Thread | None = None
 
     def tick(self) -> bool:
+        try:
+            return self._tick()
+        except Exception as exc:
+            operation = "stop" if self._running else "start"
+            self._report_error(operation, exc)
+            return self._running
+
+    def _report_error(self, operation: str, exc: Exception) -> None:
+        logger.error("Auto-detect %s failed: %s", operation, exc, exc_info=True)
+        if self.on_error:
+            try:
+                self.on_error(operation, exc)
+            except Exception:
+                logger.exception("Auto-detect error reporting failed")
+
+    def _tick(self) -> bool:
         active = bool(self.active_fn())
         if active and not self._running:
-            self.on_start()
-            self._running = True
+            self._running = self.on_start() is not False
         elif self._running and (
             (self.stop_fn and self.stop_fn()) or (self.stop_on_inactive and not active)
         ):
@@ -166,12 +267,7 @@ class AutoDetector:
 
     def run(self) -> None:
         while not self._stop.is_set():
-            try:
-                self.tick()
-            except Exception:
-                # A device may be unavailable during setup. Retry on the next
-                # poll instead of losing the detection thread permanently.
-                pass
+            self.tick()
             self._stop.wait(self.poll_seconds)
 
     def start(self) -> None:
@@ -186,8 +282,11 @@ class AutoDetector:
         if self.thread:
             self.thread.join(timeout=max(1.0, self.poll_seconds + 1))
         if self._running:
-            self.on_stop()
-            self._running = False
+            try:
+                self.on_stop()
+                self._running = False
+            except Exception as exc:
+                self._report_error("stop", exc)
 
 
 __all__ = ["AutoDetector", "auto_call_active", "mac_default_input_running"]

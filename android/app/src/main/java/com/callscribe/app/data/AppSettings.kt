@@ -34,7 +34,7 @@ class AppSettings(context: Context) {
 
     var rules: RecordingRules
         get() {
-            val json = JSONObject(prefs.getString("rules", "{}").orEmpty())
+            val json = runCatching { JSONObject(prefs.getString("rules", "{}").orEmpty()) }.getOrDefault(JSONObject())
             val entries = json.optJSONArray("entries") ?: JSONArray()
             return RecordingRules(
                 mode = RuleMode.entries.find { it.name == json.optString("mode") } ?: RuleMode.EVERYONE,

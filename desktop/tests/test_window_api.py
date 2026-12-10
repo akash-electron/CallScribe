@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import json
 from pathlib import Path
+from unittest.mock import patch
 import threading
 import time
 import wave
@@ -17,7 +18,16 @@ from callscribe.processing import CallProcessor
 from callscribe.server import CallScribeHTTPServer
 from callscribe.summarizer import SummaryGenerator
 from callscribe.transcription import Segment
-from test_server import multipart, request
+from test_server import multipart, request as raw_request, validate_wav
+
+
+def request(port, method, path, body=None, headers=None):
+    # Success-path UI tests explicitly send the launch secret. Security tests
+    # use raw_request and verify that an unauthenticated client is rejected.
+    return raw_request(port, method, path, body, {**_auth.get(port, {}), **(headers or {})})
+
+
+_auth = {}
 
 
 SUMMARY = """## Short summary
@@ -74,9 +84,12 @@ def running_server(tmp_path, controller=None):
     server = CallScribeHTTPServer(("127.0.0.1", 0), config, processor, controller=controller)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    _auth[server.server_port] = {"X-CallScribe-UI": server.ui_secret, "X-CallScribe-Token": config.upload_token}
     try:
-        yield server
+        with patch("callscribe.uploads.probe_audio", validate_wav):
+            yield server
     finally:
+        _auth.pop(server.server_port, None)
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
@@ -164,7 +177,8 @@ def test_settings_save_validates_and_round_trips_all_values(server, tmp_path):
     original_config = server.config.config_path
     settings = {"model": "small", "ollama_model": 'custom:"quoted"', "summary_provider": "claude",
                 "call_notes_dir": str(tmp_path / "new notes"), "watch_folders": [str(tmp_path / "phone")],
-                "server_port": 9876, "upload_token": 'test-"token"', "auto_detect": True}
+                "server_port": 9876, "upload_token": 'test-"token"', "auto_detect": True,
+                "upload_max_mb": 200, "upload_rate_per_minute": 10, "audio_retention_days": 0}
     status, data = json_request(server, "PUT", "/api/settings", settings)
     assert status == 200
     assert data["restart_required"]
@@ -189,11 +203,12 @@ def test_settings_save_validates_and_round_trips_all_values(server, tmp_path):
 ])
 def test_invalid_settings_are_atomic(server, tmp_path, values, key):
     before = server.config.settings()
+    original_config = server.config.config_path.read_bytes()
     status, data = json_request(server, "PUT", "/api/settings", values)
     assert status == 400
     assert key in data["errors"]
     assert server.config.settings() == before
-    assert not server.config.config_path.exists()
+    assert server.config.config_path.read_bytes() == original_config
 
 
 def test_delete_requires_confirmation_and_moves_note_and_audio_to_trash(server, tmp_path):
@@ -299,7 +314,9 @@ def test_pairing_uses_actual_port_and_local_qr(server, monkeypatch):
     assert status == 200
     assert pairing["ip"] == "192.168.1.42"
     assert pairing["port"] == server.server_port
-    assert json.loads(pairing["qr_payload"]) == {"address": f"192.168.1.42:{server.server_port}", "token": "pairing-test-token"}
+    assert json.loads(pairing["qr_payload"]) == {"v": 1, "host": "192.168.1.42", "port": server.server_port,
+                                                "token": "pairing-test-token", "sha256": pairing["sha256"]}
+    assert pairing["url"].startswith("https://")
     status, qr, content_type = request(server.server_port, "GET", "/api/pairing/qr")
     assert status == 200
     assert b"<svg" in qr and content_type == "image/svg+xml"

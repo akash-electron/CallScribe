@@ -1,27 +1,37 @@
-"""Phone upload API and the loopback-only desktop UI, on one HTTP server."""
+"""Certificate-pinned HTTPS for phones and a separate secret-protected local UI."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 from datetime import datetime
-from email.parser import BytesParser
-from email.policy import default
+import hmac
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 import ipaddress
 import json
+import logging
 from pathlib import Path
+import secrets
+import ssl
 import threading
+import time
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
 import uuid
 
-from .audio import AUDIO_EXTENSIONS, RecordingFiles
+from .audio import RecordingFiles
 from .config import Config, SettingsValidationError
 from . import diagnostics
 from .notes import NotesRepository
 from .processing import CallProcessor, ProcessResult
+from .privacy import retain_audio
+from .rules import RecordingRules
+from .tls import ensure_identity
+from .uploads import UploadLimiter, UploadTooLarge, receive_audio
+from .model_downloads import OllamaPull
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -72,11 +82,27 @@ class JobStore:
 class CallScribeHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    block_on_close = False
 
     def __init__(self, server_address: tuple[str, int], config: Config,
-                 processor: CallProcessor | None = None, controller: Any = None) -> None:
+                 processor: CallProcessor | None = None, controller: Any = None, *,
+                 lan: bool = False, service: CallScribeHTTPServer | None = None,
+                 tls_context: ssl.SSLContext | None = None) -> None:
+        if tls_context is None and server_address[0] not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("Plain HTTP may listen only on loopback. Use make_server for LAN HTTPS.")
+        if lan and tls_context is None:
+            raise ValueError("The phone listener requires HTTPS.")
         self.config = config
         self.config.ensure_dirs()
+        if not config.config_path.exists():
+            config.save()
+        self.lan = lan
+        self.service = service or self
+        self.ui_secret = secrets.token_urlsafe(32)
+        self.lan_server: CallScribeHTTPServer | None = None
+        self.lan_thread: threading.Thread | None = None
+        self.upload_limiter = UploadLimiter()
+        self._last_retention = float("-inf")
         self.processor = processor or CallProcessor(config)
         self.controller = controller
         self.notes = NotesRepository(config)
@@ -84,9 +110,43 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self._processing_lock = threading.Lock()
         self.mutation_lock = threading.RLock()
         self._active_job: str | None = None
-        if isinstance(self.processor, CallProcessor):
+        self.ollama_pull = OllamaPull()
+        if service is None and isinstance(self.processor, CallProcessor):
             self.processor.on_stage = self._stage_changed
         super().__init__(server_address, CallScribeRequestHandler)
+        if tls_context:
+            self.socket = tls_context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+
+    @property
+    def phone_port(self) -> int:
+        return self.lan_server.server_port if self.lan_server else self.server_port
+
+    def start_lan(self) -> None:
+        if self.lan_server and not self.lan_thread:
+            self.lan_thread = threading.Thread(target=self.lan_server.serve_forever, name="callscribe-https", daemon=True)
+            self.lan_thread.start()
+
+    def shutdown(self) -> None:
+        if self.lan_thread and self.lan_thread.is_alive():
+            self.lan_server.shutdown()
+            self.lan_thread.join(timeout=2)
+        super().shutdown()
+
+    def server_close(self) -> None:
+        if self.lan_server:
+            self.lan_server.server_close()
+        super().server_close()
+
+    def service_actions(self) -> None:
+        if self.service is not self or time.monotonic() - self._last_retention < 3600:
+            return
+        self._last_retention = time.monotonic()
+        with self.mutation_lock:
+            protected = [job.path for job in self.jobs.all() if job.status == "processing"]
+            recorder = getattr(self.controller, "recorder", None)
+            if recorder and recorder.is_recording and recorder.files:
+                protected.extend((recorder.files.you, recorder.files.them, recorder.files.mixed))
+            retain_audio(self.config.call_notes_dir, self.config.audio_retention_days, protected=protected)
 
     def _stage_changed(self, stage: str, _app_name: str) -> None:
         if self._active_job:
@@ -102,6 +162,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 self.jobs.update(job.id, status="ready", result=result)
                 return result
             except Exception as exc:
+                logger.exception("Call processing failed")
                 self.jobs.update(job.id, status="error", error=str(exc))
                 return None
             finally:
@@ -193,7 +254,10 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
             text = "Summarizing" if active.stage == "summarizing" else "Transcribing"
         else:
             text = "Idle"
+        download = getattr(getattr(self.processor, "transcriber", None), "download", None)
         return {**state, "text": text, "processing_count": len(jobs), "whisper_model": self.config.model,
+                "downloads": {"whisper": download.snapshot() if download else None,
+                              "ollama": self.ollama_pull.progress.snapshot()},
                 "error": getattr(self.controller, "last_error", None)}
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
@@ -217,13 +281,39 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                     if old.model != self.config.model:
                         self.processor.transcriber = WhisperTranscriber(self.config.model, self.config.fallback_model, self.config.language)
                     self.processor.summarizer = SummaryGenerator(self.config)
-            return {"settings": self.config.settings(), "restart_required": self.config.server_port != self.server_port,
-                    "active_port": self.server_port}
+            return {"settings": self.config.settings(), "restart_required": self.config.server_port not in {0, self.phone_port},
+                    "active_port": self.phone_port}
+
+    def save_rules(self, value: dict[str, Any]) -> dict[str, Any]:
+        rules = RecordingRules.from_dict(value)
+        with self.mutation_lock:
+            if self.status()["recording"]:
+                raise RuntimeError("Stop recording before changing recording rules.")
+            updated = replace(self.config, rules=rules)
+            updated.save()
+            self.config.rules = rules
+            if self.controller:
+                self.controller.rules_changed()
+            return rules.as_dict()
 
 
 class CallScribeRequestHandler(BaseHTTPRequestHandler):
     server: CallScribeHTTPServer
     protocol_version = "HTTP/1.1"
+    server_version = "CallScribe"
+    sys_version = ""
+
+    @property
+    def app(self) -> CallScribeHTTPServer:
+        return self.server.service
+
+    def setup(self) -> None:
+        self.request.settimeout(20)
+        super().setup()
+
+    def handle_one_request(self) -> None:
+        self._upload_checked = False
+        super().handle_one_request()
 
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -235,7 +325,12 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        if status >= 400:
+            self.close_connection = True
+            self.send_header("Connection", "close")
+        if status == 429:
+            self.send_header("Retry-After", "60")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -246,15 +341,22 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(value, ensure_ascii=False).encode("utf-8"))
 
     def _authorized(self) -> bool:
-        expected = self.server.config.upload_token
-        return not expected or self.headers.get("X-CallScribe-Token") == expected
+        expected = self.app.config.upload_token
+        supplied = self.headers.get("X-CallScribe-Token", "")
+        return bool(expected and supplied and hmac.compare_digest(supplied.encode(), expected.encode()))
+
+    def _require_token(self) -> bool:
+        if self._authorized():
+            return True
+        self._json(401, {"error": "invalid token"})
+        return False
 
     def _local(self) -> bool:
-        host = urlparse("http://" + self.headers.get("Host", "")).hostname
-        origin = self.headers.get("Origin")
-        allowed = {"127.0.0.1", "localhost", "::1"}
         try:
-            local = ipaddress.ip_address(self.client_address[0]).is_loopback and host in allowed
+            host = urlparse("http://" + self.headers.get("Host", "")).hostname
+            origin = self.headers.get("Origin")
+            allowed = {"127.0.0.1", "localhost", "::1"}
+            local = not self.server.lan and ipaddress.ip_address(self.client_address[0]).is_loopback and host in allowed
             if origin:
                 parsed = urlparse(origin)
                 local = local and parsed.scheme == "http" and parsed.hostname in allowed and parsed.port == self.server.server_port
@@ -264,10 +366,28 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.FORBIDDEN, {"error": "Desktop controls are available only on this computer."})
         return local
 
+    def _ui(self) -> bool:
+        if not self._local():
+            return False
+        supplied = self.headers.get("X-CallScribe-UI", "")
+        if not hmac.compare_digest(supplied.encode(), self.app.ui_secret.encode()):
+            self._json(401, {"error": "Open CallScribe from its desktop window to access these controls."})
+            return False
+        return True
+
+    def _content_length(self) -> int:
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get("Transfer-Encoding") or len(lengths) != 1:
+            raise ValueError("One Content-Length header is required; chunked requests are not supported.")
+        length = int(lengths[0])
+        if length <= 0:
+            raise ValueError("A non-empty request body is required.")
+        return length
+
     def _body_json(self) -> dict[str, Any]:
         if self.headers.get_content_type() != "application/json":
             raise ValueError("application/json is required.")
-        length = int(self.headers.get("Content-Length", "0"))
+        length = self._content_length()
         if not 0 < length <= 64 * 1024:
             raise ValueError("Invalid settings request size.")
         value = json.loads(self.rfile.read(length))
@@ -278,6 +398,8 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
     def _error(self, exc: Exception) -> None:
         if isinstance(exc, SettingsValidationError):
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "errors": exc.errors})
+        elif isinstance(exc, UploadTooLarge):
+            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": str(exc)})
         elif isinstance(exc, FileNotFoundError):
             self._json(HTTPStatus.NOT_FOUND, {"error": "Unknown call or missing audio."})
         elif isinstance(exc, (ValueError, UnicodeError)):
@@ -294,10 +416,18 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"status": "ok"})
             return
         if path.startswith("/notes/"):
-            self._legacy_note(unquote(path[len("/notes/"):]))
+            if self._require_token():
+                self._legacy_note(unquote(path[len("/notes/"):]))
+            return
+        if path.startswith("/sync/"):
+            if self._require_token():
+                if path == "/sync/rules":
+                    self._json(200, {"rules": self.app.config.rules.as_dict()})
+                else:
+                    self._json(404, {"error": "not found"})
             return
         if path.startswith("/api/"):
-            if not self._local():
+            if not self._ui():
                 return
             try:
                 self._api_get(path, parse_qs(parsed.query))
@@ -315,9 +445,15 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _legacy_note(self, note_id: str) -> None:
-        job = self.server.jobs.get(note_id)
-        if job is None:
+        if not note_id or Path(note_id).name != note_id or note_id in {".", ".."} or "\\" in note_id:
             self._json(404, {"error": "unknown note"})
+            return
+        job = self.app.jobs.get(note_id)
+        if job is None:
+            try:
+                self._send(200, self.app.notes.find(note_id).read_bytes(), "text/markdown; charset=utf-8")
+            except FileNotFoundError:
+                self._json(404, {"error": "unknown note"})
         elif job.status == "processing":
             self._json(202, {"id": note_id, "status": "processing"})
         elif job.status == "error":
@@ -331,17 +467,21 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
 
     def _api_get(self, path: str, query: dict[str, list[str]]) -> None:
         if path == "/api/calls":
-            self._json(200, {"calls": self.server.calls(query.get("q", query.get("search", [""]))[0])})
+            self._json(200, {"calls": self.app.calls(query.get("q", query.get("search", [""]))[0])})
         elif path == "/api/settings":
-            self._json(200, {"settings": self.server.config.settings(), "active_port": self.server.server_port,
-                             "restart_required": self.server.config.server_port != self.server.server_port})
+            self._json(200, {"settings": self.app.config.settings(), "active_port": self.app.phone_port,
+                             "restart_required": self.app.config.server_port not in {0, self.app.phone_port}})
+        elif path == "/api/rules":
+            from .app_catalog import APPS
+            self._json(200, {"rules": self.app.config.rules.as_dict(),
+                             "apps": [{"id": app.id, "label": app.label} for app in APPS]})
         elif path == "/api/status":
-            self._json(200, self.server.status())
+            self._json(200, self.app.status())
         elif path == "/api/diagnostics":
-            self._json(200, {"ollama": diagnostics.ollama_status(self.server.config),
-                             "loopback": diagnostics.loopback_status(self.server.config)})
+            self._json(200, {"ollama": diagnostics.ollama_status(self.app.config),
+                             "loopback": diagnostics.loopback_status(self.app.config)})
         elif path in {"/api/pairing", "/api/pairing/qr"}:
-            pairing = diagnostics.pairing_info(self.server.config, self.server.server_port)
+            pairing = diagnostics.pairing_info(self.app.config, self.app.phone_port)
             if path.endswith("/qr"):
                 self._send(200, diagnostics.pairing_qr(pairing["qr_payload"]), "image/svg+xml")
             else:
@@ -351,10 +491,10 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
             if len(parts) in {4, 5} and parts[1:3] == ["api", "calls"]:
                 note_id = unquote(parts[3])
                 if len(parts) == 4:
-                    self._json(200, self.server.call(note_id))
+                    self._json(200, self.app.call(note_id))
                 elif parts[4] == "audio":
-                    note = self.server.notes.find(note_id)
-                    audio = self.server.notes.audio_files(note)
+                    note = self.app.notes.find(note_id)
+                    audio = self.app.notes.audio_files(note)
                     if not audio:
                         raise FileNotFoundError()
                     self._audio(audio[0])
@@ -415,8 +555,7 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path.rstrip("/")
         if path == "/upload":
-            if not self._authorized():
-                self._json(401, {"error": "invalid token"})
+            if not self._require_token():
                 return
             try:
                 self._upload()
@@ -435,29 +574,60 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         self._mutation(urlparse(self.path).path.rstrip("/"))
 
     def _mutation(self, path: str) -> None:
+        if path.startswith("/sync/"):
+            if not self._require_token():
+                return
+            try:
+                if path == "/sync/rules" and self.command == "PUT":
+                    value = self._body_json()
+                    self._json(200, {"rules": self.app.save_rules(value.get("rules", value))})
+                else:
+                    self._json(404, {"error": "not found"})
+            except Exception as exc:
+                self._error(exc)
+            return
         if not path.startswith("/api/"):
             self._json(404, {"error": "not found"})
             return
-        if not self._local():
+        if not self._ui():
             return
         try:
             if path == "/api/import" and self.command == "POST":
                 self._upload(desktop=True)
             elif path == "/api/settings" and self.command in {"PUT", "PATCH", "POST"}:
-                self._json(200, self.server.save_settings(self._body_json()))
+                self._json(200, self.app.save_settings(self._body_json()))
+            elif path == "/api/settings/token/regenerate" and self.command == "POST":
+                self._json(200, self.app.save_settings({"upload_token": secrets.token_urlsafe(32)}))
+            elif path == "/api/models/ollama/pull" and self.command == "POST":
+                self._body_json()
+                self._json(202, self.app.ollama_pull.start(self.app.config.ollama_url, self.app.config.ollama_model))
+            elif path == "/api/rules" and self.command in {"PUT", "PATCH"}:
+                value = self._body_json()
+                if self.command == "PATCH":
+                    value = {**self.app.config.rules.as_dict(), **value}
+                self._json(200, {"rules": self.app.save_rules(value.get("rules", value))})
+            elif path == "/api/permissions/screen-recording" and self.command == "POST":
+                from .callers import screen_recording_permission
+                self._json(200, {"granted": screen_recording_permission(request=True)})
+            elif path == "/api/consent" and self.command == "POST":
+                if self.app.controller is None:
+                    raise RuntimeError("Open the desktop app to answer call prompts.")
+                values = self._body_json()
+                self.app.controller.resolve_consent(values.get("id"), values.get("decision"))
+                self._json(200, self.app.status())
             elif path in {"/api/recording/start", "/api/recording/stop"} and self.command == "POST":
-                if self.server.controller is None:
+                if self.app.controller is None:
                     raise RuntimeError("Start callscribe app to use recording controls.")
-                with self.server.mutation_lock:
+                with self.app.mutation_lock:
                     if path.endswith("/start"):
                         values = self._body_json()
-                        app_name = values.get("app_name", self.server.config.app_name)
+                        app_name = values.get("app_name", self.app.config.app_name)
                         if not isinstance(app_name, str) or not app_name.strip() or len(app_name) > 100:
                             raise ValueError("Enter a call app name.")
-                        self.server.controller.start_recording(app_name.strip())
+                        self.app.controller.start_recording(app_name.strip())
                     else:
-                        self.server.controller.stop_recording()
-                self._json(200, self.server.status())
+                        self.app.controller.stop_recording()
+                self._json(200, self.app.status())
             else:
                 self._call_mutation(path)
         except Exception as exc:
@@ -471,80 +641,97 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         note_id = unquote(parts[3])
         action = parts[4] if len(parts) == 5 else ""
         if action in {"resummarize", "resummarise"} and self.command == "POST":
-            self.server.resummarize(note_id)
-            self._json(202, self.server.call(note_id))
+            self.app.resummarize(note_id)
+            self._json(202, self.app.call(note_id))
         elif not action and self.command == "DELETE":
             if self._body_json().get("confirmed") is not True:
                 raise ValueError("Confirm moving this call to Trash first.")
-            with self.server.mutation_lock:
-                job = self.server.jobs.get(note_id)
+            with self.app.mutation_lock:
+                job = self.app.jobs.get(note_id)
                 if job and job.status == "processing":
                     raise RuntimeError("Wait for this call to finish processing before deleting it.")
-                self.server.notes.trash(note_id)
-                self.server.jobs.remove(note_id)
+                self.app.notes.trash(note_id)
+                self.app.jobs.remove(note_id)
             self._json(200, {"id": note_id, "status": "trashed"})
         elif action == "actions" and self.command in {"PATCH", "POST"}:
             values = self._body_json()
-            with self.server.mutation_lock:
-                job = self.server.jobs.get(note_id)
+            with self.app.mutation_lock:
+                job = self.app.jobs.get(note_id)
                 if job and job.status == "processing":
                     raise RuntimeError("Wait for the summary to finish before editing action items.")
-                self._json(200, self.server.notes.set_action(note_id, values.get("index"), values.get("checked")))
+                self._json(200, self.app.notes.set_action(note_id, values.get("index"), values.get("checked")))
         elif action == "reveal" and self.command == "POST":
             from .tray import reveal_file
 
-            reveal_file(self.server.notes.find(note_id))
+            reveal_file(self.app.notes.find(note_id))
             self._json(200, {"status": "opened"})
         else:
             self._json(404, {"error": "not found"})
 
     def _upload(self, desktop: bool = False) -> None:
-        content_type = self.headers.get("Content-Type", "")
-        if not content_type.lower().startswith("multipart/form-data"):
-            raise ValueError("multipart/form-data is required")
-        length = int(self.headers.get("Content-Length", "0"))
-        if length <= 0 or length > 512 * 1024 * 1024:
-            raise ValueError("invalid upload size")
-        body = self.rfile.read(length)
-        if len(body) != length:
-            raise ValueError("The audio upload was interrupted.")
-        message = BytesParser(policy=default).parsebytes(
-            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode() + body
-        )
-        parts = message.get_payload()
-        if not isinstance(parts, list):
-            raise ValueError("file field is required")
-        upload = next((part for part in parts if part.get_param("name", header="content-disposition") == "file" and part.get_filename()), None)
-        if upload is None:
-            raise ValueError("file field is required")
-        filename = Path(str(upload.get_filename()).replace("\\", "/")).name
-        suffix = Path(filename).suffix.lower()
-        if suffix not in AUDIO_EXTENSIONS:
-            raise ValueError("unsupported audio type")
-        content = upload.get_payload(decode=True) or b""
-        if not content:
-            raise ValueError("The audio file is empty.")
-        with self.server.mutation_lock:
+        if not getattr(self, "_upload_checked", False) and not self._upload_preflight():
+            return
+        destination, filename = receive_audio(self.rfile, self._content_length(), self.headers.get("Content-Type", ""),
+            self.app.config.working_dir / "uploads", self.app.config.upload_max_mb * 1024 * 1024)
+        with self.app.mutation_lock:
             note_id = uuid.uuid4().hex
-            upload_dir = self.server.config.working_dir / "uploads"
-            upload_dir.mkdir(parents=True, exist_ok=True)
-            destination = upload_dir / f"{note_id}{suffix}"
-            destination.write_bytes(content)
-            self.server.submit_file(destination, app_name=Path(filename).stem if desktop else "Phone", note_id=note_id)
+            self.app.submit_file(destination, app_name=Path(filename).stem if desktop else "Phone", note_id=note_id)
         self._json(200, {"id": note_id})
+
+    def _upload_preflight(self) -> bool:
+        try:
+            length = self._content_length()
+            if length > self.app.config.upload_max_mb * 1024 * 1024 + 64 * 1024:
+                raise UploadTooLarge(f"Upload limit is {self.app.config.upload_max_mb} MB.")
+            if not self.app.upload_limiter.allow(self.client_address[0], self.app.config.upload_rate_per_minute):
+                self._json(429, {"error": "Too many uploads. Try again in a minute."})
+                return False
+            self._upload_checked = True
+            return True
+        except Exception as exc:
+            self._error(exc)
+            return False
+
+    def handle_expect_100(self) -> bool:
+        path = urlparse(self.path).path.rstrip("/")
+        if path == "/upload":
+            if not self._require_token() or not self._upload_preflight():
+                return False
+        elif path.startswith("/api/"):
+            if not self._ui():
+                return False
+            if path == "/api/import" and not self._upload_preflight():
+                return False
+        elif path.startswith("/sync/") and not self._require_token():
+            return False
+        return super().handle_expect_100()
 
 
 def make_server(config: Config | None = None, processor: CallProcessor | None = None,
                 controller: Any = None) -> CallScribeHTTPServer:
     config = config or Config.load()
-    return CallScribeHTTPServer((config.server_host, config.server_port), config, processor, controller)
+    config.ensure_dirs()
+    # The config location stays stable when the notes folder changes, so the
+    # paired certificate must stay there too.
+    identity = ensure_identity(config.config_path.parent)
+    ui = CallScribeHTTPServer(("127.0.0.1", config.ui_port), config, processor, controller)
+    try:
+        ui.lan_server = CallScribeHTTPServer((config.server_host, config.server_port), config, ui.processor, controller,
+                                            lan=True, service=ui, tls_context=identity.context())
+    except Exception:
+        ui.server_close()
+        raise
+    return ui
 
 
 def serve(config: Config | None = None, processor: CallProcessor | None = None) -> None:
     server = make_server(config, processor)
+    server.start_lan()
     try:
         server.serve_forever()
     finally:
+        if server.lan_thread and server.lan_thread.is_alive():
+            server.lan_server.shutdown()
         server.server_close()
 
 

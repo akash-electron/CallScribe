@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import tempfile
 
 from .config import Config
 from .processing import CallProcessor
@@ -21,12 +22,12 @@ def build_parser() -> argparse.ArgumentParser:
     app.add_argument("--config", dest="subcommand_config", type=Path, help=argparse.SUPPRESS)
     app.add_argument("--no-auto-detect", action="store_true", help="do not enable configured auto-detection")
     app.add_argument("--headless", action="store_true", help="run app services without a native window")
-    app.add_argument("--check", action="store_true", help="with --headless, check server startup and exit without watching folders or recording")
+    app.add_argument("--check", action="store_true", help="check startup and exit; uses temporary data and available ports unless --config is supplied")
     process = sub.add_parser("process", help="process one audio file")
     process.add_argument("file", type=Path)
     process.add_argument("--app-name")
     process.add_argument("--config", dest="subcommand_config", type=Path, help=argparse.SUPPRESS)
-    serve = sub.add_parser("serve", help="start only the phone upload HTTP server")
+    serve = sub.add_parser("serve", help="start the HTTPS phone API and loopback UI listener")
     serve.add_argument("--config", dest="subcommand_config", type=Path, help=argparse.SUPPRESS)
     serve.set_defaults(command="serve")
     init = sub.add_parser("init", help="create a starter config.toml")
@@ -41,7 +42,17 @@ def main(argv: list[str] | None = None) -> int:
         build_parser().print_help()
         return 0
     config_path = getattr(args, "subcommand_config", None) or args.config
+    if getattr(args, "check", False) and config_path is None:
+        with tempfile.TemporaryDirectory(prefix="callscribe-check-") as scratch:
+            config = Config(call_notes_dir=Path(scratch), server_host="127.0.0.1", server_port=0,
+                            ui_port=0, audio_retention_days=0, auto_detect=False)
+            return _execute(args, config)
     config = Config.load(config_path)
+    return _execute(args, config)
+
+
+def _execute(args: argparse.Namespace, config: Config) -> int:
+    config_path = getattr(args, "subcommand_config", None) or args.config
     if args.command == "init":
         print(config.write_example(config_path))
         return 0

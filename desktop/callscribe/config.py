@@ -1,8 +1,7 @@
 """Configuration loading for CallScribe.
 
-The configuration is deliberately small and uses only the Python standard
-library.  Optional integrations are imported only when they are used, so a
-fresh install can run its CLI and tests without audio devices or model files.
+Optional capture and model integrations are imported only when used, so a fresh
+install can run its CLI and tests without audio devices or model files.
 """
 
 from __future__ import annotations
@@ -11,9 +10,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 import os
 import json
+import secrets
 import tomllib
 import tempfile
 from typing import Any
+
+from .privacy import private_dir, secure_tree
+from .rules import RecordingRules
 
 
 def _as_path(value: str | os.PathLike[str] | None, default: Path) -> Path:
@@ -36,7 +39,12 @@ class Config:
     # to 127.0.0.1 when the API should be desktop-only.
     server_host: str = "0.0.0.0"
     server_port: int = 8765
-    upload_token: str | None = None
+    upload_token: str | None = field(default=None, repr=False)
+    ui_port: int = 0
+    upload_max_mb: int = 200
+    upload_rate_per_minute: int = 10
+    audio_retention_days: int = 0
+    rules: RecordingRules = field(default_factory=RecordingRules)
     watch_folders: list[Path] = field(default_factory=list)
     auto_detect: bool = False
     poll_seconds: float = 3.0
@@ -45,6 +53,11 @@ class Config:
     system_device: str | int | None = None
     sample_rate: int = 16000
     _source_path: Path | None = field(default=None, repr=False, compare=False)
+    _secured_directory: Path | None = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.upload_token, str) or not self.upload_token.strip():
+            self.upload_token = secrets.token_urlsafe(32)
 
     @property
     def config_path(self) -> Path:
@@ -59,9 +72,11 @@ class Config:
         return self.call_notes_dir / ".working"
 
     def ensure_dirs(self) -> None:
-        self.call_notes_dir.mkdir(parents=True, exist_ok=True)
-        self.inbox_dir.mkdir(parents=True, exist_ok=True)
-        self.working_dir.mkdir(parents=True, exist_ok=True)
+        if self._secured_directory != self.call_notes_dir:
+            secure_tree(self.call_notes_dir)
+            self._secured_directory = self.call_notes_dir
+        private_dir(self.inbox_dir)
+        private_dir(self.working_dir)
 
     @classmethod
     def load(cls, path: str | os.PathLike[str] | None = None) -> "Config":
@@ -77,6 +92,7 @@ class Config:
         if not path.exists():
             config = cls(_source_path=path)
             config.ensure_dirs()
+            config.save()
             return config
 
         with path.open("rb") as fh:
@@ -92,6 +108,9 @@ class Config:
         server = section("server")
         watch = section("watch")
         audio = section("audio")
+        privacy = section("privacy")
+        rules = section("rules")
+        # Entries are stored as TOML tables; older configs have no rules section.
         config = cls(
             call_notes_dir=_as_path(
                 app.get("call_notes_dir", raw.get("call_notes_dir")),
@@ -109,6 +128,11 @@ class Config:
             server_host=str(server.get("host", "0.0.0.0")),
             server_port=int(server.get("port", 8765)),
             upload_token=server.get("token"),
+            ui_port=int(server.get("ui_port", 0)),
+            upload_max_mb=int(server.get("upload_max_mb", 200)),
+            upload_rate_per_minute=int(server.get("upload_rate_per_minute", 10)),
+            audio_retention_days=int(privacy.get("audio_retention_days", 0)),
+            rules=RecordingRules.from_dict(rules),
             watch_folders=[Path(p).expanduser() for p in watch.get("folders", [])],
             auto_detect=bool(watch.get("auto_detect", False)),
             poll_seconds=float(watch.get("poll_seconds", 3.0)),
@@ -119,6 +143,8 @@ class Config:
             _source_path=path,
         )
         config.ensure_dirs()
+        if not server.get("token") or not str(server["token"]).strip():
+            config.save()
         return config
 
     def write_example(self, path: str | os.PathLike[str] | None = None) -> Path:
@@ -146,7 +172,13 @@ ollama_url = "http://127.0.0.1:11434"
 [server]
 host = "0.0.0.0"
 port = 8765
-# token = "change-me"
+token = {json.dumps(self.upload_token)}
+# ui_port = 0 # separate loopback-only HTTP listener; 0 picks an available port
+upload_max_mb = 200
+upload_rate_per_minute = 10
+
+[privacy]
+audio_retention_days = 0 # off; notes and transcripts are always kept
 
 [watch]
 auto_detect = false
@@ -160,6 +192,7 @@ sample_rate = 16000
 """,
                 encoding="utf-8",
             )
+            target.chmod(0o600)
         return target
 
     def settings(self) -> dict[str, Any]:
@@ -174,6 +207,9 @@ sample_rate = 16000
             "server_port": self.server_port,
             "upload_token": self.upload_token or "",
             "auto_detect": self.auto_detect,
+            "upload_max_mb": self.upload_max_mb,
+            "upload_rate_per_minute": self.upload_rate_per_minute,
+            "audio_retention_days": self.audio_retention_days,
         }
 
     def with_settings(self, values: dict[str, Any]) -> "Config":
@@ -207,10 +243,17 @@ sample_rate = 16000
                 changes["auto_detect"] = values["auto_detect"]
         if "upload_token" in values:
             token = values["upload_token"]
-            if not isinstance(token, str) or len(token) > 512 or any(ord(c) < 32 or ord(c) > 126 for c in token):
-                errors["upload_token"] = "Use up to 512 printable ASCII characters."
+            if not isinstance(token, str) or not token.strip() or len(token) > 512 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+                errors["upload_token"] = "A non-empty token of up to 512 printable ASCII characters is required."
             else:
-                changes["upload_token"] = token or None
+                changes["upload_token"] = token
+        for key, minimum, maximum in (("upload_max_mb", 1, 2048), ("upload_rate_per_minute", 1, 1000), ("audio_retention_days", 0, 36500)):
+            if key in values:
+                value = values[key]
+                if type(value) is not int or not minimum <= value <= maximum:
+                    errors[key] = f"Enter a whole number between {minimum} and {maximum}."
+                else:
+                    changes[key] = value
 
         def folder(value: Any, key: str) -> Path | None:
             if not isinstance(value, str) or not value.strip() or "\x00" in value:
@@ -245,6 +288,8 @@ sample_rate = 16000
     def save(self) -> Path:
         """Atomically save all supported options, including non-UI settings."""
 
+        if not self.upload_token or not self.upload_token.strip():
+            self.upload_token = secrets.token_urlsafe(32)
         quote = lambda value: json.dumps(value, ensure_ascii=False)
         lines = [
             "# CallScribe configuration", "[app]", f"name = {quote(self.app_name)}",
@@ -258,6 +303,8 @@ sample_rate = 16000
             f"ollama_model = {quote(self.ollama_model)}", f"ollama_url = {quote(self.ollama_url)}",
             f"claude_model = {quote(self.claude_model)}", f"chunk_chars = {self.chunk_chars}",
             "", "[server]", f"host = {quote(self.server_host)}", f"port = {self.server_port}",
+            f"ui_port = {self.ui_port}", f"upload_max_mb = {self.upload_max_mb}",
+            f"upload_rate_per_minute = {self.upload_rate_per_minute}",
         ]
         if self.upload_token:
             lines.append(f"token = {quote(self.upload_token)}")
@@ -271,6 +318,13 @@ sample_rate = 16000
             value = getattr(self, key)
             if value is not None:
                 lines.append(f"{key} = {quote(value)}")
+        lines += ["", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
+        for key, value in self.rules.as_dict().items():
+            if key != "entries":
+                lines.append(f"{key} = {quote(value) if type(value) is not bool else str(value).lower()}")
+        # TOML inline tables keep an empty list and mixed name/number entries simple.
+        entries = ["{ " + ", ".join(f"{key} = {quote(value)}" for key, value in entry.items()) + " }" for entry in self.rules.entries]
+        lines.append("entries = [" + ", ".join(entries) + "]")
         target = self.config_path
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary: Path | None = None
@@ -279,6 +333,7 @@ sample_rate = 16000
                 temporary = Path(fh.name)
                 fh.write("\n".join(lines) + "\n")
             temporary.replace(target)
+            target.chmod(0o600)
         finally:
             if temporary and temporary.exists():
                 temporary.unlink()

@@ -31,7 +31,7 @@
     <header class="topbar">
       <div class="record-controls">
         <label class="sr-only" for="call-app">Call app</label>
-        <select id="call-app"><option>Call</option><option>WhatsApp</option><option>Meet</option><option>Zoom</option><option>Teams</option><option>FaceTime</option><option>Phone</option><option>Test</option></select>
+        <select id="call-app"><option>Call</option><option>WhatsApp</option><option>Meet</option><option>Zoom</option><option>Teams</option><option>FaceTime</option><option>Slack</option><option>Telegram</option><option>Discord</option><option>Other app</option><option>Phone</option><option>Test</option></select>
         <button id="record-button" class="record-button"><span id="record-dot" class="record-dot" aria-hidden="true"></span><span id="record-label">Start recording</span></button>
         <time id="timer" aria-label="Recording duration">00:00</time>
         <label class="toggle-label"><input id="auto-detect" type="checkbox" role="switch">Auto-detect</label>
@@ -47,9 +47,17 @@
       <div class="level"><label for="you-level">You <span>mic</span></label><progress id="you-level" max="1" value="0" aria-label="You microphone level"></progress></div>
       <div class="level them"><label for="them-level">Them <span>system</span></label><progress id="them-level" max="1" value="0" aria-label="Them system audio level"></progress></div>
     </div>
+    <section id="consent-prompt" class="consent-prompt" aria-labelledby="consent-heading" hidden>
+      <div><h2 id="consent-heading">Record this call?</h2><p id="consent-description" role="status"></p><small>Tell the other person before recording.</small></div>
+      <div class="dialog-actions"><button id="consent-record" class="primary">Record</button><button id="consent-skip" class="secondary">Skip</button></div>
+    </section>
+    <div id="whisper-download" class="setup-note" hidden aria-busy="false"><p id="whisper-download-text" role="status"></p><progress id="whisper-download-progress" aria-label="Whisper model download"></progress></div>
     <main id="main" tabindex="-1">
       <section id="home-view" class="view home-view">
         <div class="home-heading"><h1>A place for every conversation.</h1><p>Record a call or bring in audio. Return to the details whenever you need them.</p></div>
+        <p id="last-event" role="status">Ready for a call</p>
+        <p id="recording-warning" class="notice" role="status" hidden></p>
+        <fieldset><legend>Apps to auto-record</legend><div id="home-apps" class="app-choices"></div><small>Only selected apps can start automatic recording. Browser microphone activity is treated as Google Meet; manual recording is always available.</small><p id="home-rules" class="muted"></p><button id="edit-rules" class="secondary">Edit contact rules</button></fieldset>
         <section class="recording-guide" aria-labelledby="next-call-heading">
           <div class="wave-illustration" aria-hidden="true"><svg viewBox="0 0 180 70"><path d="M5 31v8m10-15v22m10-28v34m10-18v10m10-32v46m10-48v60m10-40v20m10-35v50m10-34v18m10-25v32m10-43v54m10-39v24m10-18v12m10-34v56m10-42v28m10-22v16m10-12v8m10-9v10"/></svg></div>
           <h2 id="next-call-heading">Ready for your next call</h2>
@@ -73,21 +81,40 @@
             <label for="model">Whisper model</label><input id="model" name="model" list="whisper-models" required><datalist id="whisper-models"><option value="large-v3-turbo"><option value="small"><option value="medium"><option value="large-v3"><option value="base"><option value="tiny"></datalist><small>The model downloads on the first transcription.</small><span class="field-error" data-error-for="model"></span>
             <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="claude">Claude</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
             <label for="ollama_model">Ollama model</label><input id="ollama_model" name="ollama_model" required><span class="field-error" data-error-for="ollama_model"></span>
-            <div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama installation</a></div><button id="check-status" type="button" class="secondary">Check again</button></div>
+            <div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Install Ollama</a><p>1. Install the free Ollama app for your OS. 2. Open Ollama (or run <code>ollama serve</code>). 3. Save your model name here, then choose Pull model.</p></div><button id="check-status" type="button" class="secondary">Check again</button></div>
+            <button id="ollama-pull" type="button" class="secondary" disabled>Pull model</button><small>Downloads the saved Ollama model. Large models need several GB of disk space.</small>
+            <div id="ollama-download" hidden aria-busy="false"><p id="ollama-download-text" role="status"></p><progress id="ollama-download-progress" aria-label="Ollama model download"></progress></div>
             <div class="setup-check"><div><strong id="loopback-status">Checking system audio…</strong><p id="loopback-help"></p><a href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">BlackHole setup</a></div></div>
           </fieldset>
           <fieldset><legend>Files</legend>
             <label for="call_notes_dir">Notes folder</label><input id="call_notes_dir" name="call_notes_dir" required spellcheck="false"><small>New calls go here. Existing notes stay in their current folder. The config file keeps its current location.</small><span class="field-error" data-error-for="call_notes_dir"></span>
             <label for="watch_folders">Watched folders</label><textarea id="watch_folders" name="watch_folders" rows="3" placeholder="One absolute folder path per line" spellcheck="false"></textarea><small>The notes folder's inbox is always watched.</small><span class="field-error" data-error-for="watch_folders"></span>
+            <label for="audio_retention_days">Delete audio after days</label><input id="audio_retention_days" name="audio_retention_days" type="number" min="0" max="36500" value="0"><small>0 keeps audio forever. When enabled, expired audio is permanently removed; notes and transcripts are kept.</small><span class="field-error" data-error-for="audio_retention_days"></span>
           </fieldset>
           <fieldset><legend>Recording &amp; server</legend>
             <label class="toggle-label settings-toggle"><input id="settings-auto-detect" name="auto_detect" type="checkbox" role="switch">Auto-detect calls</label><span class="field-error" data-error-for="auto_detect"></span>
             <div class="form-columns"><div><label for="server_port">Server port</label><input id="server_port" name="server_port" type="number" min="1" max="65535" required><span class="field-error" data-error-for="server_port"></span></div><div><label for="upload_token">Phone upload token</label><input id="upload_token" name="upload_token" type="text" autocomplete="off" spellcheck="false"><span class="field-error" data-error-for="upload_token"></span></div></div>
-            <small>A blank token allows uploads without a token. Port changes take effect after restarting CallScribe.</small>
+            <button id="regenerate-token" type="button" class="secondary">Regenerate phone token</button><small>A token is always required. Regenerating it disconnects the paired phone until you scan the new QR. Port changes take effect after restarting CallScribe.</small>
+            <label for="upload_max_mb">Maximum upload size (MB)</label><input id="upload_max_mb" name="upload_max_mb" type="number" min="1" max="2048" value="200"><span class="field-error" data-error-for="upload_max_mb"></span>
+            <label for="upload_rate_per_minute">Uploads per minute per address</label><input id="upload_rate_per_minute" name="upload_rate_per_minute" type="number" min="1" max="1000" value="10"><span class="field-error" data-error-for="upload_rate_per_minute"></span>
           </fieldset>
           <div class="save-row"><button id="save-settings" class="primary" type="submit">Save settings</button><p id="save-status" role="status"></p></div>
         </form>
-        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>Port</dt><dd id="pairing-port">8765</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd></dl><small>The QR contains the address and token, generated on this computer. You can also enter them manually in Android's Desktop settings.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's CallScribe address and upload token" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address and token shown here.</p></div></section>
+        <form id="rules-form">
+          <fieldset><legend>Apps and contacts to record</legend>
+            <div id="settings-apps" class="app-choices"></div>
+            <label for="rule-mode">Contact mode</label><select id="rule-mode"><option value="everyone">Record everyone</option><option value="blocklist">Everyone except a blocklist</option><option value="allowlist">Only an allowlist</option><option value="ask">Ask me each time</option></select>
+            <label class="toggle-label settings-toggle"><input id="record-unknown" type="checkbox" checked>Allow unknown callers (still follows the selected mode)</label>
+            <label for="rule-entries">Names or phone numbers</label><textarea id="rule-entries" rows="4" placeholder="One name or number per line"></textarea><small>Exact names ignore case and extra spaces. Numbers normalize to E.164. For both, use Name | +919876543210.</small>
+            <label for="country-code">Default country code</label><input id="country-code" value="+91" maxlength="4">
+            <label for="ask-seconds">Wait for your choice (seconds)</label><input id="ask-seconds" type="number" min="1" max="120" value="10">
+            <label for="ask-default">After the timeout</label><select id="ask-default"><option value="skip">Skip</option><option value="record">Record</option></select>
+            <div id="caller-permission" class="notice" hidden><p>On macOS, contact rules read calling-app window titles to identify a caller. This needs Screen Recording permission; CallScribe does not capture screenshots. If a title is unavailable, the call is labelled Unknown caller and your mode still applies.</p><button id="request-screen-permission" type="button" class="secondary">Allow caller window titles</button><p id="permission-status" role="status"></p></div>
+            <p id="rules-error" class="form-error" role="alert" hidden></p>
+            <button id="save-rules" class="primary" type="submit">Save recording rules</button><p id="rules-save-status" role="status"></p>
+          </fieldset>
+        </form>
+        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>HTTPS port</dt><dd id="pairing-port">8765</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd><dt>Certificate SHA-256</dt><dd id="pairing-fingerprint"></dd></dl><small>The QR contains the HTTPS address, token and certificate fingerprint, generated on this computer. Enter all three manually if needed.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's HTTPS address, token and certificate fingerprint" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.</p></div></section>
       </section>
     </main>
   </div>

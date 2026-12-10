@@ -1,0 +1,63 @@
+# PyInstaller onedir bundle. Build on each target OS/architecture; no model cache.
+import os
+from pathlib import Path
+import shutil
+import sys
+
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
+
+project = Path(SPECPATH).parent
+datas = collect_data_files("callscribe", includes=["web/*"])
+binaries = []
+hiddenimports = []
+for package in ("faster_whisper", "ctranslate2", "av", "tokenizers", "soundcard", "qrcode", "phonenumbers"):
+    datas += collect_data_files(package)
+    binaries += collect_dynamic_libs(package)
+    hiddenimports += collect_submodules(package, filter=lambda name: not any(
+        part in {"tests", "__pyinstaller", "converters"} for part in name.split(".")))
+for distribution in ("faster-whisper", "ctranslate2", "huggingface-hub", "tokenizers", "pywebview"):
+    datas += copy_metadata(distribution)
+for program in ("ffmpeg", "ffprobe"):
+    path = shutil.which(program)
+    if path is None:
+        raise SystemExit(f"Install {program} on the build host before packaging.")
+    binaries.append((path, "bin"))
+
+if sys.platform == "darwin":
+    hiddenimports += ["webview.platforms.cocoa", "pystray._darwin", "Quartz"]
+else:
+    hiddenimports += ["webview.platforms.winforms", "pystray._win32"]
+
+a = Analysis(
+    [str(Path(SPECPATH) / "entrypoint.py")],
+    pathex=[str(project)],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    excludes=["pytest", "tkinter", "torch", "tensorflow", "matplotlib", "IPython",
+              "PyQt5", "PyQt6", "PySide2", "PySide6"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz, a.scripts, [], exclude_binaries=True, name="CallScribe",
+    debug=False, strip=False, upx=False, console=False,
+    icon=os.environ.get("CALLSCRIBE_ICON"),
+    target_arch=os.environ.get("CALLSCRIBE_BUILD_ARCH") if sys.platform == "darwin" else None,
+    codesign_identity="-" if sys.platform == "darwin" else None,
+)
+collection = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="CallScribe")
+if sys.platform == "darwin":
+    app = BUNDLE(
+        collection, name="CallScribe.app", icon=os.environ.get("CALLSCRIBE_ICON"),
+        bundle_identifier="com.callscribe.desktop",
+        info_plist={
+            "CFBundleDisplayName": "CallScribe",
+            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleVersion": "1",
+            "NSHighResolutionCapable": True,
+            "NSMicrophoneUsageDescription": "CallScribe records your side of calls after you choose to record.",
+            "NSScreenCaptureUsageDescription": "CallScribe reads caller names from call window titles when you enable contact rules.",
+            "LSUIElement": False,
+        },
+    )

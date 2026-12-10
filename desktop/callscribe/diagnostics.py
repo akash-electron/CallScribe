@@ -11,6 +11,7 @@ from typing import Any
 from urllib import request
 
 from .config import Config
+from .tls import ensure_identity
 
 
 def ollama_status(config: Config) -> dict[str, Any]:
@@ -73,11 +74,13 @@ def pairing_info(config: Config, port: int) -> dict[str, Any]:
     ip = get_lan_ip()
     address = f"{ip}:{port}"
     token = config.upload_token or ""
+    identity = ensure_identity(config.config_path.parent)
     return {
-        "ip": ip, "port": port, "address": address, "url": f"http://{address}", "token": token,
-        "qr_payload": json.dumps({"address": address, "token": token}, separators=(",", ":")),
+        "ip": ip, "port": port, "address": "https://" + address, "url": f"https://{address}", "token": token,
+        "sha256": identity.sha256,
+        "qr_payload": json.dumps({"v": 1, "host": ip, "port": port, "token": token, "sha256": identity.sha256}, separators=(",", ":")),
         "lan_enabled": config.server_host not in {"127.0.0.1", "localhost", "::1"} and ip != "127.0.0.1",
-        "hint": "Keep the phone on the same Wi-Fi. Enter this address and token in the Android app's Desktop settings.",
+        "hint": "Keep the phone on the same Wi-Fi. Scan this QR in Android, or enter the HTTPS address, token and SHA-256 fingerprint.",
     }
 
 

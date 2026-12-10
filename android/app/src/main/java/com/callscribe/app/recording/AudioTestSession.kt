@@ -5,6 +5,7 @@ import com.callscribe.app.core.AudioTestResult
 import com.callscribe.app.core.CallType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 
 data class AudioTestSample(
     val result: AudioTestResult,
@@ -29,7 +30,20 @@ object AudioTestSession {
     private val samplesByType = mutableMapOf<CallType, Map<Int, AudioTestSample>>()
 
     fun begin() { isActive = true }
-    fun end() { isActive = false }
+    fun end() {
+        isActive = false
+        // Retain the in-process review results, but never retain finished test audio.
+        samplesByType.keys.toList().forEach { type ->
+            samplesByType[type] = samplesByType[type].orEmpty().mapValues { (_, sample) -> discardFinishedClip(sample) }
+        }
+        mutableSamples.value = mutableSamples.value.mapValues { (_, sample) -> discardFinishedClip(sample) }
+    }
+
+    fun clear() {
+        end()
+        samplesByType.clear()
+        mutableSamples.value = emptyMap()
+    }
 
     fun selectCallType(type: CallType) {
         if (type == callType) return
@@ -40,6 +54,7 @@ object AudioTestSession {
     }
 
     fun start(source: Int, filePath: String) {
+        mutableSamples.value[source]?.filePath?.takeIf(String::isNotBlank)?.let { File(it).delete() }
         mutableSamples.value = mutableSamples.value + (source to AudioTestSample(
             AudioTestResult(source, AudioTestOutcome.RECORDING, speakerWasOff = true), filePath
         ))
@@ -55,16 +70,32 @@ object AudioTestSession {
                 remoteMeterAvailable = remoteMeterAvailable
             )
         }
+        if (!hasAudio || !isActive) discardClip(source)
     }
 
     fun interrupt(source: Int) {
         update(source) { sample ->
             sample.copy(result = sample.result.copy(outcome = AudioTestOutcome.INTERRUPTED), error = "Test interrupted. Record this source again.")
         }
+        discardClip(source)
     }
 
     fun listened(source: Int) {
         update(source) { it.copy(playedToEnd = true) }
+        discardClip(source)
+    }
+
+    fun discardClip(source: Int) {
+        update(source) { sample ->
+            sample.filePath.takeIf(String::isNotBlank)?.let { File(it).delete() }
+            sample.copy(filePath = "")
+        }
+    }
+
+    private fun discardFinishedClip(sample: AudioTestSample): AudioTestSample {
+        if (sample.result.outcome == AudioTestOutcome.RECORDING) return sample
+        sample.filePath.takeIf(String::isNotBlank)?.let { File(it).delete() }
+        return sample.copy(filePath = "")
     }
 
     fun markOtherSide(source: Int, audible: Boolean) {

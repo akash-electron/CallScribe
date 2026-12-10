@@ -29,4 +29,16 @@ class CallDetectionTest {
         assertFalse(CallDetection.isPhoneCallActive("IDLE"))
         assertFalse(CallDetection.isPhoneCallActive(null))
     }
+
+    @Test fun phoneStateBroadcastRequiresActionStateAndSystemSender() {
+        assertTrue(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "RINGING", 1000))
+        assertTrue(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "IDLE", 0))
+        assertTrue(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "OFFHOOK", 1001))
+        assertTrue(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "OFFHOOK"))
+        assertFalse(PhoneStateBroadcast.valid("spoofed", "RINGING", 1000))
+        assertFalse(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "RINGING", 20000))
+        assertFalse(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, null))
+        assertFalse(PhoneStateBroadcast.valid(null, "OFFHOOK"))
+        assertFalse(PhoneStateBroadcast.valid(PhoneStateBroadcast.ACTION, "made-up-state", 1000))
+    }
 }

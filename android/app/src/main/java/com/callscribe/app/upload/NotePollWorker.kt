@@ -8,6 +8,7 @@ import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.RecordingStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
 import org.json.JSONObject
 
 class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -15,15 +16,19 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val recordingId = inputData.getString(KEY_RECORDING_ID) ?: return@withContext Result.failure()
-        val base = inputData.getString(KEY_BASE_URL) ?: return@withContext Result.failure()
         val pairing = runCatching { com.callscribe.app.data.AppSettings(applicationContext).pairing() }.getOrElse { return@withContext Result.failure() }
         val recording = store.all().firstOrNull { it.id == recordingId } ?: return@withContext Result.failure()
         val noteId = recording.noteId ?: return@withContext Result.retry()
         runCatching {
-            val connection = PinnedDesktopClient.open(ApiUrlBuilder.note(base, noteId), pairing)
+            val connection = PinnedDesktopClient.open(ApiUrlBuilder.note(pairing.address, noteId), pairing)
             try { when (connection.responseCode) {
                 HttpURLConnection.HTTP_ACCEPTED -> PollResult.NotReady
-                in 200..299 -> PollResult.Ready(connection.inputStream.bufferedReader().use { it.readText() })
+                in 200..299 -> PollResult.Ready(connection.inputStream.bufferedReader().use { reader ->
+                    buildString { val buffer = CharArray(8_192); var total = 0; while (true) {
+                        val count = reader.read(buffer); if (count < 0) break
+                        total += count; require(total <= 4 * 1024 * 1024) { "Desktop note response is too large" }; append(buffer, 0, count)
+                    } }
+                })
                 else -> error("Notes failed (${connection.responseCode})")
             } } finally { connection.disconnect() }
         }.fold(
@@ -31,13 +36,13 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 when (result) {
                     PollResult.NotReady -> if (runAttemptCount < 30) Result.retry() else Result.failure()
                     is PollResult.Ready -> {
-                        val json = JSONObject(result.body)
+                        val json = runCatching { JSONObject(result.body) }.getOrDefault(JSONObject())
                         val markdown = result.body.takeUnless { it.trimStart().startsWith("{") }
-                        store.save(recording.copy(
+                        store.update(recordingId) { it.copy(
                             status = RecordingStatus.SUMMARIZED,
                             summary = json.optString("summary").takeIf { it.isNotBlank() } ?: markdown,
                             transcript = json.optString("transcript").takeIf { it.isNotBlank() }
-                        ))
+                        ) }
                         Result.success()
                     }
                 }
@@ -53,7 +58,5 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         const val KEY_RECORDING_ID = "recordingId"
-        const val KEY_BASE_URL = "baseUrl"
-        const val KEY_TOKEN = "token"
     }
 }

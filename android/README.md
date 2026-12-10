@@ -1,6 +1,6 @@
 # CallScribe Android
 
-CallScribe is a personal-use Android call recorder that saves AAC `.m4a` files locally and can send them to CallScribe Desktop for summaries.
+CallScribe is a personal-use Android call recorder that encrypts AAC `.m4a` recordings locally and can send them to a securely paired CallScribe Desktop for summaries.
 
 ## Build
 
@@ -15,15 +15,39 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Copy the debug APK to the phone and allow **Install unknown apps** for the file manager.
 2. Install and open CallScribe.
-3. Allow microphone, phone state and notifications when prompted.
+3. Allow microphone, phone state and notifications when prompted. Optional caller ID / call-log permission lets phone-call rules match incoming numbers; without it, unidentified calls follow the unknown-caller rule.
 4. Tap **Enable call detection** and enable **CallScribe call detection** in Android Accessibility settings.
 5. Allow battery optimisation exemption. On Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung, also allow background activity / Auto-start for CallScribe.
 6. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
-7. For summaries, enter the desktop address (for example `192.168.1.5:8765`) and optional token in Settings.
+7. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
+8. For summaries, scan the desktop's HTTPS pairing QR, or enter its HTTPS address, required token and SHA-256 certificate fingerprint in Settings. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
+
+## Apps and caller rules
+
+Settings has independent checkboxes for WhatsApp, WhatsApp Business, normal phone calls, Telegram, Google Meet (both supported package names) and Signal. WhatsApp, WhatsApp Business and phone calls are selected initially. Accessibility receives events only from the selected packages, with the filter updated when selection changes. Selecting no apps keeps a restrictive empty-selection filter. Normal calls use Android's protected phone-state broadcast, with action/state validation and sender validation when Android supplies its identity.
+
+Choose **Record everyone**, **Everyone except a blocklist**, **Only an allowlist**, or **Ask me each time**. **Record unknown callers** is a separate control; disabling it skips unidentified callers in every mode. Unknown callers otherwise follow the mode's default: record for everyone/blocklist, skip for an allowlist, or ask. Their recording label is **Unknown caller**.
+
+Add a name or number manually, or use **Pick contact**. Contacts permission is requested only when opening that picker. Numbers use libphonenumber and are normalized to E.164, with India (`+91`) as the default country. Phone calls match by number; the selected VoIP apps also match the caller name on the call screen, ignoring case and repeated whitespace. Ambiguous group/meeting participants remain unknown. Phone caller matching requires phone-state and call-log permission; Settings offers **Enable phone caller matching** if it is missing.
+
+Ask mode shows **Record / Skip** at call start. Its timeout defaults to 10 seconds, is configurable from 1–120 seconds, and defaults to **Skip** unless you choose **Record**. Incoming phone calls can collect consent while ringing, but the microphone opens only after `OFFHOOK`. Missing numbers in later broadcasts retain the earlier caller identity. Duplicate broadcasts preserve the decision; answered calls also honor a later timeout/action. Ended or replaced calls invalidate their old actions and timers. Explicit/default Skip remains in force for that call. The recording service rechecks the live call session, current app selection and caller rules before capture, including after an asynchronous Shizuku bind.
+
+Other VoIP apps use the audio-source profile saved for WhatsApp; normal phone calls retain their separate source profile.
 
 ## Privacy and limitations
 
-Audio stays in app storage until you share or upload it. A recording notification reminds you to tell the other person. Android does not provide a universal, unprivileged API for both-sided call audio; results depend on the phone and selected source.
+Audio stays in app storage until you share or upload it. The ongoing recording notification always reminds you to tell the other person. Android does not provide a universal, unprivileged API for both-sided call audio; results depend on the phone and selected source.
+
+- Android backup, cloud backup and device-transfer backup exclude app data. Cleartext network traffic is disabled.
+- Recordings use Jetpack Security `EncryptedFile` with an Android Keystore master key. The AAC muxer writes a private, non-backed-up staging file during capture; finalization encrypts it and removes the staging copy. Shizuku portions are encrypted before normal fallback continues. Interrupted captures are recovered and encrypted by maintenance.
+- Recording metadata, note text, transcripts, tokens and caller rules use `EncryptedSharedPreferences`. Legacy private preferences and audio are migrated; key/storage failures never fall back to plaintext storage.
+- Upload decrypts into a private temporary cache file, streams it over pinned HTTPS, and deletes it in `finally`, including connection/setup failures. New WorkManager requests contain recording IDs; credentials come from encrypted settings. Worker status updates preserve the latest encrypted audio path and retention state.
+- Share decrypts only the chosen recording into the dedicated cache directory exposed by FileProvider. A cleanup request is scheduled after 16 minutes to remove cache files older than 15 minutes; cleanup also runs at startup/daily. Android may delay background work. Upload cache is also swept after interruptions.
+- Test clips are deleted after playback, stopped/failed playback, failed/interrupted capture and when leaving the test screen. Review results remain available in the current process; replay requires a fresh test.
+- **Delete audio after N days** defaults to **0 (off)**. Background maintenance removes expired audio and keeps the notes/transcript. Sharing and uploading expired audio are blocked.
+- `checkPrivateLogging` runs before builds and unit tests, rejects production Log/Timber/print calls, and release shrinking strips Android Log calls as an additional safeguard.
+
+The pairing QR contract is `{"v":1,"host":"192.168.x.x","port":8765,"token":"...","sha256":"AB:CD:..."}`. Only the paired leaf certificate's SHA-256 fingerprint is trusted, including a self-signed certificate; certificate validity is checked. Requests also require the exact paired HTTPS host/port and reject redirects. A changing LAN address can be entered again with the same certificate pin.
 
 ## Find a source that works without speaker
 
@@ -31,11 +55,11 @@ Some phones capture both sides without speaker, especially while CallScribe's ac
 
 **Test audio sources** compares **VOICE_RECOGNITION**, **VOICE_COMMUNICATION**, **MIC** and **CAMCORDER**. **UNPROCESSED** is included only when `AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` reports support. These remain ordinary app audio sources. The optional Shizuku sources below run in a separate ADB shell process. There is no root mode, Magisk module or `su` command.
 
-Opening the test screen turns auto-speaker off and stops any existing recording to free the microphone. Keep Speaker off in WhatsApp or the phone app, confirm **Speaker is off during these tests**, and record four seconds with each source while both people speak. Tests use the production AAC encoder in the microphone foreground service, so they can continue while you switch to the call app. Call detection stays connected without starting a competing recording. Each source has its own **Record 4s**, **Play** and audible/missing result controls. Test clips stay in app cache and are not added to the upload queue.
+Opening the test screen turns auto-speaker off and stops any existing recording to free the microphone. Keep Speaker off in WhatsApp or the phone app, confirm **Speaker is off during these tests**, and record four seconds with each source while both people speak. Tests use the production AAC encoder in the microphone foreground service, so they can continue while you switch to the call app. Call detection stays connected without starting a competing recording. Each source has its own **Record 4s**, **Play** and audible/missing result controls. Temporary test clips are never added to the upload queue and are deleted after playback.
 
 Choose **Normal phone call** or **WhatsApp call** before testing. Play a clip to the end before marking **Other side audible** (both people must be audible) or **Other side missing**. If any source works without speaker, CallScribe shows **“Speaker not needed on this phone”**, saves that source for the selected call type and keeps auto-speaker off. If several work, use **Use this source** to choose between them. WhatsApp and WhatsApp Business detection use the WhatsApp choice; phone-state detection uses the normal phone choice. Manual recording uses the call type last selected on the test screen. A reviewed normal source remains preferred for its call type even when Shizuku mode is enabled. Unsupported or failed tests are shown as failures; they are never treated as successful recordings.
 
-Only after every available source has been reviewed as missing the other side or has failed does the screen offer **Enable auto-speaker**, with the privacy note **“Others nearby can hear the call”**. Nothing enables it automatically. Exiting the screen stops an unfinished test; clips and reviewed results remain available for comparison during the current app process.
+Only after every available source has been reviewed as missing the other side or has failed does the screen offer **Enable auto-speaker**, with the privacy note **“Others nearby can hear the call”**. Nothing enables it automatically. Exiting the screen stops an unfinished test and removes test audio. Reviewed results remain available for comparison during the current app process.
 
 ## Shizuku mode (no root)
 
@@ -95,3 +119,60 @@ When **Auto-enable speaker mode** is on, CallScribe first looks for WhatsApp's o
 If the accessibility attempt does not confirm a click or find the speaker already on, CallScribe also requests the built-in speaker through `AudioManager.setCommunicationDevice` on Android 12 and later, or `isSpeakerphoneOn` on older versions. The app declares `MODIFY_AUDIO_SETTINGS` for this fallback. Its routing request is cleared when recording stops or the recording service is destroyed. Android can still ignore a routing request for another app's call.
 
 Until accessibility confirms the speaker control, the recording notification says: **"Recording. Remember to tell the other person. Tap Speaker in WhatsApp to capture both sides."** Tap Speaker manually in WhatsApp if needed. After confirmation, the notification returns to the consent reminder. With the setting off, CallScribe does not click Speaker, request speaker routing or show the Speaker reminder. Turning it off during recording cancels pending accessibility retries and clears CallScribe's fallback routing request. A Speaker toggle already enabled inside WhatsApp remains under your control; switch it off there if needed.
+
+## Release builds and signing
+
+From `android/`, run `./gradlew assembleRelease testDebugUnitTest`. Without signing
+credentials this produces an **unsigned** release APK, with R8 minification and
+resource shrinking enabled. It builds locally without making a keystore.
+`./gradlew packageReleaseApk` also copies the APK to
+`app/build/outputs/releases/CallScribe-Android.apk`. An unsigned APK needs signing
+before installation; use `assembleDebug` for an installable local debug build.
+
+To create a release identity explicitly, run `bash scripts/make_keystore.sh` once.
+It prompts via `keytool`, defaults to `~/CallScribe-keys/CallScribe-release.jks`,
+rejects paths inside the repository (including symlink targets), and refuses to
+overwrite an existing file. **Back up the key and password; every future update
+must use this same key.** Never commit a key or credentials.
+
+Signed local builds read `CALLSCRIBE_KEYSTORE_PATH`, `CALLSCRIBE_KEYSTORE_PASSWORD`,
+`CALLSCRIBE_KEY_ALIAS` and `CALLSCRIBE_KEY_PASSWORD` from the environment. Alternatively,
+create this owner-only file outside git at `~/CallScribe-keys/keystore.properties`:
+
+```properties
+storeFile=CallScribe-release.jks
+storePassword=YOUR_PRIVATE_PASSWORD
+keyAlias=callscribe
+keyPassword=YOUR_PRIVATE_PASSWORD
+```
+
+The relative path resolves beside that properties file. Use `chmod 600` on it;
+`CALLSCRIBE_KEYSTORE_PROPERTIES` can select another external properties file.
+Environment values override matching properties. A supplied but incomplete signing
+configuration fails with an explanation; it cannot silently produce an unsigned release.
+Keystore and properties paths inside the repository are rejected.
+
+For future GitHub releases, a maintainer must manually add these Actions secrets:
+
+- `CALLSCRIBE_KEYSTORE_BASE64`: base64 of the whole existing keystore.
+- `CALLSCRIBE_KEYSTORE_PASSWORD`: its store password.
+- `CALLSCRIBE_KEY_ALIAS`: `callscribe` with the helper's default.
+- `CALLSCRIBE_KEY_PASSWORD`: its key password (same as store password for PKCS12).
+
+The helper prints setup instructions but never sets secrets. Gradle also accepts
+`CALLSCRIBE_KEYSTORE_BASE64` directly and decodes it into an owner-only OS temp file,
+outside the repository. The release job uses `--no-daemon`, so that file is removed
+when its JVM exits. It sets `CALLSCRIBE_REQUIRE_SIGNING=true` and verifies the APK
+signature before upload: missing secrets fail publishing, while local builds can
+remain unsigned. `CALLSCRIBE_VERSION_CODE`/`CALLSCRIBE_VERSION_NAME` override defaults;
+the tag workflow uses the increasing run number and tag name for update versions.
+
+Keep rules preserve the Shizuku API, reflected UserService and AIDL interface,
+persisted WorkManager worker constructors, encrypted-storage classes and
+libphonenumber metadata lookup names. Compose supplies its own consumer rules.
+
+## Security validation
+
+Run `./gradlew assembleDebug testDebugUnitTest lintDebug` for compilation, APK generation, pure Kotlin regression tests and Android lint. Tests cover detection for every supported VoIP package, number formats, every rule mode/unknown-caller combination, phone/consent lifetimes, timeout defaults, stale actions, retention, test-clip deletion, pairing validation and real X.509 pin/hostname checks. Device calls, OEM background restrictions, contact/QR permission flows and end-to-end desktop pairing still need a physical-device check.
+
+The 2026-12-10 dependency review ran Gradle dependency reports for app and unit-test runtime classpaths and a free OSV Maven advisory scan: **151 resolved package versions, 0 known advisory findings**. AndroidX, Kotlin, libphonenumber, ZXing and Shizuku versions were checked against the stable Maven metadata. Coroutines is **1.11.0**, Jetpack Security's Tink dependency is constrained to **1.24.0**, and the JVM JSON test dependency is **20260814**. An offline OWASP dependency-check installation/database was unavailable. Generated dependency inventory/advisory results are in `build/dependency-report.txt`, `build/dependency-unit-test-report.txt` and `build/dependency-audit.json`; these are build artifacts, not a guarantee against future advisories.

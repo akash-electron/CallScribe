@@ -15,6 +15,7 @@ import wave
 
 from .config import Config
 from .audio import AUDIO_EXTENSIONS
+from .privacy import private_dir
 
 
 TRANSCRIPT_LINE = re.compile(r"^\[(\d+:\d{2}(?::\d{2})?(?:\.\d+)?)\]\s*(You|Them|Speaker):\s?(.*)$")
@@ -188,6 +189,7 @@ class NotesRepository:
             "transcript": transcript, "segments": segments,
             "audio_url": f"/api/calls/{quote(note_id, safe='')}/audio" if files else None,
             "markdown": markdown,
+            "recording_warning": metadata.get("recording_warning"),
         }
 
     def get(self, note_id: str) -> dict[str, Any]:
@@ -235,7 +237,8 @@ class NotesRepository:
         if trash.is_symlink():
             raise ValueError("The .trash folder must be inside the notes folder, not a symbolic link.")
         destination = trash / f"{path.stem}_{uuid.uuid4().hex[:10]}"
-        destination.mkdir(parents=True)
+        private_dir(trash)
+        private_dir(destination)
         moving = [path, path.with_suffix(".json"), *(audio for audio in files if audio not in shared)]
         moved: list[tuple[Path, Path]] = []
         try:

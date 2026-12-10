@@ -23,8 +23,15 @@ class RecordingStore(private val context: Context) {
         saveList(updated)
     }
 
+    /** Workers must preserve the latest encrypted path and retention state, not overwrite a stale snapshot. */
+    fun update(id: String, transform: (Recording) -> Recording): Recording? = synchronized(LOCK) {
+        val current = all().find { it.id == id } ?: return@synchronized null
+        transform(current).also(::save)
+    }
+
     fun delete(recording: Recording) = synchronized(LOCK) {
-        fileFrom(recording).delete()
+        val file = fileFrom(recording)
+        check(!file.exists() || file.delete()) { "Could not delete recording audio" }
         saveList(all().filterNot { it.id == recording.id })
     }
 
@@ -36,19 +43,28 @@ class RecordingStore(private val context: Context) {
 
     fun seal(recording: Recording): Recording = synchronized(LOCK) {
         val source = fileFrom(recording)
-        if (recording.audioDeleted || source.extension == "enc" || !source.exists()) return@synchronized recording
+        if (recording.audioDeleted || source.extension == "enc" || !source.exists()) {
+            save(recording)
+            activePaths.remove(source.absolutePath)
+            return@synchronized recording
+        }
         val destination = File(root, "${java.util.UUID.randomUUID()}.m4a.enc")
-        SecureStorage.encrypt(context, source, destination)
-        val sealed = recording.copy(filePath = destination.absolutePath)
-        save(sealed) // Commit the new path before removing the only plaintext copy.
-        check(source.delete()) { "Could not remove temporary audio" }
-        activePaths.remove(source.absolutePath)
-        sealed
+        try {
+            SecureStorage.encrypt(context, source, destination)
+            val sealed = recording.copy(filePath = destination.absolutePath)
+            save(sealed) // Commit the new path before removing the only plaintext copy.
+            check(source.delete()) { "Could not remove temporary audio" }
+            sealed
+        } finally {
+            // Capture is closed even if sealing fails; allow maintenance to retry recovery.
+            activePaths.remove(source.absolutePath)
+        }
     }
 
     fun exportAudio(recording: Recording, share: Boolean = false): File = synchronized(LOCK) {
         check(!recording.audioDeleted) { "Audio was removed by retention; notes are still available" }
         val current = all().find { it.id == recording.id } ?: error("Recording is unavailable")
+        check(!current.audioDeleted && current.filePath !in activePaths) { "Audio is unavailable or still recording" }
         val sealed = seal(current)
         val folder = File(context.cacheDir, if (share) "shared-audio" else "upload-audio").apply { mkdirs() }
         val output = File(folder, "${java.util.UUID.randomUUID()}.m4a")
@@ -62,7 +78,7 @@ class RecordingStore(private val context: Context) {
             if (!recording.audioDeleted && AudioRetention.expired(recording.createdAt, retentionDays, System.currentTimeMillis())) {
                 check(!fileFrom(recording).exists() || fileFrom(recording).delete()) { "Could not apply audio retention" }
                 save(recording.copy(audioDeleted = true))
-            } else seal(recording)
+            } else if (fileFrom(recording).extension != "enc") seal(recording)
         }
         // Recover interrupted recordings without discarding usable audio.
         val referenced = all().map { it.filePath }.toSet()
@@ -74,9 +90,9 @@ class RecordingStore(private val context: Context) {
     }
 
     private fun fileFrom(recording: Recording): File {
-        val file = File(recording.filePath)
-        val allowed = listOf(root, captureRoot, File(context.filesDir, "recordings"))
-        check(allowed.any { file.path.startsWith(it.canonicalPath + File.separator) }) { "Invalid audio location" }
+        val file = File(recording.filePath).canonicalFile
+        val allowed = listOf(root, captureRoot, File(context.filesDir, "recordings")).map { it.canonicalFile }
+        check(allowed.any { file.path.startsWith(it.path + File.separator) }) { "Invalid audio location" }
         return file
     }
 

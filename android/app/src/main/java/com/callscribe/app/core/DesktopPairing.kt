@@ -17,7 +17,7 @@ object CertificateFingerprint {
     }
 }
 
-data class DesktopPairing private constructor(val address: String, val token: String, val sha256: String) {
+class DesktopPairing private constructor(val address: String, val token: String, val sha256: String) {
     val host: String get() = URI(address).host
 
     companion object {

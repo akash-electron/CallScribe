@@ -28,7 +28,7 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
             if not check:
                 threading.Event().wait()
             return
-        app.window = webview.create_window("CallScribe", url, width=1180, height=800,
+        app.window = webview.create_window("CallScribe", url + "#ui=" + app.http_server.ui_secret, width=1180, height=800,
                                            min_size=(720, 520), hidden=not show,
                                            background_color="#f6f8fb", text_select=True)
 
@@ -42,7 +42,32 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
         # Cocoa and WinForms both need the main thread. pystray's detached
         # integration shares that native event loop with pywebview.
         app._icon.run_detached()
-        webview.start(private_mode=True)
+        if check:
+            errors: list[str] = []
+
+            def check_window() -> None:
+                try:
+                    if not app.window.events.loaded.wait(30):
+                        raise RuntimeError("The desktop window did not finish loading.")
+                    # evaluate_js wraps scripts in eval(), which our CSP blocks.
+                    # run_js uses the native renderer directly, preserving CSP.
+                    loaded = app.window.run_js(
+                        "(document.title === 'CallScribe' && Boolean(document.querySelector('#record-button'))"
+                        " && Boolean(document.querySelector('#settings-form')) && typeof api === 'function')"
+                        " ? 'callscribe-window-ready' : 'callscribe-window-error'")
+                    if loaded != "callscribe-window-ready":
+                        raise RuntimeError("The desktop window did not load its bundled UI.")
+                    print("CallScribe window check passed", flush=True)
+                except Exception as exc:
+                    errors.append(str(exc))
+                finally:
+                    app.quit()
+
+            webview.start(check_window, private_mode=True)
+            if errors:
+                raise RuntimeError(errors[0])
+        else:
+            webview.start(private_mode=True)
     finally:
         if app._icon:
             app._icon.stop()

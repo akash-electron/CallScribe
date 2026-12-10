@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">CallScribe</string>
     <string name="accessibility_service_label">CallScribe call detection</string>
-    <string name="accessibility_service_description">Detects active WhatsApp calls so CallScribe can start and stop recording.</string>
+    <string name="accessibility_service_description">Detects calls and caller labels only in the call apps you select. Applies your recording rules and starts or stops recording with a consent reminder.</string>
 </resources>

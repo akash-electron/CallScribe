@@ -5,102 +5,160 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import android.os.Handler
 import android.os.Looper
-import com.callscribe.app.R
+import android.os.SystemClock
 import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.CallRecordingGate
 import com.callscribe.app.core.CallerIdentity
-import com.callscribe.app.core.RecordingRules
 import com.callscribe.app.core.RuleDecision
+import com.callscribe.app.data.AppSettings
+import com.callscribe.app.recording.AudioTestSession
 import com.callscribe.app.recording.RecordingService
-import java.util.UUID
 
 object CallConsentCoordinator {
     private const val CHANNEL = "call-consent"
     private const val EXTRA_ID = "consentId"
-    private val pending = mutableMapOf<String, PendingConsent>()
+    private val gate = CallRecordingGate()
     private val timeouts = mutableMapOf<String, Runnable>()
-    @Volatile private var phoneConsent: Pair<RuleDecision, CallerIdentity>? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var rulesObserver: AutoCloseable? = null
 
-    fun ask(context: Context, app: CallApp, caller: CallerIdentity, rules: RecordingRules) {
-        val id = UUID.randomUUID().toString()
-        synchronized(pending) { pending[id] = PendingConsent(app, caller, System.currentTimeMillis(), rules) }
+    private fun observeSettings(context: Context) {
+        if (rulesObserver != null) return
+        val application = context.applicationContext
+        val settings = AppSettings(application)
+        rulesObserver = settings.observeRules { handler.post {
+            CallApp.entries.forEach { app -> gate.current(app)?.let { call ->
+                if (app !in settings.selectedApps || settings.rules.decide(call.caller, app) == RuleDecision.SKIP) {
+                    gate.skip(app)
+                    cancelNotification(application, call.id)
+                    stopRecording(application, app)
+                }
+            } }
+        } }
+    }
+
+    fun observe(context: Context, app: CallApp, caller: CallerIdentity, connected: Boolean,
+                beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null): CallRecordingGate.Session? {
+        observeSettings(context)
+        val settings = AppSettings(context)
+        if (app !in settings.selectedApps || AudioTestSession.isActive) return null
+        val previous = gate.current(app)
+        val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())
+        if (previous != null && previous.id != call.id) {
+            cancelNotification(context, previous.id)
+            stopRecording(context, app)
+        }
+        if (call.decision == RuleDecision.ASK) ask(context, call) else cancelNotification(context, call.id)
+        startIfReady(context, call, beforeStart)
+        return gate.current(app)
+    }
+
+    private fun ask(context: Context, call: CallRecordingGate.Session) {
+        val id = call.id
+        if (id in timeouts) return
+        val rules = call.rules
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Call recording consent", NotificationManager.IMPORTANCE_HIGH))
-        fun action(decision: RuleDecision): PendingIntent = PendingIntent.getBroadcast(context, id.hashCode() + decision.ordinal,
-            Intent(context, CallDecisionReceiver::class.java).putExtra(EXTRA_ID, id).putExtra(CallDecisionReceiver.EXTRA_DECISION, decision.name)
-                .putExtra(CallDecisionReceiver.EXTRA_APP, app.name).putExtra(CallDecisionReceiver.EXTRA_CALLER_NAME, caller.name)
-                .putExtra(CallDecisionReceiver.EXTRA_CALLER_NUMBER, caller.number), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun action(decision: RuleDecision): PendingIntent = PendingIntent.getBroadcast(context, 0,
+            Intent(context, CallDecisionReceiver::class.java)
+                .setData(Uri.parse("callscribe://consent/$id/${decision.name}"))
+                .putExtra(EXTRA_ID, id).putExtra(CallDecisionReceiver.EXTRA_DECISION, decision.name)
+                .putExtra(CallDecisionReceiver.EXTRA_APP, call.app.name),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Record this call?")
             .setContentText("Choose Record or Skip. Default: ${rules.askDefault.name.lowercase()} after ${rules.askSeconds} seconds.")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true).addAction(0, "Record", action(RuleDecision.RECORD)).addAction(0, "Skip", action(RuleDecision.SKIP)).build())
         val timeout = Runnable {
-            val stillPending = synchronized(pending) { id in pending }
-            if (stillPending) {
-                synchronized(pending) { pending.remove(id); timeouts.remove(id) }
-                manager.cancel(id.hashCode())
-                val decision = rules.afterAsk(rules.askSeconds * 1_000L)
-                if (app == CallApp.PHONE) phoneConsent = decision to caller
-                else if (decision == RuleDecision.RECORD) startRecording(context, app, caller)
-            }
+            cancelNotification(context, id)
+            gate.expire(call.app, id, SystemClock.elapsedRealtime())?.let { startIfReady(context, it) }
         }
-        synchronized(pending) { timeouts[id] = timeout }
-        handler.postDelayed(timeout, rules.askSeconds.coerceIn(1, 120) * 1_000L)
+        timeouts[id] = timeout
+        val remaining = rules.askSeconds.coerceIn(1, 120) * 1_000L - (SystemClock.elapsedRealtime() - call.createdAt)
+        handler.postDelayed(timeout, remaining.coerceAtLeast(0))
     }
 
-    fun consume(id: String): PendingConsent? = synchronized(pending) { timeouts.remove(id)?.let(handler::removeCallbacks); pending.remove(id) }
-    fun cancel(context: Context, app: CallApp) {
-        val removed = synchronized(pending) {
-            val ids = pending.filterValues { it.app == app }.keys.toList()
-            ids.forEach { timeouts.remove(it)?.let(handler::removeCallbacks); pending.remove(it) }
-            ids
+    private fun cancelNotification(context: Context, id: String) {
+        timeouts.remove(id)?.let(handler::removeCallbacks)
+        context.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
+    }
+
+    fun choose(context: Context, app: CallApp, id: String, decision: RuleDecision) {
+        cancelNotification(context, id)
+        val call = gate.resolve(app, id, decision) ?: return // Expired/ended notifications grant nothing.
+        startIfReady(context, call)
+    }
+
+    private fun startIfReady(context: Context, call: CallRecordingGate.Session,
+                             beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null) {
+        if (AudioTestSession.isActive) return
+        val settings = AppSettings(context)
+        val start = gate.requestStart(call.app, call.id, settings.rules, settings.selectedApps) ?: return
+        try {
+            val speakerConfirmed = beforeStart?.invoke(start) == true
+            androidx.core.content.ContextCompat.startForegroundService(context,
+                Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
+                    .putExtra(RecordingService.EXTRA_ID, start.id)
+                    .putExtra(RecordingService.EXTRA_CALL_SESSION, start.id)
+                    .putExtra(RecordingService.EXTRA_CALL_TYPE, start.app.callType.name)
+                    .putExtra(RecordingService.EXTRA_CALL_APP, start.app.name)
+                    .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
+                    .putExtra(RecordingService.EXTRA_SPEAKER_CONFIRMED, speakerConfirmed)
+                    .putExtra(RecordingService.EXTRA_CALLER_LABEL, start.caller.label)
+                    .putExtra(RecordingService.EXTRA_MANUAL, false))
+        } catch (_: RuntimeException) {
+            gate.end(start.app)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Call recording consent", NotificationManager.IMPORTANCE_HIGH))
+            manager.notify(start.id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Recording could not start")
+                .setContentText("Open CallScribe, check microphone permission and start recording manually.")
+                .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, com.callscribe.app.MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
         }
-        removed.forEach { context.getSystemService(NotificationManager::class.java).cancel(it.hashCode()) }
     }
-    fun startRecording(context: Context, app: CallApp, caller: CallerIdentity) {
-        androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
-            .putExtra(RecordingService.EXTRA_CALL_TYPE, app.callType.name).putExtra(RecordingService.EXTRA_CALL_APP, app.name)
-            .putExtra(RecordingService.EXTRA_CALLER_LABEL, caller.label).putExtra(RecordingService.EXTRA_MANUAL, false))
+
+    fun canStart(context: Context, app: CallApp, sessionId: String?): Boolean {
+        val settings = AppSettings(context)
+        return !AudioTestSession.isActive && gate.canStart(app, sessionId, settings.rules, settings.selectedApps)
     }
-    fun answerPhone(context: Context, app: CallApp, caller: CallerIdentity, decision: RuleDecision) {
-        phoneConsent = decision to caller
-        if (runCatching { context.getSystemService(android.telephony.TelephonyManager::class.java)?.callState }.getOrNull() == android.telephony.TelephonyManager.CALL_STATE_OFFHOOK && decision == RuleDecision.RECORD) {
-            phoneConsent = null
-            startRecording(context, app, caller)
-        }
+
+    fun skip(context: Context, app: CallApp, sessionId: String?) {
+        if (gate.current(app)?.id != sessionId) return
+        gate.skip(app)?.let { cancelNotification(context, it.id) }
     }
-    fun consumePhoneConsent(caller: CallerIdentity): Boolean {
-        val choice = phoneConsent ?: return false
-        phoneConsent = null
-        if (choice.first != RuleDecision.RECORD) return false
-        val incoming = caller.normalizedNumber
-        val chosen = choice.second.normalizedNumber
-        return incoming == null || chosen == null || incoming == chosen
+
+    fun end(context: Context, app: CallApp) {
+        gate.end(app)?.let { cancelNotification(context, it.id) }
+        stopRecording(context, app)
     }
-    fun clearPhoneConsent() { phoneConsent = null }
-    data class PendingConsent(val app: CallApp, val caller: CallerIdentity, val createdAt: Long, val rules: RecordingRules)
+
+    private fun stopRecording(context: Context, app: CallApp) {
+        if (RecordingService.isRecording.value) context.startService(
+            Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP_CALL)
+                .putExtra(RecordingService.EXTRA_CALL_APP, app.name))
+    }
+
+    fun endAll(context: Context) { CallApp.entries.forEach { end(context, it) } }
+
     const val CONSENT_ID = EXTRA_ID
 }
 
 class CallDecisionReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(CallConsentCoordinator.CONSENT_ID) ?: return
-        val pending = CallConsentCoordinator.consume(id)
         val decision = runCatching { RuleDecision.valueOf(intent.getStringExtra(EXTRA_DECISION).orEmpty()) }.getOrNull() ?: return
-        if (decision != RuleDecision.RECORD) return
-        val app = pending?.app ?: runCatching { CallApp.valueOf(intent.getStringExtra(EXTRA_APP).orEmpty()) }.getOrNull() ?: return
-        val caller = pending?.caller ?: CallerIdentity(intent.getStringExtra(EXTRA_CALLER_NUMBER), intent.getStringExtra(EXTRA_CALLER_NAME))
-        if (app == CallApp.PHONE) CallConsentCoordinator.answerPhone(context, app, caller, decision)
-        else CallConsentCoordinator.startRecording(context, app, caller)
+        val app = runCatching { CallApp.valueOf(intent.getStringExtra(EXTRA_APP).orEmpty()) }.getOrNull() ?: return
+        CallConsentCoordinator.choose(context, app, id, decision)
     }
 
     companion object {
         const val EXTRA_DECISION = "decision"
         const val EXTRA_APP = "callApp"
-        const val EXTRA_CALLER_NAME = "callerName"
-        const val EXTRA_CALLER_NUMBER = "callerNumber"
     }
 }

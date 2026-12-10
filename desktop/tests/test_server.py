@@ -1,8 +1,10 @@
 import json
+import io
 from http.client import HTTPConnection
 from pathlib import Path
 import threading
 import time
+import wave
 
 from callscribe.config import Config
 from callscribe.processing import ProcessResult
@@ -30,7 +32,23 @@ def request(port, method, path, body=None, headers=None):
     return status, data, content_type
 
 
-def multipart(filename="voice.wav", content=b"RIFF fake"):
+def audio_bytes():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(16000)
+        output.writeframes(b"\x01\x00" * 1600)
+    return buffer.getvalue()
+
+
+def validate_wav(path):
+    with wave.open(str(path), "rb") as source:
+        assert source.getnframes() > 0
+
+
+def multipart(filename="voice.wav", content=None):
+    content = audio_bytes() if content is None else content
     boundary = "----callscribe-test"
     body = (
         f"--{boundary}\r\n"
@@ -40,7 +58,8 @@ def multipart(filename="voice.wav", content=b"RIFF fake"):
     return body, f"multipart/form-data; boundary={boundary}"
 
 
-def test_upload_endpoint_and_note_lifecycle(tmp_path):
+def test_upload_endpoint_and_note_lifecycle(tmp_path, monkeypatch):
+    monkeypatch.setattr("callscribe.uploads.probe_audio", validate_wav)
     config = Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0)
     config.ensure_dirs()
     server = CallScribeHTTPServer((config.server_host, config.server_port), config, FakeProcessor(tmp_path))
@@ -48,13 +67,14 @@ def test_upload_endpoint_and_note_lifecycle(tmp_path):
     thread.start()
     try:
         body, content_type = multipart()
-        status, data, _ = request(server.server_port, "POST", "/upload", body, {"Content-Type": content_type})
+        auth = {"X-CallScribe-Token": config.upload_token}
+        status, data, _ = request(server.server_port, "POST", "/upload", body, {"Content-Type": content_type, **auth})
         assert status == 200
         note_id = json.loads(data)["id"]
 
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
-            status, data, content_type = request(server.server_port, "GET", f"/notes/{note_id}")
+            status, data, content_type = request(server.server_port, "GET", f"/notes/{note_id}", headers=auth)
             if status == 200:
                 break
             assert status == 202
@@ -63,7 +83,7 @@ def test_upload_endpoint_and_note_lifecycle(tmp_path):
         assert b"Ready" in data
         assert content_type.startswith("text/markdown")
 
-        status, _, _ = request(server.server_port, "GET", "/notes/unknown")
+        status, _, _ = request(server.server_port, "GET", "/notes/unknown", headers=auth)
         assert status == 404
         status, data, _ = request(server.server_port, "GET", "/health")
         assert status == 200
@@ -74,7 +94,8 @@ def test_upload_endpoint_and_note_lifecycle(tmp_path):
         thread.join(timeout=2)
 
 
-def test_upload_token_is_enforced(tmp_path):
+def test_upload_token_is_enforced(tmp_path, monkeypatch):
+    monkeypatch.setattr("callscribe.uploads.probe_audio", validate_wav)
     config = Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0, upload_token="secret")
     config.ensure_dirs()
     server = CallScribeHTTPServer((config.server_host, config.server_port), config, FakeProcessor(tmp_path))

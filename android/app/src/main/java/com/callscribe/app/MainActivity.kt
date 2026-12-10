@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -88,6 +92,16 @@ import com.callscribe.app.core.CallType
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.RecordingStore
+import com.callscribe.app.data.PrivacyMaintenance
+import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.ContactRule
+import com.callscribe.app.core.RuleMode
+import com.callscribe.app.core.RuleDecision
+import com.callscribe.app.core.RecordingRules
+import com.callscribe.app.core.DesktopPairing
+import com.callscribe.app.core.PhoneNumbers
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.callscribe.app.recording.RecordingService
 import com.callscribe.app.ui.TestAudioScreen
 import com.callscribe.app.ui.ShizukuSettingsCard
@@ -139,6 +153,9 @@ private fun CallScribeApp() {
                     .putExtra(RecordingService.EXTRA_SOURCE, settings.audioSource)
                     .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
                     .putExtra(RecordingService.EXTRA_CALL_TYPE, settings.testCallType.name)
+                    .putExtra(RecordingService.EXTRA_CALLER_LABEL, "Manual recording")
+                    .putExtra(RecordingService.EXTRA_CALL_APP, "MANUAL")
+                    .putExtra(RecordingService.EXTRA_MANUAL, true)
                 ContextCompat.startForegroundService(context, intent)
                 refresh++
             },
@@ -156,11 +173,13 @@ private fun CallScribeApp() {
             onBack = { screen = Screen.HOME },
             onShare = { recording -> shareRecording(context, recording) },
             onSend = { recording ->
-                if (settings.desktopAddress.isBlank()) {
-                    Toast.makeText(context, "Add the desktop address in Settings first", Toast.LENGTH_SHORT).show()
+                if (recording.audioDeleted) {
+                    Toast.makeText(context, "Audio expired; the saved notes are still available.", Toast.LENGTH_SHORT).show()
+                } else if (runCatching { settings.pairing() }.isFailure) {
+                    Toast.makeText(context, "Pair the desktop securely in Settings first", Toast.LENGTH_SHORT).show()
                     screen = Screen.SETTINGS
                 } else {
-                    enqueueSummary(context, recording, settings)
+                    enqueueSummary(context, recording)
                     refresh++
                 }
             }
@@ -239,7 +258,7 @@ private fun StatusCard(isRecording: Boolean, onRecord: () -> Unit, onStop: () ->
                 Spacer(Modifier.size(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (isRecording) "Recording now" else "Ready to record", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(if (isRecording) "Tap stop when the call is over" else "Auto-detect WhatsApp and phone calls", style = MaterialTheme.typography.bodyMedium)
+                    Text(if (isRecording) "Tap stop when the call is over" else "Auto-record the apps and callers selected in Settings", style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Button(onClick = if (isRecording) onStop else onRecord, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
@@ -309,10 +328,12 @@ private fun DetailScreen(
                     Text(DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(Date(recording.createdAt)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("${formatDuration(recording.durationMs)} · ${recording.status.name.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodyMedium)
                 }
-                IconButton(onClick = { onShare(recording) }) { Icon(Icons.Outlined.Share, "Share audio") }
+                 IconButton(onClick = { onShare(recording) }, enabled = !recording.audioDeleted) { Icon(Icons.Outlined.Share, "Share audio") }
             }
             HorizontalDivider()
             Text("${recording.callType.label} · ${AudioSources.name(recording.source)}", style = MaterialTheme.typography.bodyMedium)
+            Text(recording.callerLabel, style = MaterialTheme.typography.bodyMedium)
+            if (recording.audioDeleted) Text("Audio deleted by retention. Notes are kept.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             recording.captureNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             recording.fallbackReason?.let { Text("Audio fallback: $it", style = MaterialTheme.typography.bodyMedium) }
             recording.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -349,10 +370,12 @@ private fun OnboardingScreen(onDone: () -> Unit, onRefresh: () -> Unit) {
     val context = LocalContext.current
     var micGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.RECORD_AUDIO)) }
     var phoneGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE)) }
+    var callerIdGranted by remember { mutableStateOf(hasPermission(context, Manifest.permission.READ_CALL_LOG)) }
     var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         micGranted = result[Manifest.permission.RECORD_AUDIO] == true || hasPermission(context, Manifest.permission.RECORD_AUDIO)
         phoneGranted = result[Manifest.permission.READ_PHONE_STATE] == true || hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+        callerIdGranted = result[Manifest.permission.READ_CALL_LOG] == true || hasPermission(context, Manifest.permission.READ_CALL_LOG)
         notificationGranted = Build.VERSION.SDK_INT < 33 || result[Manifest.permission.POST_NOTIFICATIONS] == true || hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
     }
     Scaffold { padding ->
@@ -363,10 +386,12 @@ private fun OnboardingScreen(onDone: () -> Unit, onRefresh: () -> Unit) {
             Text("A private call recorder for your phone. These permissions let it detect calls and save audio locally.")
             PermissionRow("Microphone", "Required to record audio", micGranted)
             PermissionRow("Phone state", "Detect normal phone calls", phoneGranted)
+            PermissionRow("Caller ID (optional)", "Match phone numbers to your rules; denied calls follow the unknown-caller rule", callerIdGranted)
             PermissionRow("Notifications", "Show recording status", notificationGranted)
             Button(onClick = { launcher.launch(buildList {
                 add(Manifest.permission.RECORD_AUDIO)
                 add(Manifest.permission.READ_PHONE_STATE)
+                add(Manifest.permission.READ_CALL_LOG)
                 if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             }.toTypedArray()) }, modifier = Modifier.fillMaxWidth()) { Text("Allow permissions") }
             OutlinedButton(onClick = { openAccessibilitySettings(context) }, modifier = Modifier.fillMaxWidth()) { Text("Enable call detection") }
@@ -395,25 +420,145 @@ private fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudi
     val context = LocalContext.current
     var address by remember { mutableStateOf(settings.desktopAddress) }
     var token by remember { mutableStateOf(settings.token) }
+    var fingerprint by remember { mutableStateOf(settings.fingerprint) }
     var speaker by remember { mutableStateOf(settings.autoSpeaker) }
     var message by remember { mutableStateOf<String?>(null) }
+    var selectedApps by remember { mutableStateOf(settings.selectedApps) }
+    var rules by remember { mutableStateOf(settings.rules) }
+    var contactName by remember { mutableStateOf("") }
+    var contactNumber by remember { mutableStateOf("") }
+    var retentionDays by remember { mutableStateOf(settings.retentionDays.toString()) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { qr -> runCatching { DesktopPairing.fromQr(qr) }.onSuccess { pairing ->
+            settings.savePairing(pairing); address = pairing.address; token = pairing.token; fingerprint = pairing.sha256; message = "Desktop securely paired"
+        }.onFailure { message = it.message ?: "Pairing QR is invalid" } }
+    }
+    val contactResult = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0).orEmpty()
+                    val number = cursor.getString(1).orEmpty()
+                    val normalized = PhoneNumbers.normalize(number)
+                    if (name.isNotBlank() || normalized != null) {
+                        rules = rules.copy(entries = rules.entries + ContactRule(UUID.randomUUID().toString(), name.takeIf(String::isNotBlank), normalized))
+                        settings.rules = rules
+                        message = if (normalized != null) "Contact added" else "Added the name for app calls; this contact has no valid phone number."
+                    } else message = "This contact has no usable name or phone number."
+                }
+            }
+        }.onFailure { message = "Could not add this contact" }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) contactResult.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+        else message = "Contacts permission denied; add a name or number manually."
+    }
+    val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[Manifest.permission.READ_PHONE_STATE] == true || hasPermission(context, Manifest.permission.READ_PHONE_STATE)) {
+            selectedApps = selectedApps + CallApp.PHONE
+            settings.selectedApps = selectedApps
+            message = if (granted[Manifest.permission.READ_CALL_LOG] == true || hasPermission(context, Manifest.permission.READ_CALL_LOG)) "Phone caller matching is enabled" else "Caller ID permission is off; unidentified callers follow your unknown-caller setting."
+        } else message = "Phone-call detection needs phone-state permission."
+    }
     Scaffold(topBar = {
         TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Back") } })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Desktop connection", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("CallScribe uploads over Wi-Fi and waits for the desktop summary.", style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Desktop address") }, placeholder = { Text("192.168.1.5:8765") }, singleLine = true, supportingText = { Text("Use the address shown by CallScribe Desktop") })
-            OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Token (optional)") }, singleLine = true)
+            Text("Pairing QR supplies host, port, access token and the server certificate fingerprint.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
+                val options = ScanOptions().apply { setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt("Scan the CallScribe Desktop pairing QR"); setBeepEnabled(false); setOrientationLocked(false) }
+                qrScanner.launch(options)
+            }, modifier = Modifier.fillMaxWidth()) { Text("Scan pairing QR") }
+            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Desktop HTTPS address") }, placeholder = { Text("https://192.168.1.5:8765") }, singleLine = true)
+            OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Required access token") }, singleLine = true)
+            OutlinedTextField(fingerprint, { fingerprint = it }, Modifier.fillMaxWidth(), label = { Text("Certificate SHA-256 fingerprint") }, placeholder = { Text("AA:BB:… (32 byte pairs)") }, singleLine = true)
             Button(onClick = {
-                settings.desktopAddress = address
-                settings.token = token
-                message = "Settings saved"
-                onDone()
+                runCatching { DesktopPairing.manual(address, token, fingerprint) }
+                    .onSuccess { settings.savePairing(it); message = "Settings saved securely"; onDone() }
+                    .onFailure { message = it.message ?: "Check the HTTPS address and certificate fingerprint" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Save connection") }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            Text("HTTPS only. The desktop certificate must match the saved pin; unpaired servers and redirects are rejected.", style = MaterialTheme.typography.bodySmall)
+            message?.let { Text(it, color = if (it.contains("denied", true) || it.contains("invalid", true) || it.contains("could not", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             HorizontalDivider()
             Text("Recording", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Apps to auto-record", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            CallApp.entries.forEach { app ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(selectedApps.contains(app), onCheckedChange = { checked ->
+                        if (app == CallApp.PHONE && checked && !hasPermission(context, Manifest.permission.READ_PHONE_STATE)) {
+                            callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)); return@Checkbox
+                        }
+                        if (app == CallApp.PHONE && checked && !hasPermission(context, Manifest.permission.READ_CALL_LOG)) {
+                            callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)); return@Checkbox
+                        }
+                        selectedApps = if (checked) selectedApps + app else selectedApps - app
+                        settings.selectedApps = selectedApps
+                    })
+                    Text(app.label)
+                }
+            }
+            if (CallApp.PHONE in selectedApps && !hasPermission(context, Manifest.permission.READ_CALL_LOG)) {
+                Text("Without caller ID permission, phone calls use your unknown-caller rule.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)) }) {
+                    Text("Enable phone caller matching")
+                }
+            }
+            Text("Call recording rules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            RuleMode.entries.forEach { mode ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(rules.mode == mode, onClick = { rules = rules.copy(mode = mode); settings.rules = rules })
+                    Text(mode.label)
+                }
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(rules.recordUnknown, onCheckedChange = { rules = rules.copy(recordUnknown = it); settings.rules = rules })
+                Text("Record unknown callers")
+            }
+            if (rules.mode == RuleMode.ASK) {
+                OutlinedTextField(rules.askSeconds.toString(), { value -> value.toIntOrNull()?.let { rules = rules.copy(askSeconds = it.coerceIn(1, 120)); settings.rules = rules } },
+                    Modifier.fillMaxWidth(), label = { Text("Consent notification timeout (seconds, 1–120)") }, singleLine = true)
+                Text("If you do not respond:", style = MaterialTheme.typography.labelLarge)
+                listOf(RuleDecision.SKIP to "Skip this call", RuleDecision.RECORD to "Record this call").forEach { (decision, label) ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(rules.askDefault == decision, onClick = { rules = rules.copy(askDefault = decision); settings.rules = rules })
+                        Text(label)
+                    }
+                }
+            }
+            if (rules.mode == RuleMode.ALLOWLIST || rules.mode == RuleMode.BLOCKLIST) {
+                rules.entries.forEach { entry ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${entry.name ?: "Number"} · ${entry.number ?: "name match"}", Modifier.weight(1f), maxLines = 2)
+                        TextButton(onClick = { rules = rules.copy(entries = rules.entries - entry); settings.rules = rules }) { Text("Remove") }
+                    }
+                }
+                OutlinedTextField(contactName, { contactName = it }, Modifier.fillMaxWidth(), label = { Text("Name (optional)") }, singleLine = true)
+                OutlinedTextField(contactNumber, { contactNumber = it }, Modifier.fillMaxWidth(), label = { Text("Phone number (optional)") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val normalized = PhoneNumbers.normalize(contactNumber)
+                        if (contactName.isBlank() && contactNumber.isBlank()) message = "Enter a name or phone number first"
+                        else if (contactNumber.isNotBlank() && normalized == null) message = "Enter a valid phone number (+91 by default)"
+                        else {
+                            rules = rules.copy(entries = rules.entries + ContactRule(UUID.randomUUID().toString(), contactName.trim().takeIf(String::isNotBlank), normalized))
+                            settings.rules = rules; contactName = ""; contactNumber = ""; message = "Rule added"
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text("Add rule") }
+                    OutlinedButton(onClick = {
+                        if (hasPermission(context, Manifest.permission.READ_CONTACTS)) contactResult.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                        else permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                    }, modifier = Modifier.weight(1f)) { Text("Pick contact") }
+                }
+                Text("Numbers normalize to E.164 (+91 by default). Contacts permission is requested only when you open the picker.", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Audio retention", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(retentionDays, { value ->
+                if (value.isEmpty() || value.toIntOrNull() in 0..3650) { retentionDays = value; value.toIntOrNull()?.let { settings.retentionDays = it } }
+            }, Modifier.fillMaxWidth(), label = { Text("Delete audio after N days (0 = off)") }, singleLine = true,
+                supportingText = { Text("Notes are retained. Leave at 0 to keep audio indefinitely.") })
             ShizukuSettingsCard(settings, onShizukuSetup)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Auto-enable speaker mode"); Text("Off by default. Others nearby can hear the call", style = MaterialTheme.typography.bodySmall) }
@@ -446,9 +591,12 @@ private fun requestBatteryExemption(context: Context) {
 }
 
 private fun shareRecording(context: Context, recording: Recording) {
-    val file = java.io.File(recording.filePath)
-    if (!file.exists()) return
+    val file = runCatching { RecordingStore(context).exportAudio(recording, share = true) }.getOrElse {
+        Toast.makeText(context, "Audio is unavailable or expired", Toast.LENGTH_SHORT).show()
+        return
+    }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    PrivacyMaintenance.cleanShareLater(context)
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "audio/mp4"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -456,11 +604,9 @@ private fun shareRecording(context: Context, recording: Recording) {
     }, "Share recording").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-private fun enqueueSummary(context: Context, recording: Recording, settings: AppSettings) {
+private fun enqueueSummary(context: Context, recording: Recording) {
     val uploadData = Data.Builder()
         .putString(UploadWorker.KEY_RECORDING_ID, recording.id)
-        .putString(UploadWorker.KEY_BASE_URL, settings.desktopAddress)
-        .putString(UploadWorker.KEY_TOKEN, settings.token)
         .build()
     val upload = OneTimeWorkRequestBuilder<UploadWorker>()
         .setConstraints(UploadWorker.constraints())
@@ -469,8 +615,6 @@ private fun enqueueSummary(context: Context, recording: Recording, settings: App
         .build()
     val pollData = Data.Builder()
         .putString(NotePollWorker.KEY_RECORDING_ID, recording.id)
-        .putString(NotePollWorker.KEY_BASE_URL, settings.desktopAddress)
-        .putString(NotePollWorker.KEY_TOKEN, settings.token)
         .build()
     val poll = OneTimeWorkRequestBuilder<NotePollWorker>()
         .setInputData(pollData)

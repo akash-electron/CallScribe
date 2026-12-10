@@ -102,6 +102,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
 
     fun stopPlayback() {
         player?.release()
+        playingSource?.let(AudioTestSession::discardClip)
         player = null
         playingSource = null
     }
@@ -113,6 +114,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
         }
         stopPlayback()
         val sample = samples[source] ?: return
+        if (sample.filePath.isBlank()) return
         playbackErrors = playbackErrors - source
         val nextPlayer = MediaPlayer()
         player = nextPlayer
@@ -378,11 +380,12 @@ private fun AudioSourceCard(
                 OutlinedButton(onClick = onRecord, enabled = canRecord, modifier = Modifier.weight(1f).semantics { contentDescription = "Record ${AudioSources.name(source)} test" }) {
                     Text(if (isRecordingSource) "Recording…" else "Record 4s")
                 }
-                OutlinedButton(onClick = onPlay, enabled = playable && !recording, modifier = Modifier.weight(1f).semantics { contentDescription = if (playing) "Stop ${AudioSources.name(source)} playback" else "Play ${AudioSources.name(source)} test" }) {
+                OutlinedButton(onClick = onPlay, enabled = playable && !recording && sample?.filePath?.isNotBlank() == true, modifier = Modifier.weight(1f).semantics { contentDescription = if (playing) "Stop ${AudioSources.name(source)} playback" else "Play ${AudioSources.name(source)} test" }) {
                     Text(if (playing) "Stop playback" else "Play")
                 }
             }
             playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (playable && sample?.filePath?.isBlank() == true) Text("Test audio deleted. Record again to replay; your review is kept.", style = MaterialTheme.typography.bodySmall)
             if (playable) {
                 val canMark = sample?.playedToEnd == true && !recording
                 listOf(true to "Other side audible", false to "Other side missing").forEach { (audible, label) ->

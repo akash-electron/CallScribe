@@ -49,12 +49,12 @@ def test_window_lifecycle_hides_to_tray_reopens_and_shuts_down(tmp_path, monkeyp
 
     def create_window(title, url, **kwargs):
         assert title == "CallScribe"
-        assert url == f"http://127.0.0.1:{app.http_server.server_port}"
+        assert url == f"http://127.0.0.1:{app.http_server.server_port}#ui={app.http_server.ui_secret}"
         assert kwargs["hidden"] is False
         return Window()
 
     def start(**kwargs):
-        status, body, _ = request(app.http_server.server_port, "GET", "/api/status")
+        status, body, _ = request(app.http_server.server_port, "GET", "/api/status", headers={"X-CallScribe-UI": app.http_server.ui_secret})
         assert status == 200 and json.loads(body)["text"] == "Idle"
         assert request(app.http_server.server_port, "GET", "/")[0] == 200
         assert app.window.events.closing.callback() is False

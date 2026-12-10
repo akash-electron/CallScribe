@@ -1,7 +1,13 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { view: "home", selected: null, detail: null, detailVersion: "", callsVersion: "", status: null, busy: false, listRequest: 0, detailRequest: 0 };
+let uiSecret = new URLSearchParams(location.hash.slice(1)).get("ui") || "";
+try {
+  if (uiSecret) sessionStorage.setItem("callscribe-ui", uiSecret);
+  else uiSecret = sessionStorage.getItem("callscribe-ui") || "";
+} catch (_) { /* The launch fragment still works if session storage is unavailable. */ }
+history.replaceState(null, "", location.pathname + location.search);
+const state = { view: "home", selected: null, detail: null, detailVersion: "", callsVersion: "", status: null, busy: false, listRequest: 0, detailRequest: 0, rules: null, apps: [], uploadMaxMB: 200, audioURL: null, qrURL: null };
 const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const callURL = (id) => `/api/calls/${encodeURIComponent(id)}`;
 const statusLabel = (status) => ({ summary_pending: "Summary pending", processing: "Processing", ready: "Ready", error: "Needs attention" }[status] || status);
@@ -9,10 +15,15 @@ const duration = (seconds) => { const n = Math.max(0, Math.floor(seconds || 0));
 const badge = (call) => `<span class="badge ${escapeHTML(call.status)}">${escapeHTML(statusLabel(call.status))}</span>`;
 
 async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers } });
+  const response = await fetch(path, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers, "X-CallScribe-UI": uiSecret } });
   const result = await response.json();
   if (!response.ok) { const error = new Error(result.error || "The request could not be completed."); error.fields = result.errors; throw error; }
   return result;
+}
+async function mediaBlob(path) {
+  const response = await fetch(path, { headers: { "X-CallScribe-UI": uiSecret } });
+  if (!response.ok) throw new Error("Saved media could not be loaded. Reopen the desktop window.");
+  return URL.createObjectURL(await response.blob());
 }
 function toast(message, error = false) {
   $("toast").textContent = message;
@@ -102,7 +113,8 @@ async function refreshDetail() {
     ${call.status === "summary_pending" ? '<div class="notice"><p>Your full transcript is saved. Start Ollama or check your summary provider in Settings, then choose Re-summarise.</p></div>' : ""}
     ${blocked ? `<div class="notice"><p>${call.stage === "summarizing" ? "Summarizing your transcript…" : "Transcribing your audio…"} This call will update when it is ready.</p></div>` : ""}
     ${call.error ? `<div class="notice"><p>${escapeHTML(call.error)}</p></div>` : ""}
-    ${call.audio_url ? `<div class="audio-block"><audio id="call-audio" controls preload="metadata" src="${escapeHTML(call.audio_url)}"></audio><p class="audio-caption">Saved recording. Click any transcript line to jump to that moment.</p></div>` : ""}
+    ${call.recording_warning ? `<div class="notice"><p>${escapeHTML(call.recording_warning)}</p></div>` : ""}
+    ${call.audio_url ? `<div class="audio-block"><audio id="call-audio" controls preload="metadata"></audio><p class="audio-caption">Saved recording. Click any transcript line to jump to that moment.</p></div>` : ""}
     <div class="summary-content">${call.sections.map((section) => `<section class="summary-section"><h2>${escapeHTML(section.title)}</h2>${section.kind === "actions" && section.items.length ? `<ul class="action-list">${section.items.map((item) => `<li><label><input type="checkbox" data-action-index="${item.index}" ${item.checked ? "checked" : ""} ${blocked ? "disabled" : ""}><span>${inlineMarkdown(item.text)}</span></label></li>`).join("")}</ul>` : markdown(section.body)}</section>`).join("")}</div>
     ${call.transcript ? `<section class="transcript-section"><h2>Full transcript</h2><p>${call.audio_url ? "Select a line to play from its timestamp." : "The saved audio for this older note could not be found."}</p><div id="transcript-lines">${call.segments.map((segment) => `<button class="transcript-line ${segment.speaker.toLowerCase()}" data-seek="${segment.start}" ${!call.audio_url ? 'aria-disabled="true"' : ""}><time>${escapeHTML(segment.timestamp)}</time><span class="speaker">${escapeHTML(segment.speaker)}</span><span class="words">${escapeHTML(segment.text)}</span></button>`).join("")}</div></section>` : ""}`;
   const audio = $("call-audio");
@@ -115,6 +127,11 @@ async function refreshDetail() {
       lines.forEach((line, index) => { if (Number(line.dataset.seek) <= audio.currentTime) active = index; });
       lines.forEach((line, index) => line.classList.toggle("playing", index === active));
     });
+    const audioURL = await mediaBlob(call.audio_url);
+    if (state.selected !== id || $("call-audio") !== audio) { URL.revokeObjectURL(audioURL); return; }
+    if (state.audioURL) URL.revokeObjectURL(state.audioURL);
+    state.audioURL = audioURL;
+    audio.src = audioURL;
   }
 }
 async function copyText(text) {
@@ -171,7 +188,12 @@ $("delete-dialog").addEventListener("close", async () => {
 async function refreshStatus() {
   const status = await api("/api/status");
   state.status = status;
+  for (const name of ["whisper", "ollama"]) renderDownload(name, status.downloads?.[name]);
   $("session-status").textContent = status.text;
+  $("last-event").textContent = status.last_event || "Ready for a call";
+  $("recording-warning").textContent = status.warning || status.error || "";
+  $("recording-warning").hidden = !status.warning && !status.error;
+  if (status.warning) $("session-status").textContent += " · " + status.warning;
   $("session-status").classList.toggle("recording", status.recording);
   $("record-button").classList.toggle("recording", status.recording);
   $("record-label").textContent = status.recording ? "Stop recording" : "Start recording";
@@ -183,7 +205,28 @@ async function refreshStatus() {
   $("auto-detect").disabled = status.recording || status.processing_count > 0;
   $("call-app").disabled = status.recording;
   $("model-chip").textContent = "Whisper: " + status.whisper_model;
+  const pending = status.consent;
+  $("consent-prompt").hidden = !pending;
+  if (pending) $("consent-description").textContent = `${pending.caller} · ${pending.app_id}. ${pending.default === "record" ? "Record" : "Skip"} in ${Math.ceil(pending.remaining)}s.`;
+  document.querySelectorAll("#home-apps input").forEach((field) => { field.disabled = status.recording; });
   if (status.error && status.error !== refreshStatus.lastError) { toast(status.error, true); refreshStatus.lastError = status.error; }
+}
+function renderDownload(name, download) {
+  const visible = download && download.status !== "idle";
+  const busy = visible && ["checking", "downloading", "loading"].includes(download.status);
+  $(`${name}-download`).hidden = !visible;
+  $(`${name}-download`).setAttribute("aria-busy", String(Boolean(busy)));
+  if (visible) {
+    const completed = Math.max(0, download.completed || 0);
+    const total = download.total;
+    const amount = total ? (download.unit === "bytes" ? `${(completed / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${completed} / ${total} files`) : "";
+    $(`${name}-download-text`).textContent = download.message + (amount && busy ? ` (${amount})` : "");
+    const bar = $(`${name}-download-progress`);
+    bar.hidden = !busy;
+    bar.max = total || 1;
+    if (total) bar.value = Math.min(completed, total); else bar.removeAttribute("value");
+  }
+  if (name === "ollama") $("ollama-pull").disabled = Boolean(busy) || !diagnostics.ollamaRunning;
 }
 $("record-button").addEventListener("click", async () => {
   if (state.busy) return;
@@ -212,6 +255,8 @@ async function diagnostics() {
   $("loopback-chip").classList.toggle("available", data.loopback.status === "found");
   $("ollama-status").textContent = "Ollama: " + data.ollama.status;
   $("ollama-help").textContent = data.ollama.hint;
+  diagnostics.ollamaRunning = data.ollama.status === "running";
+  renderDownload("ollama", state.status?.downloads?.ollama);
   $("loopback-status").textContent = data.loopback.name + ": " + data.loopback.status;
   $("loopback-help").textContent = data.loopback.hint;
   const hints = [];
@@ -228,9 +273,15 @@ async function refreshPairing() {
   $("pairing-port").textContent = pairing.port;
   $("pairing-address").textContent = pairing.address;
   $("pairing-token").textContent = pairing.token || "No token set";
+  $("pairing-fingerprint").textContent = pairing.sha256;
   $("pairing-help").textContent = pairing.lan_enabled ? pairing.hint : "LAN access is unavailable. Connect to Wi-Fi and set [server] host to 0.0.0.0 in config.toml, then restart.";
   $("qr-error").hidden = true; $("pairing-qr").hidden = false;
-  $("pairing-qr").src = "/api/pairing/qr?t=" + Date.now();
+  try {
+    const qr = await mediaBlob("/api/pairing/qr?t=" + Date.now());
+    if (state.qrURL) URL.revokeObjectURL(state.qrURL);
+    state.qrURL = qr;
+    $("pairing-qr").src = qr;
+  } catch (_) { $("pairing-qr").hidden = true; $("qr-error").hidden = false; }
 }
 $("pairing-qr").addEventListener("error", () => { $("pairing-qr").hidden = true; $("qr-error").hidden = false; });
 async function openSettings() {
@@ -243,9 +294,10 @@ async function openSettings() {
     else field.value = Array.isArray(value) ? value.join("\n") : value;
   }
   providerHint();
+  state.uploadMaxMB = result.settings.upload_max_mb;
   $("settings-error").hidden = true;
   $("save-status").textContent = result.restart_required ? `Restart CallScribe to use the saved port. Currently listening on ${result.active_port}.` : "";
-  await Promise.all([diagnostics(), refreshPairing()]);
+  await Promise.all([diagnostics(), refreshPairing(), loadRules()]);
 }
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -259,6 +311,7 @@ $("settings-form").addEventListener("submit", async (event) => {
   values.watch_folders = form.elements.watch_folders.value.split("\n").map((path) => path.trim()).filter(Boolean);
   values.server_port = Number(form.elements.server_port.value);
   values.auto_detect = form.elements.auto_detect.checked;
+  for (const key of ["upload_max_mb", "upload_rate_per_minute", "audio_retention_days"]) values[key] = Number(form.elements.namedItem(key).value);
   try {
     const result = await api("/api/settings", { method: "PUT", body: JSON.stringify(values) });
     $("save-status").textContent = result.restart_required ? `Saved. Restart CallScribe to use port ${values.server_port}. Current port: ${result.active_port}.` : "Settings saved.";
@@ -279,7 +332,7 @@ async function importFiles(files) {
   const supported = /\.(wav|m4a|mp3|ogg|aac|amr)$/i;
   for (const file of files) {
     if (!supported.test(file.name)) { toast(`Unsupported file: ${file.name}. Choose WAV, M4A, MP3, OGG, AAC or AMR.`, true); continue; }
-    if (!file.size || file.size > 511 * 1024 * 1024) { toast("Choose a non-empty audio file smaller than 511 MB.", true); continue; }
+    if (!file.size || file.size > state.uploadMaxMB * 1024 * 1024) { toast(`Choose a non-empty audio file up to ${state.uploadMaxMB} MB.`, true); continue; }
     const data = new FormData(); data.append("file", file);
     toast(`Importing ${file.name}…`);
     try { const result = await api("/api/import", { method: "POST", body: data }); await loadCalls(); await selectCall(result.id); toast("Audio imported. Creating your call notes…"); }
@@ -301,6 +354,78 @@ $("settings-close").addEventListener("click", () => { if (state.selected) select
 for (const id of ["settings-button", "ollama-chip", "loopback-chip"]) $(id).addEventListener("click", () => openSettings().catch((error) => toast(error.message, true)));
 $("summary_provider").addEventListener("change", providerHint);
 $("check-status").addEventListener("click", async () => { $("check-status").disabled = true; try { await diagnostics(); } catch (error) { toast(error.message, true); } finally { $("check-status").disabled = false; } });
+$("ollama-pull").addEventListener("click", async () => {
+  $("ollama-pull").disabled = true;
+  try {
+    const download = await api("/api/models/ollama/pull", { method: "POST", body: "{}" });
+    renderDownload("ollama", download);
+    await refreshStatus();
+  } catch (error) { toast(error.message, true); $("ollama-pull").disabled = !diagnostics.ollamaRunning; }
+});
+$("regenerate-token").addEventListener("click", async () => {
+  $("regenerate-token").disabled = true;
+  try {
+    const data = await api("/api/settings/token/regenerate", { method: "POST" });
+    $("upload_token").value = data.settings.upload_token;
+    await refreshPairing();
+    toast("Phone token regenerated. Scan the new QR to reconnect your phone.");
+  } catch (error) { toast(error.message, true); }
+  finally { $("regenerate-token").disabled = false; }
+});
+
+function permissionHint() {
+  $("caller-permission").hidden = !navigator.userAgent.includes("Mac") || ($("rule-mode").value === "everyone" && $("record-unknown").checked);
+}
+function renderRules() {
+  const rules = state.rules;
+  for (const container of ["home-apps", "settings-apps"]) {
+    $(container).innerHTML = state.apps.map((app) => `<label><input type="checkbox" value="${escapeHTML(app.id)}" ${rules.apps.includes(app.id) ? "checked" : ""}>${escapeHTML(app.label)}</label>`).join("");
+  }
+  $("rule-mode").value = rules.mode;
+  $("record-unknown").checked = rules.record_unknown;
+  $("rule-entries").value = rules.entries.map((entry) => [entry.name, entry.number].filter(Boolean).join(" | ")).join("\n");
+  $("country-code").value = rules.default_country_code;
+  $("ask-seconds").value = rules.ask_seconds;
+  $("ask-default").value = rules.ask_default;
+  $("home-rules").textContent = `Contact mode: ${$("rule-mode").selectedOptions[0].textContent}. Unknown callers: ${rules.record_unknown ? "allowed by mode" : "skipped"}.`;
+  permissionHint();
+}
+async function loadRules() {
+  const data = await api("/api/rules");
+  state.rules = data.rules; state.apps = data.apps;
+  renderRules();
+}
+$("home-apps").addEventListener("change", async () => {
+  const apps = [...$("home-apps").querySelectorAll("input:checked")].map((field) => field.value);
+  $("home-apps").querySelectorAll("input").forEach((field) => { field.disabled = true; });
+  try { const data = await api("/api/rules", { method: "PATCH", body: JSON.stringify({ apps }) }); state.rules = data.rules; renderRules(); toast("Selected calling apps saved"); }
+  catch (error) { toast(error.message, true); renderRules(); }
+});
+$("rules-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("save-rules").disabled = true; $("rules-error").hidden = true; $("rules-save-status").textContent = "Saving…";
+  const entries = $("rule-entries").value.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    if (line.includes("|")) { const [name, number] = line.split("|").map((value) => value.trim()); return { name, number }; }
+    return /^[+\d\s()./\-]+$/.test(line) ? { number: line } : { name: line };
+  });
+  const rules = { apps: [...$("settings-apps").querySelectorAll("input:checked")].map((field) => field.value), mode: $("rule-mode").value, record_unknown: $("record-unknown").checked, entries,
+    default_country_code: $("country-code").value, ask_seconds: Number($("ask-seconds").value), ask_default: $("ask-default").value };
+  try { const data = await api("/api/rules", { method: "PUT", body: JSON.stringify(rules) }); state.rules = data.rules; renderRules(); $("rules-save-status").textContent = "Recording rules saved."; }
+  catch (error) { $("rules-error").textContent = error.message; $("rules-error").hidden = false; $("rules-save-status").textContent = ""; }
+  finally { $("save-rules").disabled = false; }
+});
+for (const id of ["rule-mode", "record-unknown"]) $(id).addEventListener("change", permissionHint);
+$("edit-rules").addEventListener("click", () => openSettings().then(() => $("rule-mode").focus()).catch((error) => toast(error.message, true)));
+$("request-screen-permission").addEventListener("click", async () => {
+  try { const data = await api("/api/permissions/screen-recording", { method: "POST" }); $("permission-status").textContent = data.granted ? "Caller title access is enabled." : "Allow CallScribe in System Settings → Privacy & Security → Screen Recording, then reopen the app. Unknown-caller rules apply until access is available."; }
+  catch (error) { $("permission-status").textContent = error.message; }
+});
+for (const decision of ["record", "skip"]) $("consent-" + decision).addEventListener("click", async () => {
+  const pending = state.status?.consent;
+  if (!pending) return;
+  try { await api("/api/consent", { method: "POST", body: JSON.stringify({ id: pending.id, decision }) }); await refreshStatus(); }
+  catch (error) { toast(error.message, true); }
+});
 document.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") { event.preventDefault(); $("search").focus(); } });
 
 async function pollStatus() {
@@ -315,4 +440,6 @@ async function pollDiagnostics() {
   try { await diagnostics(); } catch (_) { $("ollama-chip").textContent = "Setup check unavailable"; }
   setTimeout(pollDiagnostics, 15000);
 }
+loadRules().catch((error) => toast(error.message, true));
+api("/api/settings").then((data) => { state.uploadMaxMB = data.settings.upload_max_mb; }).catch(() => {});
 pollStatus(); pollLibrary(); pollDiagnostics();

@@ -17,6 +17,13 @@ captures/
 *.aab
 *.keystore
 *.jks
+*.p12
+keystore.properties
+keystore*.properties
+*.keystore.base64
+*.jks.base64
+*.dmg
+*.zip
 # Logs, local data, secrets
 *.log
 .env
@@ -36,5 +43,3 @@ screenshots/
 .opencode/
 CLAUDE.md
 AGENTS.md
-SECURITY_REVIEW.md
-FIX-RULES-SECURITY.md

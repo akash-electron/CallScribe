@@ -8,8 +8,9 @@ installation error if an audio backend has not been installed.
 from __future__ import annotations
 
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+import logging
 import os
 from pathlib import Path
 import platform
@@ -18,8 +19,11 @@ import time
 import wave
 from typing import Any, Callable
 
+from .privacy import private_copy, private_dir, private_file
+
 
 AUDIO_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".amr", ".aac"}
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,12 +31,15 @@ class RecordingFiles:
     you: Path
     them: Path
     mixed: Path
+    mic_only: bool = False
+    warning: str | None = None
 
 
 class _WavSink:
     def __init__(self, path: Path, sample_rate: int) -> None:
         self.path = path
-        self._wave = wave.open(str(path), "wb")
+        self._file = private_file(path)
+        self._wave = wave.open(self._file, "wb")
         self._wave.setnchannels(1)
         self._wave.setsampwidth(2)
         self._wave.setframerate(sample_rate)
@@ -50,6 +57,7 @@ class _WavSink:
         with self._lock:
             if not self._closed:
                 self._wave.close()
+                self._file.close()
                 self._closed = True
 
 
@@ -75,7 +83,7 @@ def mix_mono_wavs(you_path: Path, them_path: Path, mixed_path: Path, sample_rate
     with wave.open(str(you_path), "rb") as you, wave.open(str(them_path), "rb") as them:
         if you.getsampwidth() != 2 or them.getsampwidth() != 2:
             raise ValueError("CallScribe expects 16-bit PCM WAV files")
-        with wave.open(str(mixed_path), "wb") as mixed:
+        with private_file(mixed_path) as output, wave.open(output, "wb") as mixed:
             mixed.setnchannels(1)
             mixed.setsampwidth(2)
             mixed.setframerate(sample_rate)
@@ -125,13 +133,20 @@ class _SoundDeviceCapture:
             dtype="int16",
             callback=callback,
         )
-        self.stream.start()
+        try:
+            self.stream.start()
+        except Exception:
+            self.stream.close()
+            self.stream = None
+            raise
 
     def stop(self) -> None:
         if self.stream is not None:
-            self.stream.stop()
-            self.stream.close()
-            self.stream = None
+            try:
+                self.stream.stop()
+            finally:
+                self.stream.close()
+                self.stream = None
 
 
 class _SoundcardLoopbackCapture:
@@ -199,6 +214,7 @@ class AudioRecorder:
         self._captures: list[Any] = []
         self._running = False
         self._levels: dict[str, tuple[float, float]] = {}
+        self.stop_error: Exception | None = None
 
     @property
     def levels(self) -> dict[str, float]:
@@ -213,6 +229,10 @@ class AudioRecorder:
     def is_recording(self) -> bool:
         return self._running
 
+    @property
+    def recording_warning(self) -> str | None:
+        return self.files.warning if self.files else None
+
     def _system_input(self) -> str | int | None:
         if self.system_device is not None:
             return self.system_device
@@ -223,9 +243,9 @@ class AudioRecorder:
     def start(self, app_name: str = "Call") -> RecordingFiles:
         if self._running:
             raise RuntimeError("recording is already running")
-        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
         safe_name = "".join(char if char.isalnum() or char in "-_" else "_" for char in app_name).strip("_") or "Call"
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        private_dir(self.output_dir)
         files = RecordingFiles(
             self.output_dir / f"{stamp}_{safe_name}_you.wav",
             self.output_dir / f"{stamp}_{safe_name}_them.wav",
@@ -239,8 +259,26 @@ class AudioRecorder:
         self.last_them_audio = self.started_at
         self._running = True
         self._levels.clear()
+        self.stop_error = None
         try:
             mic = _SoundDeviceCapture(you_sink, self.mic_device, self.sample_rate, on_audio=self._you_audio)
+            self._captures.append(mic)
+            mic.start()
+        except Exception:
+            self._running = False
+            for capture in reversed(self._captures):
+                try:
+                    capture.stop()
+                except Exception:
+                    logger.exception("Microphone cleanup failed")
+            you_sink.close()
+            them_sink.close()
+            self._captures = []
+            self.started_at = None
+            raise
+
+        them = None
+        try:
             if platform.system() == "Windows" and self._system_input() is None:
                 them = _SoundcardLoopbackCapture(
                     them_sink,
@@ -254,22 +292,20 @@ class AudioRecorder:
                     self.sample_rate,
                     on_audio=self._them_audio,
                 )
-            self._captures.append(mic)
-            mic.start()
-            self._captures.append(them)
             them.start()
+            self._captures.append(them)
         except Exception:
-            self._running = False
-            for capture in reversed(self._captures):
+            logger.warning("System audio unavailable; continuing with microphone only", exc_info=True)
+            if them is not None:
                 try:
-                    capture.stop()
+                    them.stop()
                 except Exception:
-                    pass
-            you_sink.close()
+                    logger.exception("System audio cleanup failed")
             them_sink.close()
-            self._captures = []
-            self.started_at = None
-            raise
+            files.them.unlink(missing_ok=True)
+            reason = "BlackHole missing" if platform.system() == "Darwin" and self.system_device is None else "system audio unavailable"
+            files = replace(files, mic_only=True, warning=f"mic only: other side not captured ({reason})")
+            self.files = files
         return files
 
     def _you_audio(self, data: bytes) -> None:
@@ -281,7 +317,8 @@ class AudioRecorder:
             self.last_them_audio = self.clock()
 
     def them_silent_for(self, seconds: float) -> bool:
-        return self.last_them_audio is not None and self.clock() - self.last_them_audio >= seconds
+        return bool(self.files and not self.files.mic_only and self.last_them_audio is not None
+                    and self.clock() - self.last_them_audio >= seconds)
 
     def stop(self) -> RecordingFiles | None:
         if not self._running:
@@ -289,15 +326,19 @@ class AudioRecorder:
         for capture in reversed(self._captures):
             try:
                 capture.stop()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.exception("Audio capture stop failed")
+                self.stop_error = exc
         self._captures = []
         if self._sinks:
             self._sinks[0].close()
             self._sinks[1].close()
         self._running = False
         if self.files:
-            mix_mono_wavs(self.files.you, self.files.them, self.files.mixed, self.sample_rate)
+            if self.files.mic_only:
+                private_copy(self.files.you, self.files.mixed)
+            else:
+                mix_mono_wavs(self.files.you, self.files.them, self.files.mixed, self.sample_rate)
         return self.files
 
 

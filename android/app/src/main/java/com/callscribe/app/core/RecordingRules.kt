@@ -18,7 +18,8 @@ enum class CallApp(val label: String, val packages: Set<String>) {
         val defaults = setOf(WHATSAPP, WHATSAPP_BUSINESS, PHONE)
         fun fromPackage(value: String?): CallApp? = entries.firstOrNull { value in it.packages }
         fun selectedPackages(apps: Set<CallApp>, dialer: String? = null): Set<String> =
-            apps.flatMap { it.packages }.toSet() + if (PHONE in apps && !dialer.isNullOrBlank()) setOf(dialer) else emptySet()
+            (apps.flatMap { it.packages }.toSet() + if (PHONE in apps && !dialer.isNullOrBlank()) setOf(dialer) else emptySet())
+                .ifEmpty { setOf("com.callscribe.app.no-selected-call-app") }
     }
 }
 
@@ -39,7 +40,8 @@ object PhoneNumbers {
 
 fun normalizedCallerName(value: String?): String? = value?.let {
     Normalizer.normalize(it, Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-}?.takeIf { it.isNotEmpty() && it !in setOf("unknown", "unknown caller", "private number", "anonymous", "withheld", "अज्ञात") }
+}?.takeIf { it.isNotEmpty() && it !in setOf("unknown", "unknown caller", "unknown number", "private", "private caller",
+    "private number", "anonymous", "withheld", "hidden number", "restricted", "restricted number", "no caller id", "unavailable", "अज्ञात") }
 
 data class CallerIdentity(val number: String? = null, val name: String? = null) {
     val normalizedNumber: String? get() = PhoneNumbers.normalize(number)
@@ -55,8 +57,8 @@ enum class RuleMode(val label: String) {
 
 data class ContactRule(val id: String, val name: String? = null, val number: String? = null) {
     fun matches(caller: CallerIdentity, app: CallApp): Boolean {
-        val numberMatch = PhoneNumbers.normalize(number)?.let { it == caller.normalizedNumber } == true
-        val nameMatch = app != CallApp.PHONE && normalizedCallerName(name)?.let { it == caller.normalizedName } == true
+        val numberMatch = PhoneNumbers.normalize(number)?.let { candidate -> caller.normalizedNumber?.let { it == candidate } } == true
+        val nameMatch = app != CallApp.PHONE && normalizedCallerName(name)?.let { candidate -> caller.normalizedName?.let { it == candidate } } == true
         return numberMatch || nameMatch
     }
 }
@@ -91,7 +93,11 @@ data class RecordingRules(
 
 object PhoneStateBroadcast {
     const val ACTION = "android.intent.action.PHONE_STATE"
-    fun valid(action: String?, state: String?): Boolean = action == ACTION && state in setOf("RINGING", "OFFHOOK", "IDLE")
+    // Sender identity is available on API 34+ only when Android shares it. Older releases
+    // enforce PHONE_STATE as a protected broadcast; Binder.getCallingUid() here is our own UID.
+    fun valid(action: String?, state: String?, senderUid: Int? = null): Boolean =
+        action == ACTION && state in setOf("RINGING", "OFFHOOK", "IDLE") &&
+            (senderUid == null || senderUid in setOf(0, 1000, 1001))
 }
 
 object AudioRetention {

@@ -1,27 +1,95 @@
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release credentials live in the environment or ~/CallScribe-keys, never git.
+// With no credentials, assembleRelease remains a useful unsigned local build.
+val repositoryPath = rootProject.projectDir.parentFile.canonicalFile.toPath()
+fun outsideRepository(file: File): File = file.canonicalFile.also {
+    require(!it.toPath().startsWith(repositoryPath)) { "Signing files must be outside the repository." }
+}
+val signingPropertiesFile = outsideRepository(File(
+    System.getenv("CALLSCRIBE_KEYSTORE_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/CallScribe-keys/keystore.properties"
+))
+val releaseKeys = Properties().apply {
+    if (signingPropertiesFile.isFile) signingPropertiesFile.inputStream().use { load(it) }
+}
+fun signingValue(environment: String, property: String): String? =
+    System.getenv(environment)?.takeIf { it.isNotBlank() }
+        ?: releaseKeys.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val encodedKeystore = System.getenv("CALLSCRIBE_KEYSTORE_BASE64")?.takeIf { it.isNotBlank() }
+val keystorePath = signingValue("CALLSCRIBE_KEYSTORE_PATH", "storeFile")
+val keystorePassword = signingValue("CALLSCRIBE_KEYSTORE_PASSWORD", "storePassword")
+val signingAlias = signingValue("CALLSCRIBE_KEY_ALIAS", "keyAlias")
+val signingPassword = signingValue("CALLSCRIBE_KEY_PASSWORD", "keyPassword")
+val anySigningValue = listOf(encodedKeystore, keystorePath, keystorePassword, signingAlias, signingPassword).any { it != null }
+val requireSigning = System.getenv("CALLSCRIBE_REQUIRE_SIGNING") == "true"
+val releaseKeystore: File? = if (anySigningValue || requireSigning) {
+    require((encodedKeystore != null || keystorePath != null) && keystorePassword != null && signingAlias != null && signingPassword != null) {
+        "Release signing needs CALLSCRIBE_KEYSTORE_PATH (or CALLSCRIBE_KEYSTORE_BASE64), CALLSCRIBE_KEYSTORE_PASSWORD, CALLSCRIBE_KEY_ALIAS and CALLSCRIBE_KEY_PASSWORD; or a complete external keystore.properties."
+    }
+    if (keystorePath != null) {
+        val selected = File(keystorePath)
+        outsideRepository(if (selected.isAbsolute) selected else File(signingPropertiesFile.parentFile, keystorePath))
+            .also { require(it.isFile) { "The external release keystore does not exist." } }
+    } else {
+        // Decode only when supplied. Temp files stay outside git, with owner-only
+        // permissions, and are removed when this Gradle JVM exits (CI: --no-daemon).
+        val tempRoot = outsideRepository(File(System.getProperty("java.io.tmpdir")))
+        val directory = Files.createTempDirectory(tempRoot.toPath(), "callscribe-signing-")
+        val keyFile = directory.resolve("release.jks")
+        if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"))
+            Files.createFile(keyFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        } else {
+            Files.createFile(keyFile)
+        }
+        directory.toFile().deleteOnExit()
+        keyFile.toFile().deleteOnExit()
+        Files.write(keyFile, Base64.getMimeDecoder().decode(encodedKeystore))
+        keyFile.toFile()
+    }
+} else null
+
 android {
     namespace = "com.callscribe.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.callscribe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.environmentVariable("CALLSCRIBE_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("CALLSCRIBE_VERSION_NAME").orNull ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = keystorePassword
+                keyAlias = signingAlias
+                keyPassword = signingPassword
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -43,6 +111,16 @@ android {
     }
 }
 
+// Stable download name, without renaming AGP's own outputs or hiding unsigned status.
+val packageReleaseApk by tasks.registering(Copy::class) {
+    dependsOn("assembleRelease")
+    from(layout.buildDirectory.dir("outputs/apk/release")) {
+        include("*.apk")
+        rename { "CallScribe-Android.apk" }
+    }
+    into(layout.buildDirectory.dir("outputs/releases"))
+}
+
 kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
@@ -61,17 +139,24 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.security:security-crypto:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.googlecode.libphonenumber:libphonenumber:9.0.45")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.4")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
+    constraints {
+        implementation("com.google.crypto.tink:tink-android:1.24.0") {
+            because("Keep Jetpack Security's cryptography dependency on the current stable release")
+        }
+    }
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
-    testImplementation("org.json:json:20251224")
+    testImplementation("org.json:json:20260814")
 }
 
 // Never let call identities, note content or exceptions reach logcat.
@@ -79,7 +164,7 @@ val checkPrivateLogging by tasks.registering {
     val sources = fileTree("src/main") { include("**/*.kt", "**/*.java") }
     inputs.files(sources)
     doLast {
-        val logger = Regex("(?:\\bLog\\s*\\.\\s*(?:[vdiew]|wtf)\\s*\\(|\\bTimber\\s*\\.|\\bprint(?:ln|StackTrace)\\s*\\()")
+        val logger = Regex("(?:\\bLog\\s*\\.\\s*(?:[vdiew]|wtf)\\s*\\(|\\bTimber\\s*\\.|\\b(?:print|println|printf|printStackTrace)\\s*\\()")
         check(sources.none { logger.containsMatchIn(it.readText()) }) {
             "Production sources must not log private call data or exception messages."
         }

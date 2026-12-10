@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 import platform
 import subprocess
 import threading
+import time
 from typing import Any
 
 from .audio import AudioRecorder
 from .config import Config
-from .detection import AutoDetector
+from .detection import AutoDetector, auto_call_active, detected_app_id
+from .app_catalog import app_label
+from .callers import read_caller
 from .notifications import notify
+from .logging_setup import configure_logging
 from .processing import CallProcessor, InboxWatcher
 from .server import make_server
+from .rules import Caller, ConsentGate, DetectedCall
 
 
 def reveal_file(path: Path) -> None:
@@ -30,6 +36,7 @@ class TrayApp:
     def __init__(self, config: Config | None = None) -> None:
         self.config = config or Config.load()
         self.config.ensure_dirs()
+        configure_logging(self.config.call_notes_dir)
         self.recorder = AudioRecorder(
             self.config.working_dir,
             self.config.sample_rate,
@@ -50,10 +57,17 @@ class TrayApp:
         self._recording_lock = threading.RLock()
         self.recording_app = self.config.app_name
         self.last_error: str | None = None
+        self.last_event = "Ready for a call"
+        self._last_error_notification = float("-inf")
+        self.consent = ConsentGate()
+        self._observed_call: DetectedCall | None = None
+        self._auto_recording_key: object = None
+        self._prompted_call: str | None = None
 
     def start_services(self, *, watch: bool = True, auto_detect: bool = True) -> None:
         if self.http_thread:
             return
+        self.http_server.start_lan()
         self.http_thread = threading.Thread(target=self.http_server.serve_forever, name="callscribe-http", daemon=True)
         self.http_thread.start()
         if watch:
@@ -68,24 +82,38 @@ class TrayApp:
                 return
             self.recording_app = app_name or self.config.app_name
             try:
-                self.recorder.start(self.recording_app)
+                files = self.recorder.start(self.recording_app)
             except Exception as exc:
                 self.last_error = str(exc)
                 raise
             self.last_error = None
-            notify("CallScribe", "Recording. Remember to tell the other person.")
+            self.last_event = f"{self.recording_app} recording started {datetime.now():%H:%M}" + (", recording mic only" if files.mic_only else "")
+            notify("CallScribe", files.warning or "Recording. Remember to tell the other person.")
 
     def stop_recording(self) -> None:
         with self.http_server.mutation_lock, self._recording_lock:
+            stopped_key = self._auto_recording_key
             files = self.recorder.stop()
             if files:
                 self.http_server.submit_recording(files, self.recording_app)
+                self.last_event = f"{self.recording_app} recording saved {datetime.now():%H:%M}; creating notes"
+                if self.recorder.stop_error:
+                    self._detection_error("stop", self.recorder.stop_error)
+            self._auto_recording_key = None
+            current = self.consent.call
+            current_key = (current.app_id, current.caller.key(self.config.rules.default_country_code)) if current else None
+            # Stopping the old capture must not answer a new caller's prompt.
+            if current and (stopped_key is None or stopped_key == current_key):
+                self.consent.decision = "skip"
 
     def recording_status(self) -> dict[str, Any]:
-        recording = self.recorder.is_recording
-        elapsed = max(0, self.recorder.clock() - self.recorder.started_at) if recording and self.recorder.started_at is not None else 0
-        return {"recording": recording, "elapsed": elapsed, "app_name": self.recording_app,
-                "auto_detect": self._auto_detect_enabled, "levels": self.recorder.levels}
+        with self._recording_lock:
+            recording = self.recorder.is_recording
+            elapsed = max(0, self.recorder.clock() - self.recorder.started_at) if recording and self.recorder.started_at is not None else 0
+            return {"recording": recording, "elapsed": elapsed, "app_name": self.recording_app,
+                    "auto_detect": self._auto_detect_enabled, "levels": self.recorder.levels,
+                    "warning": self.recorder.recording_warning if recording else None, "last_event": self.last_event,
+                    "consent": self.consent.pending(self.config.rules)}
 
     def settings_changed(self, previous: Config) -> None:
         from .summarizer import SummaryGenerator
@@ -95,6 +123,7 @@ class TrayApp:
             self.processor.transcriber = WhisperTranscriber(self.config.model, self.config.fallback_model, self.config.language)
         self.processor.summarizer = SummaryGenerator(self.config)
         self.recorder.output_dir = self.config.working_dir
+        configure_logging(self.config.call_notes_dir)
         self.set_auto_detect(self.config.auto_detect)
         if self._icon:
             self._icon.update_menu()
@@ -105,10 +134,10 @@ class TrayApp:
                 self._auto_start,
                 self.stop_recording,
                 self.config.poll_seconds,
-                stop_fn=lambda: self.recorder.them_silent_for(self.config.silence_seconds)
-                if platform.system() == "Darwin"
-                else None,
-                stop_on_inactive=platform.system() != "Darwin",
+                active_fn=self._observe_call,
+                stop_fn=self._should_auto_stop,
+                stop_on_inactive=True,
+                on_error=self._detection_error,
             )
             self._auto_detect_enabled = True
             try:
@@ -118,19 +147,80 @@ class TrayApp:
                 self._auto_detect_enabled = False
                 raise
         elif not enabled and self.detector:
+            self._auto_detect_enabled = False
             self.detector.stop()
             self.detector = None
             self._auto_detect_enabled = False
+            self.consent.reset()
 
-    def _auto_start(self) -> None:
-        from .detection import detected_app_name
+    def rules_changed(self) -> None:
+        with self._recording_lock:
+            self.consent.reset()
+            self._observed_call = None
+            self._prompted_call = None
 
-        try:
-            self.start_recording(detected_app_name() or self.config.app_name)
-        except Exception as exc:
-            self.last_error = str(exc)
-            notify("CallScribe", f"Could not start recording: {exc}")
-            raise
+    def _observe_call(self) -> bool:
+        rules = self.config.rules
+        active = auto_call_active(rules.apps)
+        app_id = detected_app_id(rules.apps) if active else None
+        caller = read_caller(app_id, rules.default_country_code) if app_id and rules.needs_caller else Caller()
+        with self.http_server.mutation_lock, self._recording_lock:
+            if not self._auto_detect_enabled or self._shutdown or rules != self.config.rules:
+                self._observed_call = None
+                self.consent.reset()
+                return False
+            self._observed_call = DetectedCall(app_id, caller) if app_id else None
+            self.consent.observe(self._observed_call, rules)
+            return self._observed_call is not None
+
+    def _should_auto_stop(self) -> bool:
+        call = self._observed_call
+        current_key = (call.app_id, call.caller.key(self.config.rules.default_country_code)) if call else None
+        return (not self.recorder.is_recording or current_key != self._auto_recording_key or
+                self.recorder.them_silent_for(self.config.silence_seconds))
+
+    def _auto_start(self) -> bool:
+        with self.http_server.mutation_lock, self._recording_lock:
+            if not self._auto_detect_enabled or self._shutdown:
+                return False
+            if self.recorder.is_recording:
+                return False  # Manual recordings own their own stop control.
+            decision = self.consent.observe(self._observed_call, self.config.rules)
+            call = self._observed_call
+            if call is None:
+                return False
+            label = app_label(call.app_id)
+            if decision == "ask":
+                self.last_event = f"{label}: {call.caller.label} — waiting for Record / Skip"
+                if self._prompted_call != self.consent.id:
+                    self._prompted_call = self.consent.id
+                    notify("CallScribe", f"{label} call: open CallScribe to choose Record or Skip. Default: {self.config.rules.ask_default} after {self.config.rules.ask_seconds}s.")
+                    self.open_window()
+                return False
+            if decision == "skip":
+                self.last_event = f"{label}: {call.caller.label} — skipped by recording rules"
+                return False
+            self.start_recording(label)
+            self._auto_recording_key = (call.app_id, call.caller.key(self.config.rules.default_country_code))
+            self.last_event = f"{label} call detected {datetime.now():%H:%M}, recording" + (" mic only" if self.recorder.files.mic_only else "")
+            return True
+
+    def resolve_consent(self, call_id: str, decision: str) -> None:
+        # Re-observe before consuming a UI choice; an ended or changed call
+        # invalidates the old prompt even between detector polls.
+        self._observe_call()
+        with self.http_server.mutation_lock, self._recording_lock:
+            self.consent.observe(self._observed_call, self.config.rules)
+            self.consent.choose(call_id, decision)
+            self.last_event = "Call choice saved; recording will follow on the next detection check."
+
+    def _detection_error(self, operation: str, error: Exception) -> None:
+        self.last_error = f"Auto-detect {operation} failed: {error}"
+        self.last_event = f"{self.last_error} ({datetime.now():%H:%M})"
+        now = time.monotonic()
+        if now - self._last_error_notification >= 60:
+            notify("CallScribe", self.last_error)
+            self._last_error_notification = now
 
     def toggle_auto_detect(self, _icon: Any = None, _item: Any = None) -> None:
         try:
@@ -167,6 +257,8 @@ class TrayApp:
         # unit callers may construct a TrayApp without starting the tray.
         if self.http_thread and self.http_thread.is_alive():
             self.http_server.shutdown()
+        elif self.http_server.lan_thread and self.http_server.lan_thread.is_alive():
+            self.http_server.lan_server.shutdown()
         self.http_server.server_close()
         if self.watcher_thread and self.watcher_thread is not threading.current_thread():
             self.watcher_thread.join(timeout=2)

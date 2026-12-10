@@ -12,7 +12,7 @@ Python 3.11+ is required. From this directory:
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate                 # Windows: .venv\\Scripts\\activate
-python -m pip install -e '.[dev,audio,transcription,tray,ui]'
+python -m pip install -e '.[dev,audio,transcription,tray,ui,contacts]'
 callscribe init
 callscribe app
 ```
@@ -46,6 +46,54 @@ needs the `audio` extra and the setup below.
 6. Grant microphone access to the terminal or packaged app in **System
    Settings → Privacy & Security → Microphone**.
 
+If BlackHole or Windows loopback cannot open, recording continues with **You**
+only. A notification, the status bar and Home show the warning. Saved notes
+retain it, and transcription processes only the microphone channel. Automatic
+detection errors appear in Home and notifications (at most once per minute),
+with diagnostics in `~/CallNotes/callscribe.log` (512 KB, two rotated backups).
+
+### Distributable builds
+
+Ready-to-run downloads and per-OS installation steps are in the [root Download section](../README.md#download).
+For a local build, install the extras in this project's `.venv` and FFmpeg/ffprobe on the build host:
+
+```bash
+./.venv/bin/python -m pip install -e '.[dev,audio,transcription,tray,ui,contacts,packaging]'
+./.venv/bin/python packaging/build.py --window-check
+```
+
+On Windows use `.venv\Scripts\python.exe` for the same commands. Omit
+`--window-check` on a CI runner without a desktop session. The macOS helper
+`bash scripts/make_mac_app.sh --window-check` runs the same builder.
+
+PyInstaller creates a self-contained app in `dist/pyinstaller/macOS-arm64/CallScribe.app`
+(or `macOS-x86_64`, or `Windows/CallScribe`). It includes Python, native libraries,
+FFmpeg/ffprobe and `web/` assets. It never bundles a Whisper model or a user's cache,
+configuration, TLS identity, recordings or notes. No Python installation or checkout
+is needed at runtime. The old development bundle `dist/CallScribe.app` is not overwritten.
+
+Release files go to `dist/releases/`: Mac architecture-specific `.zip` and `.dmg`,
+or `CallScribe-Windows.zip` (onedir). Mac bundles include microphone and caller-title
+privacy descriptions, use bundle id `com.callscribe.desktop`, and are ad-hoc signed
+with `codesign -s -`; no paid account/notarization is involved. `hdiutil` creates and
+verifies the DMG. The builder mounts it read-only and smoke-tests the app from that volume.
+PyInstaller is GPL with its bootloader exception, allowing packaged applications.
+FFmpeg is open source; the build host's FFmpeg configuration determines its LGPL/GPL license.
+
+`--bundle-check` verifies packaged native dependencies, web assets and the included
+FFmpeg/ffprobe. `app --headless --check` verifies the services; `app --check` additionally
+opens the native window, evaluates the loaded UI, then closes that test instance.
+Checks without `--config` always use temporary data, loopback and OS-assigned ports,
+with no folder watcher, auto-detection or recording. They can run alongside your usual app:
+
+```bash
+./.venv/bin/python packaging/smoke.py dist/pyinstaller/macOS-arm64/CallScribe.app --window
+```
+
+Build natively on each OS/CPU: PyInstaller does not cross-compile. GitHub uses the
+available standard `macos-15` ARM and `macos-15-intel` runners for two Mac downloads;
+`macos-13`/`macos-14` are retired. Windows needs WebView2 on the destination computer.
+
 ## Windows setup
 
 1. Install ffmpeg and ensure it is on `PATH`.
@@ -77,6 +125,31 @@ The window includes:
   view separate **You** (mic) and **Them** (system audio) meters, and enable
   auto-detection. The status changes between Idle, Recording, Transcribing and
   Summarizing. A start shows **“Recording. Remember to tell the other person.”**
+- **Recording rules:** Home and Settings offer independent selections for
+  WhatsApp Desktop, Google Meet (Chrome, Edge, Safari, Arc, Firefox), Zoom,
+  Microsoft Teams, FaceTime, Slack, Telegram and Discord. **Other app** is
+  manual-only. Automatic recording checks these selections before opening any
+  capture device. Browser microphone activity is treated as Meet; it cannot
+  reliably distinguish Meet from another browser call. On recent macOS,
+  CoreAudio attributes microphone activity to the calling process; older macOS
+  falls back to running apps plus activity on any input device.
+- **Contact rules:** choose Record everyone, Everyone except a blocklist,
+  Only an allowlist, or Ask me each time. Unknown callers have a separate toggle;
+  allowing them still follows the selected mode (an allowlist skips an unmatched
+  unknown caller). Names match exactly after Unicode, case and whitespace
+  normalization. Numbers use `phonenumbers` (Apache-2.0) and E.164, with default
+  country code +91. Ask mode shows a Record/Skip prompt in the window and sends
+  a notification; it defaults to Skip after 10 seconds. Both the timeout and
+  default are configurable. Skipped calls never open the microphone. Manual
+  recording remains available regardless of automatic rules.
+- **Caller identity:** macOS reads calling-app window titles via Quartz, only
+  when contact rules need identity. In Settings, turning on a contact mode or
+  disabling unknown callers reveals an explanation and **Allow caller window
+  titles** button. Only that action requests Screen Recording permission. No
+  screenshots are captured. Windows reads visible window titles using ctypes
+  and EnumWindows. Missing permission or unreadable titles use **Unknown caller**
+  and the configured mode. Window titles are best effort; generic browser titles
+  are treated as unknown. An ended or changed call invalidates its consent prompt.
 - **Calls:** every Markdown note in the configured notes folder, newest first,
   with app, date, time, duration, a one-line summary and processing/summary
   pending/ready status. Search titles, summaries and transcripts; `Cmd+F` /
@@ -98,8 +171,15 @@ The window includes:
 - **Setup and pairing:** live Ollama and BlackHole/WASAPI checks with setup
   guidance. Android pairing shows this computer's LAN IP, active port (8765 by
   default), token and a locally generated QR containing
-  `{"address":"LAN_IP:PORT","token":"..."}`. Enter the displayed address and
-  token in the Android app's Desktop settings if its version has no QR reader.
+  `{"v":1,"host":"LAN_IP","port":8765,"token":"...","sha256":"AB:CD:..."}`.
+  Scan it with the Android app, or enter the HTTPS address, token and certificate
+  SHA-256 fingerprint manually. Regenerating the token immediately revokes old
+  phone credentials; scan the new QR to reconnect.
+- **First-use models:** Whisper downloads lazily from Hugging Face, with file/byte
+  progress above the workspace; no model is downloaded just by opening the app.
+  Settings detects Ollama, explains installation/startup, and offers **Pull model**
+  for the saved model, with streamed progress and retryable errors. Downloads are
+  explicit and do not start recording.
 
 The interface follows the OS light/dark theme. Selecting **Claude** in Settings
 uses the existing optional `claude` extra and `ANTHROPIC_API_KEY`; this sends
@@ -120,25 +200,43 @@ back into the notes folder.
 
 ## Android upload API
 
-The server listens on `0.0.0.0:8765` by default so a phone on the same LAN can
-reach it (set `host = "127.0.0.1"` for desktop-only use). It intentionally follows
-the Android contract exactly:
+The phone API listens on **HTTPS** at `0.0.0.0:8765` by default (set
+`host = "127.0.0.1"` for desktop-only use). A persistent self-signed certificate
+and 0600 private key are generated on first launch in `~/CallNotes/tls/`, beside
+the config file. The Android companion verifies the certificate's SHA-256 pin
+from the pairing QR. Keep this directory to preserve pairing; if you replace
+the identity, pair the phone again. A random 32-byte token is generated and
+saved even when upgrading a config with a blank token. Tokens always protect
+uploads, note retrieval and rules sync, using constant-time comparison.
+
+To check from this computer with curl, trust the generated certificate and use
+the saved token in an environment variable:
 
 ```bash
-curl http://127.0.0.1:8765/health
-curl -F file=@call.m4a http://127.0.0.1:8765/upload
-curl http://127.0.0.1:8765/notes/ID
+curl --cacert ~/CallNotes/tls/certificate.pem https://127.0.0.1:8765/health
+curl --cacert ~/CallNotes/tls/certificate.pem -H "X-CallScribe-Token: $CALLSCRIBE_TOKEN" -F file=@call.m4a https://127.0.0.1:8765/upload
+curl --cacert ~/CallNotes/tls/certificate.pem -H "X-CallScribe-Token: $CALLSCRIBE_TOKEN" https://127.0.0.1:8765/notes/ID
 ```
 
 `POST /upload` returns `{"id":"..."}` immediately. While processing,
 `GET /notes/ID` returns 202; when ready it returns the Markdown with 200, and
-unknown IDs return 404. Set `[server] token = "..."` to require the
-`X-CallScribe-Token` header.
+unknown IDs return 404. `GET /notes/ID` also finds saved notes after restart.
+Requests without the token receive 401 before their body is read. Multipart
+uploads stream to owner-only files in 64 KiB chunks, default to a 200 MB audio
+limit (plus at most 64 KiB multipart overhead), and allow 10 attempts per minute
+per IP. Settings expose both limits (`upload_max_mb`, `upload_rate_per_minute`).
+Oversize requests return 413 and rate-limited requests 429. `ffprobe`, included
+with ffmpeg, validates actual audio content before anything is queued. Network
+protocols and playlist formats are disabled during probing and conversion.
 
-The window loads at `http://127.0.0.1:8765/` (or your configured port). Desktop
-UI and JSON controls are restricted to loopback clients and local origins even
-when the phone server is LAN-accessible. The Android endpoints above keep
-their existing response contract. Desktop endpoints include:
+The window uses a **separate HTTP listener bound only to 127.0.0.1**, with an
+available port by default (`[server] ui_port` can fix it). A new random UI secret
+is passed only to the pywebview window through its URL fragment, removed from
+the visible URL, and sent as `X-CallScribe-UI` on every `/api/*` request, including
+audio and QR loads. Loopback, Host and Origin checks also remain enforced. The
+HTTPS listener refuses all desktop pages and APIs, even from loopback with a
+valid UI secret. Opening the printed HTTP URL in an unrelated browser does not
+grant desktop control. Desktop endpoints include:
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -155,6 +253,36 @@ their existing response contract. Desktop endpoints include:
 | POST | `/api/import` | Import multipart `file` from the desktop |
 | GET | `/api/diagnostics` | Ollama and loopback setup checks |
 | GET | `/api/pairing`, `/api/pairing/qr` | Pairing details and locally generated SVG QR |
+| GET, PUT, PATCH | `/api/rules` | App choices, contact rules and consent defaults |
+| POST | `/api/consent` | Apply Record/Skip to a current consent prompt |
+| POST | `/api/settings/token/regenerate` | Revoke the old phone token and save a new one |
+| POST | `/api/permissions/screen-recording` | Request caller-title access after the user's explicit action |
+| POST | `/api/models/ollama/pull` | Download the saved Ollama model in the background; UI launch secret required |
+
+Optional phone rules sync uses `GET /sync/rules` and `PUT /sync/rules` on the
+HTTPS listener, authenticated with the same phone token. Both return
+`{"rules":{...}}`; PUT accepts that wrapper or the rules object directly. Apps
+use the IDs `whatsapp`, `meet`, `zoom`, `teams`, `facetime`, `slack`, `telegram`,
+`discord`, `other`. The rules object contains `apps`, `mode` (`everyone`,
+`blocklist`, `allowlist`, `ask`), `record_unknown`, `entries` (name/number objects),
+`default_country_code`, `ask_seconds`, and `ask_default` (`record` or `skip`).
+Phone and desktop app catalogs differ, so the phone may map only supported IDs;
+the desktop endpoint is available but does not silently change phone settings.
+
+## Storage and privacy
+
+The notes directory and its subdirectories use 0700; config, notes, transcripts,
+audio, TLS files and logs use 0600. Startup repairs existing managed files and
+does not follow symlinks. These are POSIX permissions; on Windows, keep the notes
+folder in your private user profile with user-only NTFS permissions. Encryption
+at rest is not implemented; use FileVault/BitLocker for disk encryption.
+
+Audio retention is **off by default** (`[privacy] audio_retention_days = 0`).
+Set a positive number in Settings to permanently remove expired audio from
+managed storage, including working files and Trash, at startup and hourly while
+running. Active captures and processing inputs are protected. Markdown notes,
+full transcripts and JSON metadata remain. External watched folders are never
+cleaned by retention.
 
 ## Test
 
@@ -169,8 +297,8 @@ notes and loopback HTTP only, with model/setup checks mocked. Install the `ui`
 extra to include the QR test; otherwise that test is skipped. Native window
 lifecycle is tested with a fake pywebview, while `--headless --check` starts
 the real app server and exits without importing pywebview, watching folders or
-starting auto-detection. It uses the configured port, so use a separate test
-config if another instance already owns that port:
+starting auto-detection. With no `--config`, checks use isolated temporary data and
+available ports. An explicit config uses its own directory and ports; for example:
 
 ```toml
 [app]
@@ -183,3 +311,9 @@ port = 0 # choose an available port for a startup check
 ```bash
 ./.venv/bin/callscribe app --headless --check --config /path/to/test-config.toml
 ```
+
+Security tests cover token/launch-secret requirements, HTTPS isolation and pin
+persistence, upload limits and streaming, contact rules and stale consent,
+permission repair, retention, path traversal and the real JavaScript transcript
+renderer with script-shaped text. The renderer check uses Node when available.
+Run the dependency audit with `./.venv/bin/python -m pip_audit`.

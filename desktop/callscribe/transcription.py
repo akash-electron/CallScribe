@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 from typing import Any, Iterable, Iterator
 
+from .model_downloads import DownloadProgress, whisper_model_path
+
 
 @dataclass(frozen=True, slots=True)
 class Segment:
@@ -169,6 +171,7 @@ class WhisperTranscriber:
         self._model = model
         self._model_factory = model_factory
         self.loaded_model_name: str | None = None
+        self.download = DownloadProgress()
 
     def _load(self, name: str) -> Any:
         if self._model_factory is not None:
@@ -177,7 +180,16 @@ class WhisperTranscriber:
             from faster_whisper import WhisperModel
         except ImportError as exc:
             raise RuntimeError("Install faster-whisper to transcribe audio") from exc
-        return WhisperModel(name, device="auto", compute_type="auto")
+        self.download.start(name)
+        try:
+            path = whisper_model_path(name, self.download)
+            self.download.update(status="loading", message=f"Loading Whisper {name}…")
+            model = WhisperModel(path, device="auto", compute_type="auto", local_files_only=True)
+            self.download.update(status="ready", message=f"Whisper {name} is ready.")
+            return model
+        except Exception:
+            self.download.update(status="error", message=f"Could not download or load Whisper {name}. Check your connection and disk space.")
+            raise
 
     def _get_model(self) -> Any:
         if self._model is not None:

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import datetime
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import threading
 from typing import Callable
@@ -15,6 +14,7 @@ from .audio import AUDIO_EXTENSIONS, RecordingFiles
 from .config import Config
 from .notes import audio_duration, split_markdown, write_metadata, read_metadata, write_text_atomic
 from .notifications import notify
+from .privacy import private_copy, private_dir, private_file
 from .summarizer import SummaryGenerator
 from .transcription import Segment, WhisperTranscriber, merge_segments, merge_transcripts
 
@@ -68,12 +68,16 @@ class CallProcessor:
     def _convert_to_wav(self, source: Path, destination: Path) -> Path:
         if source.suffix.lower() == ".wav":
             return source
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        private_dir(destination.parent)
+        with private_file(destination):
+            pass
         try:
             subprocess.run(
                 [
                     self.ffmpeg,
                     "-y",
+                    "-protocol_whitelist", "file,pipe",
+                    "-format_whitelist", "wav,mp3,mov,ogg,amr,aac,flac",
                     "-i",
                     str(source),
                     "-ac",
@@ -106,7 +110,7 @@ class CallProcessor:
     ) -> ProcessResult:
         app_name = app_name or self.config.app_name
         self.on_stage("transcribing", app_name)
-        segments = self.transcriber.transcribe_channels(files.you, files.them)
+        segments = self.transcriber.transcribe_channels(files.you, None if files.mic_only else files.them)
         # ``transcribe_channels`` has already attached You/Them labels. Do not
         # pass single_channel=True here or those labels would be flattened to
         # Speaker in the final Markdown.
@@ -119,26 +123,33 @@ class CallProcessor:
             if audio_path.exists():
                 retained = path.with_name(f"{path.stem}_{channel}.wav")
                 if audio_path.resolve() != retained.resolve():
-                    shutil.copy2(audio_path, retained)
+                    private_copy(audio_path, retained)
                 retained_files.append(retained.name)
         duration = audio_duration(files.mixed)
         return self._finish(path, transcript, app_name, note_id, retained_files,
-                            duration if duration is not None else max((s.end for s in segments), default=0), notify_when_ready)
+                            duration if duration is not None else max((s.end for s in segments), default=0), notify_when_ready,
+                            warning=files.warning)
 
     def _finish(
         self, path: Path, transcript: str, app_name: str, note_id: str | None,
         audio_files: list[str], duration: float, notify_when_ready: bool,
+        warning: str | None = None,
     ) -> ProcessResult:
         metadata = {
             "note_id": note_id or path.stem, "app_name": app_name,
             "created_at": datetime.now().isoformat(), "duration": round(duration, 3),
             "audio_files": audio_files, "summary_ready": False,
+            "recording_warning": warning,
         }
         write_metadata(path, metadata)
-        write_text_atomic(path, self._markdown("_Summary pending._", transcript, True))
+        def markdown(summary: str, pending: bool) -> str:
+            text = self._markdown(summary, transcript, pending)
+            return text.replace("# Call notes\n", f"# Call notes\n\n> {warning}\n", 1) if warning else text
+
+        write_text_atomic(path, markdown("_Summary pending._", True))
         self.on_stage("summarizing", app_name)
         summary = self.summarizer.generate(transcript)
-        write_text_atomic(path, self._markdown(summary.text, transcript, not summary.ready))
+        write_text_atomic(path, markdown(summary.text, not summary.ready))
         metadata["summary_ready"] = summary.ready
         write_metadata(path, metadata)
         if notify_when_ready:
@@ -169,13 +180,13 @@ class CallProcessor:
         # file onto itself when an input already lives in CallNotes.
         retained = path.with_suffix(source.suffix.lower())
         if source.resolve() != retained.resolve():
-            shutil.copy2(source, retained)
+            private_copy(source, retained)
         retained_files = [retained.name]
         # WAV playback also works for phone formats such as AMR that the
         # platform webview cannot decode itself. Keep the original as well.
         if source.suffix.lower() != ".wav":
             playback = path.with_suffix(".wav")
-            shutil.copy2(wav, playback)
+            private_copy(wav, playback)
             retained_files.insert(0, playback.name)
         duration = audio_duration(wav)
         return self._finish(path, transcript, app_name, note_id, retained_files,
@@ -188,7 +199,10 @@ class CallProcessor:
         _, transcript = split_markdown(path.read_text(encoding="utf-8"))
         self.on_stage("summarizing", str(metadata.get("app_name", "Call")))
         summary = self.summarizer.generate(transcript)
-        write_text_atomic(path, self._markdown(summary.text, transcript, not summary.ready))
+        text = self._markdown(summary.text, transcript, not summary.ready)
+        if metadata.get("recording_warning"):
+            text = text.replace("# Call notes\n", f"# Call notes\n\n> {metadata['recording_warning']}\n", 1)
+        write_text_atomic(path, text)
         metadata["summary_ready"] = summary.ready
         metadata.pop("checked_actions", None)
         metadata.pop("unchecked_actions", None)
