@@ -90,7 +90,8 @@ class EmulatorSmoke:
         self.tap(("English",), "english")
         self.tap(("Continue",), "continue")
         permissions = self.window("permissions")
-        if not any(n.get("text") == "Allow permissions" for n in permissions.iter("node")):
+        texts = {n.get("text") for n in permissions.iter("node")}
+        if "Let's get you ready" not in texts or "Allow" not in texts:
             raise RuntimeError("The permissions onboarding screen did not appear.")
         self.assert_healthy()
         print(f"PASS: release launched and advanced onboarding on {self.serial}.", flush=True)
