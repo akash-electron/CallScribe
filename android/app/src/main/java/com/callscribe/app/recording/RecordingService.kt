@@ -1,0 +1,481 @@
+package com.callscribe.app.recording
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.callscribe.app.MainActivity
+import com.callscribe.app.core.AudioSources
+import com.callscribe.app.core.CallType
+import com.callscribe.app.core.ShizukuRecordingDecision
+import com.callscribe.app.core.ShizukuSources
+import com.callscribe.app.core.SpeakerDecision
+import com.callscribe.app.data.AppSettings
+import com.callscribe.app.data.Recording
+import com.callscribe.app.data.RecordingStore
+import com.callscribe.app.data.RecordingStatus
+import com.callscribe.app.core.RuleDecision
+import com.callscribe.app.core.CallApp
+import com.callscribe.app.shizuku.ShellCaptureStatus
+import com.callscribe.app.shizuku.ShizukuController
+import com.callscribe.app.shizuku.ShizukuRecorderClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.util.UUID
+
+class RecordingService : Service() {
+    private lateinit var store: RecordingStore
+    private lateinit var settings: AppSettings
+    private var speakerSettingObserver: AutoCloseable? = null
+    private var recorder: AudioCaptureRecorder? = null
+    private var shellRecorder: ShizukuRecorderClient? = null
+    private var activeRecording: Recording? = null
+    private var startedAt = 0L
+    private var autoSpeaker = false
+    private var speakerConfirmed = false
+    private var speakerFallbackRequested = false
+    private var testSource: Int? = null
+    private var testJob: Job? = null
+    private var captureJob: Job? = null
+    private var latestStartId = 0
+    private val operations = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCreate() {
+        super.onCreate()
+        store = RecordingStore(this)
+        settings = AppSettings(this)
+        createNotificationChannel()
+        speakerSettingObserver = settings.observeAutoSpeaker { enabled ->
+            if (!enabled) {
+                autoSpeaker = false
+                speakerConfirmed = false
+                restoreSpeakerFallback()
+                if (mutableRecording.value) {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+                }
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
+        if (intent?.action == ACTION_PREPARE_AUDIO_TESTS) {
+            if (testSource == null) stopRecording()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_START_AUDIO_TEST) {
+            if (testSource != null || captureJob?.isActive == true) return START_NOT_STICKY
+            showForegroundNotification()
+            captureJob = scope.launch { operations.withLock { startAudioTest(intent) } }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP_AUDIO_TEST) {
+            if (testSource != null || activeRecording == null) stopRecording()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP) {
+            stopRecording()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_SPEAKER_CONFIRMED) {
+            if (mutableRecording.value && speakerAllowed() && activeRecording?.id == intent.getStringExtra(EXTRA_ID)) {
+                speakerConfirmed = true
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+            }
+            return if (mutableRecording.value) START_STICKY else {
+                stopSelf()
+                START_NOT_STICKY
+            }
+        }
+        if (mutableRecording.value) return START_STICKY
+        if (intent?.action != ACTION_START || AudioTestSession.isActive) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        mutableRecording.value = true
+        showForegroundNotification()
+        captureJob = scope.launch { operations.withLock { startCallRecording(intent) } }
+        return START_STICKY
+    }
+
+    private suspend fun startCallRecording(intent: Intent) {
+        val type = CallType.fromName(intent.getStringExtra(EXTRA_CALL_TYPE))
+        val normalSource = settings.normalSource(type)
+        autoSpeaker = SpeakerDecision.shouldEnable(
+            settings.autoSpeaker, intent.getBooleanExtra(EXTRA_AUTO_SPEAKER, false), AudioTestSession.isActive
+        )
+        speakerConfirmed = autoSpeaker && intent.getBooleanExtra(EXTRA_SPEAKER_CONFIRMED, false)
+        val id = intent.getStringExtra(EXTRA_ID) ?: UUID.randomUUID().toString()
+        val output = store.newFile(id)
+        activeRecording = Recording(id, output.absolutePath, System.currentTimeMillis(), source = normalSource, callType = type,
+            callerLabel = intent.getStringExtra(EXTRA_CALLER_LABEL) ?: "Unknown caller",
+            callApp = intent.getStringExtra(EXTRA_CALL_APP))
+        store.save(activeRecording!!)
+        startedAt = System.currentTimeMillis()
+
+        showForegroundNotification()
+        if (autoSpeaker && !speakerConfirmed) enableSpeakerFallback()
+
+        val status = ShizukuController.status(this)
+        val savedSource = settings.savedSource(type)
+        if (ShizukuRecordingDecision.useShizuku(settings.shizukuEnabled, status, savedSource)) {
+            val client = ShizukuRecorderClient(this)
+            shellRecorder = client
+            try {
+                client.bind()
+                val shell = client.start(ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT), output)
+                if (shell.started && shell.running && shell.error == null) {
+                    updateShellMetadata(shell)
+                    monitorShell(client, output, type)
+                    return
+                }
+                fallbackNote(shell.error ?: "Shizuku could not start an audio source")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { fallbackNote(failure.message ?: "Shizuku disconnected") }
+            client.close()
+            shellRecorder = null
+        } else if (settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
+            fallbackNote(status.label)
+        }
+        startNormal(output, type)
+    }
+
+    private fun fallbackNote(reason: String) {
+        activeRecording = activeRecording?.copy(fallbackReason = "$reason. Used the normal accessibility-assisted audio method; speaker preference unchanged.")
+        activeRecording?.let(store::save)
+    }
+
+    private fun updateShellMetadata(status: ShellCaptureStatus) {
+        activeRecording = activeRecording?.copy(
+            source = status.source, peakLevel = status.peak, themPeakLevel = status.themPeak,
+            captureNote = if (status.source == ShizukuSources.VOICE_CALL) "Shizuku shell capture · combined call audio"
+                else "Shizuku shell capture · stereo: left = You, right = Them"
+        )
+        activeRecording?.let(store::save)
+    }
+
+    private fun monitorShell(client: ShizukuRecorderClient, output: File, type: CallType) {
+        testJob = scope.launch {
+            while (shellRecorder === client && activeRecording != null) {
+                delay(500)
+                val status = try { client.status() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                val failed = status == null || !status.running || status.error != null
+                if (!failed && !ShizukuRecordingDecision.shouldFallback(status!!.elapsedMs, status.themPeak)) continue
+                operations.withLock {
+                    if (shellRecorder !== client) return@withLock
+                    status?.let(::updateShellMetadata)
+                    val reason = when {
+                        failed -> status?.error ?: "Shizuku disconnected during recording"
+                        status?.remoteMeterAvailable == false -> "Shizuku VOICE_CALL had no independent downlink meter, so the other side could not be verified"
+                        else -> "Shizuku other-side stream was silent during the first 5 seconds"
+                    }
+                    // Preserve the shell portion; the normal recorder may use a different AAC format.
+                    val stopped = client.stop()
+                    client.close()
+                    shellRecorder = null
+                    var continuation = output
+                    activeRecording?.let { saved ->
+                        if (output.length() > 32) {
+                            store.save(saved.copy(id = "${saved.id}-shizuku", durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
+                                status = if (stopped?.hasAudio == true) RecordingStatus.RECORDED else RecordingStatus.FAILED,
+                                error = if (stopped?.hasAudio == true) null else "Shizuku disconnected before the audio file was finalized.",
+                                captureNote = "${saved.captureNote}. Shell portion before fallback; continuation saved separately.", fallbackReason = reason))
+                        }
+                        continuation = store.newFile("${saved.id}-fallback")
+                        activeRecording = saved.copy(filePath = continuation.absolutePath)
+                        startedAt = System.currentTimeMillis()
+                    }
+                    fallbackNote(reason)
+                    startNormal(continuation, type)
+                }
+                return@launch
+            }
+        }
+    }
+
+    private suspend fun startNormal(output: File, type: CallType) {
+        val order = ShizukuRecordingDecision.normalOrder(settings.normalSource(type), AudioSourceSupport.available(this))
+        val failures = mutableListOf<String>()
+        for (source in order) {
+            val capture = AudioCaptureRecorder(output, source)
+            recorder = capture
+            if (withContext(Dispatchers.IO) { capture.start() }) {
+                activeRecording = activeRecording?.copy(source = source, captureNote = "Normal accessibility-assisted audio capture", peakLevel = 0, themPeakLevel = 0)
+                activeRecording?.let(store::save)
+                return
+            }
+            failures += "${AudioSources.name(source)}: ${capture.error ?: "unavailable"}"
+            withContext(Dispatchers.IO) { capture.stop() }
+            recorder = null
+            if (!capture.isTerminated) break
+        }
+        activeRecording = activeRecording?.copy(status = RecordingStatus.FAILED, error = failures.joinToString("; "))
+        releaseCapture()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun showForegroundNotification() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 30) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private suspend fun startAudioTest(intent: Intent) {
+        val source = intent.getIntExtra(EXTRA_SOURCE, -1)
+        if (!AudioTestSession.isActive || !intent.getBooleanExtra(EXTRA_SPEAKER_OFF_CONFIRMED, false) ||
+            (source !in AudioSourceSupport.available(this) && !ShizukuSources.isShizuku(source))
+        ) {
+            if (recorder == null && shellRecorder == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            return
+        }
+        if (testSource != null) return
+        releaseCapture()
+        if (!AudioTestSession.isActive) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(latestStartId)
+            return
+        }
+        settings.autoSpeaker = false
+        autoSpeaker = false
+        speakerConfirmed = false
+        testSource = source
+        val output = File(cacheDir, "audio-test-$source-${UUID.randomUUID()}.m4a")
+        AudioTestSession.start(source, output.absolutePath)
+        showForegroundNotification()
+        mutableRecording.value = true
+        var shellStatus: ShellCaptureStatus? = null
+        try {
+            if (ShizukuSources.isShizuku(source)) {
+                check(ShizukuRecordingDecision.useShizuku(true, ShizukuController.status(this))) { "Shizuku is not ready. Complete Shizuku setup and grant permission." }
+                val client = ShizukuRecorderClient(this)
+                shellRecorder = client
+                client.bind()
+                shellStatus = client.start(listOf(source), output)
+                check(shellStatus.started && shellStatus.running && shellStatus.error == null) { shellStatus.error ?: "Shell source could not start" }
+            } else {
+                val capture = AudioCaptureRecorder(output, source)
+                recorder = capture
+                check(withContext(Dispatchers.IO) { capture.start() }) { capture.error ?: "Audio source could not start" }
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            AudioTestSession.finish(source, false, failure.message)
+            testSource = null
+            releaseCapture()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        testJob = scope.launch {
+            delay(4_000)
+            operations.withLock {
+                if (testSource != source) return@withLock
+                val capture = recorder
+                withContext(Dispatchers.IO) { capture?.stop() }
+                shellStatus = shellRecorder?.stop() ?: shellStatus
+                val hasAudio = if (ShizukuSources.isShizuku(source)) shellStatus?.hasAudio == true && output.length() >= 32 else capture?.hasAudio == true
+                AudioTestSession.finish(source, hasAudio, shellStatus?.error ?: capture?.error,
+                    shellStatus?.peak ?: capture?.peak ?: 0, shellStatus?.themPeak ?: 0, shellStatus?.remoteMeterAvailable ?: true)
+                shellRecorder?.close()
+                shellRecorder = null
+                recorder = null
+                testSource = null
+                mutableRecording.value = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun stopRecording() {
+        val stopId = latestStartId
+        captureJob?.cancel()
+        testJob?.cancel()
+        scope.launch {
+            operations.withLock {
+                releaseCapture()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(stopId)
+            }
+        }
+    }
+
+    private suspend fun releaseCapture() {
+        if (testJob !== currentCoroutineContext()[Job]) testJob?.cancel()
+        testJob = null
+        withContext(NonCancellable) {
+            try {
+                val normal = recorder
+                withContext(Dispatchers.IO) { normal?.stop() }
+                activeRecording = activeRecording?.let { recording ->
+                    if (normal == null) recording else recording.copy(
+                        peakLevel = normal.peak,
+                        status = if (normal.hasAudio) recording.status else RecordingStatus.FAILED,
+                        error = if (normal.hasAudio) recording.error else normal.error ?: recording.error ?: "Audio source produced no usable recording"
+                    )
+                }
+                if (shellRecorder != null) {
+                    val finalStatus = shellRecorder?.stop()
+                    finalStatus?.let(::updateShellMetadata)
+                    if (finalStatus?.hasAudio != true) activeRecording = activeRecording?.copy(
+                        status = RecordingStatus.FAILED, error = finalStatus?.error ?: "Shizuku produced no finalized audio file"
+                    )
+                }
+                shellRecorder?.close()
+            } finally {
+                recorder = null
+                shellRecorder = null
+                mutableRecording.value = false
+                restoreSpeakerFallback()
+            }
+            activeRecording?.let { recording ->
+                val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                store.seal(recording.copy(durationMs = duration))
+            }
+            activeRecording = null
+            testSource?.let { AudioTestSession.interrupt(it) }
+            testSource = null
+        }
+    }
+
+    private fun speakerAllowed(): Boolean =
+        SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive)
+
+    private fun enableSpeakerFallback() {
+        if (!speakerAllowed()) return
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val speaker = audioManager.availableCommunicationDevices
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ?: return
+                if (!speakerAllowed()) return
+                speakerFallbackRequested = true
+                audioManager.setCommunicationDevice(speaker)
+            } else {
+                if (!speakerAllowed()) return
+                speakerFallbackRequested = true
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = true
+            }
+        } catch (_: RuntimeException) { /* The call app may reject routing; the user can use its control. */ }
+    }
+
+    private fun restoreSpeakerFallback() {
+        if (!speakerFallbackRequested) return
+        speakerFallbackRequested = false
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                audioManager.clearCommunicationDevice()
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = false
+            }
+        } catch (_: RuntimeException) { /* Routing is owned by the call app. */ }
+    }
+
+    private fun buildNotification(): Notification {
+        val message = if (testSource != null) {
+            "Testing ${AudioSources.name(testSource!!)} for 4 seconds. Keep speaker off."
+        } else if (speakerAllowed() && !speakerConfirmed) {
+            "Recording. Remember to tell the other person. Tap Speaker in WhatsApp to capture both sides."
+        } else {
+            "Recording. Remember to tell the other person."
+        }
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(if (testSource != null) "Testing audio source" else "Recording")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setOngoing(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0, Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                "Stop",
+                PendingIntent.getService(
+                    this, 1, Intent(this, RecordingService::class.java).setAction(ACTION_STOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        captureJob?.cancel()
+        testJob?.cancel()
+        speakerSettingObserver?.close()
+        restoreSpeakerFallback()
+        scope.launch(NonCancellable) {
+            operations.withLock { releaseCapture() }
+            scope.cancel()
+        }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private val mutableRecording = MutableStateFlow(false)
+        val isRecording = mutableRecording.asStateFlow()
+        const val ACTION_START = "com.callscribe.app.action.START_RECORDING"
+        const val ACTION_STOP = "com.callscribe.app.action.STOP_RECORDING"
+        const val ACTION_SPEAKER_CONFIRMED = "com.callscribe.app.action.SPEAKER_CONFIRMED"
+        const val ACTION_PREPARE_AUDIO_TESTS = "com.callscribe.app.action.PREPARE_AUDIO_TESTS"
+        const val ACTION_START_AUDIO_TEST = "com.callscribe.app.action.START_AUDIO_TEST"
+        const val ACTION_STOP_AUDIO_TEST = "com.callscribe.app.action.STOP_AUDIO_TEST"
+        const val EXTRA_SOURCE = "audioSource"
+        const val EXTRA_AUTO_SPEAKER = "autoSpeaker"
+        const val EXTRA_SPEAKER_CONFIRMED = "speakerConfirmed"
+        const val EXTRA_ID = "recordingId"
+        const val EXTRA_SPEAKER_OFF_CONFIRMED = "speakerOffConfirmed"
+        const val EXTRA_CALL_TYPE = "callType"
+        const val EXTRA_CALLER_LABEL = "callerLabel"
+        const val EXTRA_CALL_APP = "callApp"
+        const val EXTRA_MANUAL = "manual"
+        private const val CHANNEL_ID = "recording"
+        private const val NOTIFICATION_ID = 17
+    }
+}

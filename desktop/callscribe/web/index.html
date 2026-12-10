@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>CallScribe</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to call details</a>
+  <aside class="sidebar" aria-label="Call library">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-11v16m6-21v26m6-21v16m6-11v6"/></svg>
+      <span>CallScribe</span>
+    </div>
+    <button id="home-button" class="nav-button selected" aria-current="page">Home</button>
+    <label class="search-label" for="search">Search calls</label>
+    <input id="search" type="search" placeholder="Title, summary or transcript" autocomplete="off">
+    <div class="library-label"><h2>Calls</h2><span id="call-count">0</span></div>
+    <nav id="calls" class="call-list" aria-label="Saved calls"><p class="list-hint">Loading calls…</p></nav>
+    <div class="sidebar-footer">
+      <button id="import-button" class="nav-button">Import audio</button>
+      <button id="settings-button" class="nav-button">Settings</button>
+      <p>Saved on your computer</p>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="record-controls">
+        <label class="sr-only" for="call-app">Call app</label>
+        <select id="call-app"><option>Call</option><option>WhatsApp</option><option>Meet</option><option>Zoom</option><option>Teams</option><option>FaceTime</option><option>Phone</option><option>Test</option></select>
+        <button id="record-button" class="record-button"><span id="record-dot" class="record-dot" aria-hidden="true"></span><span id="record-label">Start recording</span></button>
+        <time id="timer" aria-label="Recording duration">00:00</time>
+        <label class="toggle-label"><input id="auto-detect" type="checkbox" role="switch">Auto-detect</label>
+      </div>
+      <div class="system-chips" aria-label="Setup status">
+        <button id="ollama-chip" class="chip">Ollama: checking…</button>
+        <button id="loopback-chip" class="chip">Loopback: checking…</button>
+        <span id="model-chip" class="chip">Whisper</span>
+      </div>
+    </header>
+    <div class="session-strip">
+      <p id="session-status" role="status">Idle</p>
+      <div class="level"><label for="you-level">You <span>mic</span></label><progress id="you-level" max="1" value="0" aria-label="You microphone level"></progress></div>
+      <div class="level them"><label for="them-level">Them <span>system</span></label><progress id="them-level" max="1" value="0" aria-label="Them system audio level"></progress></div>
+    </div>
+    <main id="main" tabindex="-1">
+      <section id="home-view" class="view home-view">
+        <div class="home-heading"><h1>A place for every conversation.</h1><p>Record a call or bring in audio. Return to the details whenever you need them.</p></div>
+        <section class="recording-guide" aria-labelledby="next-call-heading">
+          <div class="wave-illustration" aria-hidden="true"><svg viewBox="0 0 180 70"><path d="M5 31v8m10-15v22m10-28v34m10-18v10m10-32v46m10-48v60m10-40v20m10-35v50m10-34v18m10-25v32m10-43v54m10-39v24m10-18v12m10-34v56m10-42v28m10-22v16m10-12v8m10-9v10"/></svg></div>
+          <h2 id="next-call-heading">Ready for your next call</h2>
+          <p>Choose your calling app above, then start recording. Tell the other person before you begin.</p>
+          <p class="muted">You and Them stay on separate channels. Live meters show when each side is audible.</p>
+        </section>
+        <section class="import-zone" aria-labelledby="import-heading">
+          <h2 id="import-heading">Already have a recording?</h2>
+          <p>Drop audio anywhere in this window, or choose a file.</p>
+          <button id="home-import" class="secondary">Choose audio file</button>
+          <small>WAV, M4A, MP3, OGG, AAC or AMR</small>
+        </section>
+        <div id="home-setup" class="setup-note" role="status"></div>
+      </section>
+      <article id="detail-view" class="view detail-view" hidden></article>
+      <section id="settings-view" class="view settings-view" hidden>
+        <div class="page-heading"><div><h1>Settings</h1><p>Recording, summaries and your phone connection.</p></div><button id="settings-close" class="secondary">Back to calls</button></div>
+        <form id="settings-form" novalidate>
+          <p id="settings-error" class="form-error" role="alert" tabindex="-1" hidden></p>
+          <fieldset><legend>Transcription &amp; summaries</legend>
+            <label for="model">Whisper model</label><input id="model" name="model" list="whisper-models" required><datalist id="whisper-models"><option value="large-v3-turbo"><option value="small"><option value="medium"><option value="large-v3"><option value="base"><option value="tiny"></datalist><small>The model downloads on the first transcription.</small><span class="field-error" data-error-for="model"></span>
+            <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="claude">Claude</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
+            <label for="ollama_model">Ollama model</label><input id="ollama_model" name="ollama_model" required><span class="field-error" data-error-for="ollama_model"></span>
+            <div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama installation</a></div><button id="check-status" type="button" class="secondary">Check again</button></div>
+            <div class="setup-check"><div><strong id="loopback-status">Checking system audio…</strong><p id="loopback-help"></p><a href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">BlackHole setup</a></div></div>
+          </fieldset>
+          <fieldset><legend>Files</legend>
+            <label for="call_notes_dir">Notes folder</label><input id="call_notes_dir" name="call_notes_dir" required spellcheck="false"><small>New calls go here. Existing notes stay in their current folder. The config file keeps its current location.</small><span class="field-error" data-error-for="call_notes_dir"></span>
+            <label for="watch_folders">Watched folders</label><textarea id="watch_folders" name="watch_folders" rows="3" placeholder="One absolute folder path per line" spellcheck="false"></textarea><small>The notes folder's inbox is always watched.</small><span class="field-error" data-error-for="watch_folders"></span>
+          </fieldset>
+          <fieldset><legend>Recording &amp; server</legend>
+            <label class="toggle-label settings-toggle"><input id="settings-auto-detect" name="auto_detect" type="checkbox" role="switch">Auto-detect calls</label><span class="field-error" data-error-for="auto_detect"></span>
+            <div class="form-columns"><div><label for="server_port">Server port</label><input id="server_port" name="server_port" type="number" min="1" max="65535" required><span class="field-error" data-error-for="server_port"></span></div><div><label for="upload_token">Phone upload token</label><input id="upload_token" name="upload_token" type="text" autocomplete="off" spellcheck="false"><span class="field-error" data-error-for="upload_token"></span></div></div>
+            <small>A blank token allows uploads without a token. Port changes take effect after restarting CallScribe.</small>
+          </fieldset>
+          <div class="save-row"><button id="save-settings" class="primary" type="submit">Save settings</button><p id="save-status" role="status"></p></div>
+        </form>
+        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>Port</dt><dd id="pairing-port">8765</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd></dl><small>The QR contains the address and token, generated on this computer. You can also enter them manually in Android's Desktop settings.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's CallScribe address and upload token" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address and token shown here.</p></div></section>
+      </section>
+    </main>
+  </div>
+
+  <input id="audio-file" class="sr-only" type="file" accept=".wav,.m4a,.mp3,.ogg,.aac,.amr,audio/*" multiple tabindex="-1" aria-label="Choose audio files">
+  <div id="drop-overlay" class="drop-overlay" hidden><div><h2>Drop your recording</h2><p>We'll save the transcript and create call notes.</p></div></div>
+  <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description"><h2 id="delete-heading">Move this call to Trash?</h2><p id="delete-description">The note and its audio will move to the .trash folder inside your notes folder.</p><form method="dialog" class="dialog-actions"><button class="secondary" value="cancel" autofocus>Cancel</button><button id="confirm-delete" class="danger" value="delete">Move to Trash</button></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

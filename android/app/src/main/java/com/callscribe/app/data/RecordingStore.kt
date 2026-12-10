@@ -1,0 +1,149 @@
+package com.callscribe.app.data
+
+import android.content.Context
+import com.callscribe.app.core.CallType
+import com.callscribe.app.core.AudioRetention
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+class RecordingStore(private val context: Context) {
+    private val prefs = SecureStorage.preferences(context.applicationContext, "recordings")
+    private val root = File(context.noBackupFilesDir, "recordings").apply { mkdirs() }
+    private val captureRoot = File(context.noBackupFilesDir, "capture").apply { mkdirs() }
+
+    fun all(): List<Recording> = synchronized(LOCK) { decode(prefs.getString(KEY_RECORDINGS, "[]") ?: "[]")
+        .sortedByDescending { it.createdAt }
+    }
+
+    fun fileFor(id: String): File? = all().firstOrNull { it.id == id }?.let(::fileFrom)
+
+    fun save(recording: Recording) = synchronized(LOCK) {
+        val updated = all().filterNot { it.id == recording.id } + recording
+        saveList(updated)
+    }
+
+    fun delete(recording: Recording) = synchronized(LOCK) {
+        fileFrom(recording).delete()
+        saveList(all().filterNot { it.id == recording.id })
+    }
+
+    /** Muxers need a seekable file; this private, non-backed-up staging file exists only during capture. */
+    fun newFile(id: String): File {
+        require(id.matches(Regex("[A-Za-z0-9-]+")))
+        return File(captureRoot, "$id.m4a").also { synchronized(LOCK) { activePaths.add(it.absolutePath) } }
+    }
+
+    fun seal(recording: Recording): Recording = synchronized(LOCK) {
+        val source = fileFrom(recording)
+        if (recording.audioDeleted || source.extension == "enc" || !source.exists()) return@synchronized recording
+        val destination = File(root, "${java.util.UUID.randomUUID()}.m4a.enc")
+        SecureStorage.encrypt(context, source, destination)
+        val sealed = recording.copy(filePath = destination.absolutePath)
+        save(sealed) // Commit the new path before removing the only plaintext copy.
+        check(source.delete()) { "Could not remove temporary audio" }
+        activePaths.remove(source.absolutePath)
+        sealed
+    }
+
+    fun exportAudio(recording: Recording, share: Boolean = false): File = synchronized(LOCK) {
+        check(!recording.audioDeleted) { "Audio was removed by retention; notes are still available" }
+        val current = all().find { it.id == recording.id } ?: error("Recording is unavailable")
+        val sealed = seal(current)
+        val folder = File(context.cacheDir, if (share) "shared-audio" else "upload-audio").apply { mkdirs() }
+        val output = File(folder, "${java.util.UUID.randomUUID()}.m4a")
+        SecureStorage.decrypt(context, fileFrom(sealed), output)
+        output
+    }
+
+    fun maintain(retentionDays: Int) = synchronized(LOCK) {
+        all().forEach { recording ->
+            if (recording.filePath in activePaths) return@forEach
+            if (!recording.audioDeleted && AudioRetention.expired(recording.createdAt, retentionDays, System.currentTimeMillis())) {
+                check(!fileFrom(recording).exists() || fileFrom(recording).delete()) { "Could not apply audio retention" }
+                save(recording.copy(audioDeleted = true))
+            } else seal(recording)
+        }
+        // Recover interrupted recordings without discarding usable audio.
+        val referenced = all().map { it.filePath }.toSet()
+        captureRoot.listFiles()?.filter { it.absolutePath !in referenced && it.absolutePath !in activePaths && it.length() > 0 }?.forEach { orphan ->
+            val recovered = Recording(java.util.UUID.randomUUID().toString(), orphan.absolutePath, orphan.lastModified(),
+                status = RecordingStatus.FAILED, error = "Recording was interrupted; recovered audio may be incomplete.")
+            save(seal(recovered))
+        }
+    }
+
+    private fun fileFrom(recording: Recording): File {
+        val file = File(recording.filePath)
+        val allowed = listOf(root, captureRoot, File(context.filesDir, "recordings"))
+        check(allowed.any { file.path.startsWith(it.canonicalPath + File.separator) }) { "Invalid audio location" }
+        return file
+    }
+
+    private fun saveList(items: List<Recording>) {
+        check(prefs.edit().putString(KEY_RECORDINGS, encode(items)).commit()) { "Could not save recordings" }
+    }
+
+    private fun encode(items: List<Recording>): String = JSONArray().apply {
+        items.forEach { item ->
+            put(JSONObject().apply {
+                put("id", item.id)
+                put("filePath", item.filePath)
+                put("createdAt", item.createdAt)
+                put("durationMs", item.durationMs)
+                put("source", item.source)
+                put("status", item.status.name)
+                put("noteId", item.noteId)
+                put("summary", item.summary)
+                put("transcript", item.transcript)
+                put("error", item.error)
+                put("callType", item.callType.name)
+                put("captureNote", item.captureNote)
+                put("fallbackReason", item.fallbackReason)
+                put("peakLevel", item.peakLevel)
+                put("themPeakLevel", item.themPeakLevel)
+                put("callerLabel", item.callerLabel)
+                put("callApp", item.callApp)
+                put("audioDeleted", item.audioDeleted)
+            })
+        }
+    }.toString()
+
+    private fun decode(value: String): List<Recording> = runCatching {
+        val array = JSONArray(value)
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(
+                    Recording(
+                        id = item.getString("id"),
+                        filePath = item.getString("filePath"),
+                        createdAt = item.getLong("createdAt"),
+                        durationMs = item.optLong("durationMs"),
+                        source = item.optInt("source", 6),
+                        status = runCatching { RecordingStatus.valueOf(item.optString("status")) }
+                            .getOrDefault(RecordingStatus.RECORDED),
+                        noteId = item.optString("noteId").takeIf { it.isNotBlank() },
+                        summary = item.optString("summary").takeIf { it.isNotBlank() },
+                        transcript = item.optString("transcript").takeIf { it.isNotBlank() },
+                        error = item.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                        callType = CallType.fromName(item.optString("callType")),
+                        captureNote = item.optString("captureNote").takeIf { it.isNotBlank() && it != "null" },
+                        fallbackReason = item.optString("fallbackReason").takeIf { it.isNotBlank() && it != "null" },
+                        peakLevel = item.optInt("peakLevel"),
+                        themPeakLevel = item.optInt("themPeakLevel"),
+                        callerLabel = item.optString("callerLabel", "Unknown caller"),
+                        callApp = item.optString("callApp").takeIf { it.isNotBlank() && it != "null" },
+                        audioDeleted = item.optBoolean("audioDeleted")
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    companion object {
+        private val LOCK = Any()
+        private val activePaths = mutableSetOf<String>()
+        private const val KEY_RECORDINGS = "items"
+    }
+}

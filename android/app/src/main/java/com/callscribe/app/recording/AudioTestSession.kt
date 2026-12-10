@@ -1,0 +1,83 @@
+package com.callscribe.app.recording
+
+import com.callscribe.app.core.AudioTestOutcome
+import com.callscribe.app.core.AudioTestResult
+import com.callscribe.app.core.CallType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class AudioTestSample(
+    val result: AudioTestResult,
+    val filePath: String,
+    val playedToEnd: Boolean = false,
+    val error: String? = null,
+    val peak: Int = 0,
+    val themPeak: Int = 0,
+    val remoteMeterAvailable: Boolean = true
+)
+
+/** Shared with the foreground recorder so opening WhatsApp does not interrupt a test. */
+object AudioTestSession {
+    @Volatile
+    var isActive = false
+        private set
+
+    private val mutableSamples = MutableStateFlow<Map<Int, AudioTestSample>>(emptyMap())
+    val samples = mutableSamples.asStateFlow()
+    var callType: CallType = CallType.PHONE
+        private set
+    private val samplesByType = mutableMapOf<CallType, Map<Int, AudioTestSample>>()
+
+    fun begin() { isActive = true }
+    fun end() { isActive = false }
+
+    fun selectCallType(type: CallType) {
+        if (type == callType) return
+        check(mutableSamples.value.values.none { it.result.outcome == AudioTestOutcome.RECORDING })
+        samplesByType[callType] = mutableSamples.value
+        callType = type
+        mutableSamples.value = samplesByType[type].orEmpty()
+    }
+
+    fun start(source: Int, filePath: String) {
+        mutableSamples.value = mutableSamples.value + (source to AudioTestSample(
+            AudioTestResult(source, AudioTestOutcome.RECORDING, speakerWasOff = true), filePath
+        ))
+    }
+
+    fun finish(source: Int, hasAudio: Boolean, error: String? = null, peak: Int = 0, themPeak: Int = 0, remoteMeterAvailable: Boolean = true) {
+        update(source) { sample ->
+            sample.copy(
+                result = sample.result.copy(outcome = if (hasAudio) AudioTestOutcome.NEEDS_REVIEW else AudioTestOutcome.FAILED),
+                error = if (hasAudio) null else error ?: "This source could not record on this phone. Try another source.",
+                peak = peak,
+                themPeak = themPeak,
+                remoteMeterAvailable = remoteMeterAvailable
+            )
+        }
+    }
+
+    fun interrupt(source: Int) {
+        update(source) { sample ->
+            sample.copy(result = sample.result.copy(outcome = AudioTestOutcome.INTERRUPTED), error = "Test interrupted. Record this source again.")
+        }
+    }
+
+    fun listened(source: Int) {
+        update(source) { it.copy(playedToEnd = true) }
+    }
+
+    fun markOtherSide(source: Int, audible: Boolean) {
+        update(source) { sample ->
+            if (!sample.playedToEnd || sample.result.outcome in setOf(AudioTestOutcome.RECORDING, AudioTestOutcome.FAILED, AudioTestOutcome.INTERRUPTED)) sample
+            else sample.copy(result = sample.result.copy(
+                outcome = if (audible) AudioTestOutcome.OTHER_SIDE_AUDIBLE else AudioTestOutcome.OTHER_SIDE_MISSING
+            ))
+        }
+    }
+
+    private fun update(source: Int, transform: (AudioTestSample) -> AudioTestSample) {
+        val sample = mutableSamples.value[source] ?: return
+        mutableSamples.value = mutableSamples.value + (source to transform(sample))
+    }
+}

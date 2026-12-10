@@ -1,0 +1,40 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+# Logs, local data, secrets
+*.log
+.env
+*.key
+*.pem
+config.toml
+.DS_Store
+# Audio, models, local-only docs
+*.aiff
+*.wav
+*.m4a
+*.mp3
+*.ogg
+*.amr
+*.aac
+screenshots/
+.opencode/
+CLAUDE.md
+AGENTS.md
+SECURITY_REVIEW.md
+FIX-RULES-SECURITY.md

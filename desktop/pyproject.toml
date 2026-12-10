@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "callscribe"
+version = "0.1.0"
+description = "A private, local call recorder and summarizer for macOS and Windows"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+audio = ["sounddevice>=0.4.6", "soundcard>=0.4.2"]
+transcription = ["faster-whisper>=1.1.0"]
+tray = ["pystray>=0.19.5", "pillow>=10.0"]
+ui = ["pywebview>=5.4", "qrcode>=8.0", "pystray>=0.19.5", "pillow>=10.0"]
+claude = ["anthropic>=0.40.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+callscribe = "callscribe.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["callscribe*"]
+
+[tool.setuptools.package-data]
+callscribe = ["web/*.html", "web/*.css", "web/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

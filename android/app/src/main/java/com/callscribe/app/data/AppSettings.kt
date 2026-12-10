@@ -1,0 +1,132 @@
+package com.callscribe.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.callscribe.app.core.AudioSources
+import com.callscribe.app.core.CallType
+import com.callscribe.app.core.ShizukuSources
+import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.ContactRule
+import com.callscribe.app.core.RecordingRules
+import com.callscribe.app.core.RuleMode
+import com.callscribe.app.core.RuleDecision
+import com.callscribe.app.core.DesktopPairing
+import org.json.JSONArray
+import org.json.JSONObject
+
+class AppSettings(context: Context) {
+    private val prefs = SecureStorage.preferences(context.applicationContext, "settings")
+
+    var fingerprint: String
+        get() = prefs.getString("fingerprint", "").orEmpty()
+        set(value) = prefs.edit().putString("fingerprint", value.trim()).apply()
+
+    fun pairing(): DesktopPairing = DesktopPairing.manual(desktopAddress, token, fingerprint)
+
+    fun savePairing(pairing: DesktopPairing) {
+        check(prefs.edit().putString(KEY_ADDRESS, pairing.address).putString(KEY_TOKEN, pairing.token)
+            .putString("fingerprint", pairing.sha256).commit()) { "Could not save pairing" }
+    }
+
+    var selectedApps: Set<CallApp>
+        get() = prefs.getStringSet("selectedApps", null)?.mapNotNull { name -> CallApp.entries.find { it.name == name } }?.toSet() ?: CallApp.defaults
+        set(value) = prefs.edit().putStringSet("selectedApps", value.map { it.name }.toSet()).apply()
+
+    var rules: RecordingRules
+        get() {
+            val json = JSONObject(prefs.getString("rules", "{}").orEmpty())
+            val entries = json.optJSONArray("entries") ?: JSONArray()
+            return RecordingRules(
+                mode = RuleMode.entries.find { it.name == json.optString("mode") } ?: RuleMode.EVERYONE,
+                recordUnknown = json.optBoolean("unknown", true),
+                entries = (0 until entries.length()).map { index -> entries.getJSONObject(index).let {
+                    ContactRule(it.getString("id"), it.optString("name").takeIf(String::isNotBlank), it.optString("number").takeIf(String::isNotBlank))
+                } },
+                askSeconds = json.optInt("seconds", 10).coerceIn(1, 120),
+                askDefault = if (json.optString("default") == "RECORD") RuleDecision.RECORD else RuleDecision.SKIP
+            )
+        }
+        set(value) {
+            val json = JSONObject().put("mode", value.mode.name).put("unknown", value.recordUnknown)
+                .put("seconds", value.askSeconds.coerceIn(1, 120)).put("default", value.askDefault.name)
+                .put("entries", JSONArray().apply { value.entries.forEach {
+                    put(JSONObject().put("id", it.id).put("name", it.name.orEmpty()).put("number", it.number.orEmpty()))
+                } })
+            prefs.edit().putString("rules", json.toString()).apply()
+        }
+
+    var retentionDays: Int
+        get() = prefs.getInt("retentionDays", 0)
+        set(value) = prefs.edit().putInt("retentionDays", value.coerceIn(0, 3650)).apply()
+
+    fun observeRules(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "selectedApps" || key == "rules") onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    var desktopAddress: String
+        get() = prefs.getString(KEY_ADDRESS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ADDRESS, value.trim()).apply()
+
+    var token: String
+        get() = prefs.getString(KEY_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TOKEN, value).apply()
+
+    var audioSource: Int
+        get() = prefs.getInt(KEY_SOURCE, AudioSources.VOICE_RECOGNITION)
+        set(value) = prefs.edit().putInt(KEY_SOURCE, value).apply()
+
+    var autoSpeaker: Boolean
+        get() = prefs.getBoolean(KEY_SPEAKER, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPEAKER, value).apply()
+
+    var shizukuEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SHIZUKU, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHIZUKU, value).apply()
+
+    var testCallType: CallType
+        get() = CallType.fromName(prefs.getString(KEY_TEST_CALL_TYPE, null))
+        set(value) = prefs.edit().putString(KEY_TEST_CALL_TYPE, value.name).apply()
+
+    fun preferredSource(type: CallType): Int = prefs.getInt("preferredSource.${type.name}", audioSource)
+
+    fun savedSource(type: CallType): Int? = if (prefs.contains("preferredSource.${type.name}")) preferredSource(type) else null
+
+    fun normalSource(type: CallType): Int = prefs.getInt("normalSource.${type.name}", audioSource)
+
+    fun saveSpeakerFreeSource(source: Int) {
+        saveSpeakerFreeSource(source, testCallType)
+    }
+
+    fun saveSpeakerFreeSource(source: Int, type: CallType) {
+        val editor = prefs.edit().putInt("preferredSource.${type.name}", source).putBoolean(KEY_SPEAKER, false)
+        if (ShizukuSources.isShizuku(source)) editor.putBoolean(KEY_SHIZUKU, true)
+        else editor.putInt("normalSource.${type.name}", source)
+        editor.apply()
+    }
+
+    fun observeAutoSpeaker(onChanged: (Boolean) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_SPEAKER) onChanged(autoSpeaker)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    var onboardingComplete: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING, value).apply()
+
+    companion object {
+        private const val KEY_ADDRESS = "desktopAddress"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_SOURCE = "audioSource"
+        private const val KEY_SPEAKER = "autoSpeaker"
+        private const val KEY_ONBOARDING = "onboardingComplete"
+        private const val KEY_SHIZUKU = "shizukuEnabled"
+        private const val KEY_TEST_CALL_TYPE = "testCallType"
+    }
+}

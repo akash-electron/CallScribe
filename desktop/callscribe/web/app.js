@@ -1,0 +1,318 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const state = { view: "home", selected: null, detail: null, detailVersion: "", callsVersion: "", status: null, busy: false, listRequest: 0, detailRequest: 0 };
+const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const callURL = (id) => `/api/calls/${encodeURIComponent(id)}`;
+const statusLabel = (status) => ({ summary_pending: "Summary pending", processing: "Processing", ready: "Ready", error: "Needs attention" }[status] || status);
+const duration = (seconds) => { const n = Math.max(0, Math.floor(seconds || 0)); return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; };
+const badge = (call) => `<span class="badge ${escapeHTML(call.status)}">${escapeHTML(statusLabel(call.status))}</span>`;
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers } });
+  const result = await response.json();
+  if (!response.ok) { const error = new Error(result.error || "The request could not be completed."); error.fields = result.errors; throw error; }
+  return result;
+}
+function toast(message, error = false) {
+  $("toast").textContent = message;
+  $("toast").setAttribute("role", error ? "alert" : "status");
+  $("toast").hidden = false;
+  clearTimeout(toast.timeout);
+  toast.timeout = setTimeout(() => { $("toast").hidden = true; }, error ? 9000 : 4500);
+}
+function showView(view) {
+  state.view = view;
+  for (const name of ["home", "detail", "settings"]) $(`${name}-view`).hidden = name !== view;
+  $("home-button").classList.toggle("selected", view === "home");
+  $("settings-button").classList.toggle("selected", view === "settings");
+  for (const name of ["home", "settings"]) {
+    if (view === name) $(`${name}-button`).setAttribute("aria-current", "page");
+    else $(`${name}-button`).removeAttribute("aria-current");
+  }
+  updateSelection();
+}
+function updateSelection() {
+  document.querySelectorAll(".call-row").forEach((row) => {
+    const selected = row.dataset.id === state.selected && state.view === "detail";
+    row.classList.toggle("selected", selected);
+    if (selected) row.setAttribute("aria-current", "page"); else row.removeAttribute("aria-current");
+  });
+}
+async function loadCalls() {
+  const request = ++state.listRequest;
+  const result = await api(`/api/calls?q=${encodeURIComponent($("search").value)}`);
+  if (request !== state.listRequest) return;
+  const version = JSON.stringify(result.calls);
+  if (version === state.callsVersion) return;
+  state.callsVersion = version;
+  const focused = document.activeElement?.closest(".call-row")?.dataset.id;
+  $("call-count").textContent = result.calls.length;
+  $("calls").innerHTML = result.calls.length ? result.calls.map((call) => `
+    <button class="call-row" data-id="${escapeHTML(call.id)}" title="${escapeHTML(call.title + '\n' + call.summary_preview)}">
+      <span class="call-row-top"><span class="call-row-title">${escapeHTML(call.title)}</span><time>${escapeHTML(call.time)}</time></span>
+      <span class="call-preview">${escapeHTML(call.summary_preview || "No summary yet")}</span>
+      <span class="call-row-meta"><span>${escapeHTML(call.date)} · ${escapeHTML(call.app_name)} · ${duration(call.duration)}</span>${badge(call)}</span>
+    </button>`).join("") : `<p class="list-hint">${$("search").value ? "No matching calls. Try another word." : "Your calls will appear here. Start recording or import audio."}</p>`;
+  updateSelection();
+  if (focused) [...document.querySelectorAll(".call-row")].find((row) => row.dataset.id === focused)?.focus();
+}
+
+// A deliberately small Markdown renderer. Escape text first, then add only
+// local formatting tags; note content can never inject HTML or remote assets.
+function inlineMarkdown(text) { return escapeHTML(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*([^*\n]+)\*/g, "<em>$1</em>"); }
+function markdown(text) {
+  let list = false;
+  const html = [];
+  for (const line of String(text).split("\n")) {
+    const item = line.match(/^\s*(?:[-*+] |\d+[.)] )(.*)$/);
+    if (item) { if (!list) { html.push("<ul>"); list = true; } html.push(`<li>${inlineMarkdown(item[1])}</li>`); }
+    else { if (list) { html.push("</ul>"); list = false; } if (line.trim()) html.push(`<p>${inlineMarkdown(line.replace(/^>\s?/, ""))}</p>`); }
+  }
+  if (list) html.push("</ul>");
+  return html.join("");
+}
+async function selectCall(id, focus = true) {
+  state.selected = id;
+  state.detailVersion = "";
+  showView("detail");
+  $("detail-view").innerHTML = '<p class="muted">Loading call…</p>';
+  await refreshDetail();
+  if (focus) $("main").focus({ preventScroll: true });
+}
+async function refreshDetail() {
+  if (!state.selected || state.view !== "detail") return;
+  const id = state.selected;
+  const request = ++state.detailRequest;
+  const call = await api(callURL(id));
+  if (id !== state.selected || state.view !== "detail" || request !== state.detailRequest) return;
+  const version = JSON.stringify(call);
+  if (version === state.detailVersion) return;
+  state.detailVersion = version;
+  state.detail = call;
+  const oldAudio = $("call-audio");
+  const oldPosition = oldAudio?.currentTime || 0;
+  const wasPlaying = oldAudio && !oldAudio.paused;
+  const blocked = call.status === "processing";
+  const hasNote = Boolean(call.markdown);
+  $("detail-view").innerHTML = `
+    <header class="detail-heading"><h1>${escapeHTML(call.title)}</h1><div class="call-meta"><span>${escapeHTML(call.app_name)}</span><time>${escapeHTML(call.date)} at ${escapeHTML(call.time)}</time><span>${duration(call.duration)}</span>${badge(call)}</div>
+      <div class="detail-actions"><button class="secondary" data-action="resummarize" ${blocked || !hasNote ? "disabled" : ""}>Re-summarise</button><button class="secondary" data-action="reveal" ${!hasNote ? "disabled" : ""}>Open in ${navigator.userAgent.includes("Mac") ? "Finder" : "Explorer"}</button><button class="secondary" data-action="copy" ${!call.summary ? "disabled" : ""}>Copy summary</button><button class="danger" data-action="delete" ${blocked || !hasNote ? "disabled" : ""}>Delete</button></div>
+    </header>
+    ${call.status === "summary_pending" ? '<div class="notice"><p>Your full transcript is saved. Start Ollama or check your summary provider in Settings, then choose Re-summarise.</p></div>' : ""}
+    ${blocked ? `<div class="notice"><p>${call.stage === "summarizing" ? "Summarizing your transcript…" : "Transcribing your audio…"} This call will update when it is ready.</p></div>` : ""}
+    ${call.error ? `<div class="notice"><p>${escapeHTML(call.error)}</p></div>` : ""}
+    ${call.audio_url ? `<div class="audio-block"><audio id="call-audio" controls preload="metadata" src="${escapeHTML(call.audio_url)}"></audio><p class="audio-caption">Saved recording. Click any transcript line to jump to that moment.</p></div>` : ""}
+    <div class="summary-content">${call.sections.map((section) => `<section class="summary-section"><h2>${escapeHTML(section.title)}</h2>${section.kind === "actions" && section.items.length ? `<ul class="action-list">${section.items.map((item) => `<li><label><input type="checkbox" data-action-index="${item.index}" ${item.checked ? "checked" : ""} ${blocked ? "disabled" : ""}><span>${inlineMarkdown(item.text)}</span></label></li>`).join("")}</ul>` : markdown(section.body)}</section>`).join("")}</div>
+    ${call.transcript ? `<section class="transcript-section"><h2>Full transcript</h2><p>${call.audio_url ? "Select a line to play from its timestamp." : "The saved audio for this older note could not be found."}</p><div id="transcript-lines">${call.segments.map((segment) => `<button class="transcript-line ${segment.speaker.toLowerCase()}" data-seek="${segment.start}" ${!call.audio_url ? 'aria-disabled="true"' : ""}><time>${escapeHTML(segment.timestamp)}</time><span class="speaker">${escapeHTML(segment.speaker)}</span><span class="words">${escapeHTML(segment.text)}</span></button>`).join("")}</div></section>` : ""}`;
+  const audio = $("call-audio");
+  if (audio) {
+    audio.addEventListener("loadedmetadata", () => { if (oldPosition) audio.currentTime = oldPosition; if (wasPlaying) audio.play().catch(() => {}); }, { once: true });
+    audio.addEventListener("error", () => toast("The recording could not play. Open it in Finder or Explorer to use your audio player.", true));
+    audio.addEventListener("timeupdate", () => {
+      const lines = [...document.querySelectorAll(".transcript-line")];
+      let active = -1;
+      lines.forEach((line, index) => { if (Number(line.dataset.seek) <= audio.currentTime) active = index; });
+      lines.forEach((line, index) => line.classList.toggle("playing", index === active));
+    });
+  }
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) {
+    const field = document.createElement("textarea"); field.value = text; document.body.appendChild(field); field.select();
+    const copied = document.execCommand("copy"); field.remove();
+    if (!copied) throw new Error("Copy was unavailable. Open the note in Finder or Explorer to copy its summary.");
+  }
+}
+$("detail-view").addEventListener("click", async (event) => {
+  const line = event.target.closest("[data-seek]");
+  if (line && $("call-audio")) {
+    const audio = $("call-audio");
+    const seek = () => { audio.currentTime = Number(line.dataset.seek); audio.play().catch((error) => toast(error.message, true)); };
+    if (audio.readyState) seek(); else { audio.addEventListener("loadedmetadata", seek, { once: true }); audio.load(); }
+    return;
+  }
+  const button = event.target.closest("[data-action]");
+  if (!button || button.disabled) return;
+  const action = button.dataset.action;
+  if (action === "delete") { $("delete-dialog").showModal(); return; }
+  button.disabled = true;
+  try {
+    if (action === "copy") { await copyText(state.detail.summary); toast("Summary copied"); }
+    else if (action === "reveal") await api(callURL(state.selected) + "/reveal", { method: "POST" });
+    else if (action === "resummarize") { await api(callURL(state.selected) + "/resummarize", { method: "POST" }); await refreshDetail(); await loadCalls(); }
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; }
+});
+$("detail-view").addEventListener("change", async (event) => {
+  const checkbox = event.target.closest("[data-action-index]");
+  if (!checkbox) return;
+  const id = state.selected;
+  checkbox.disabled = true;
+  try {
+    await api(callURL(id) + "/actions", { method: "PATCH", body: JSON.stringify({ index: Number(checkbox.dataset.actionIndex), checked: checkbox.checked }) });
+    // Keep keyboard focus on the checkbox instead of redrawing the article.
+    const call = await api(callURL(id));
+    if (state.selected === id) { state.detailVersion = JSON.stringify(call); state.detail = call; }
+  } catch (error) { checkbox.checked = !checkbox.checked; toast(error.message, true); }
+  finally { checkbox.disabled = false; }
+});
+$("delete-dialog").addEventListener("close", async () => {
+  if ($("delete-dialog").returnValue !== "delete") return;
+  const id = state.selected;
+  try {
+    await api(callURL(id), { method: "DELETE", body: JSON.stringify({ confirmed: true }) });
+    if (state.selected === id) { state.selected = null; state.detail = null; showView("home"); }
+    toast("Call moved to the .trash folder"); await loadCalls();
+  } catch (error) { toast(error.message, true); }
+});
+
+async function refreshStatus() {
+  const status = await api("/api/status");
+  state.status = status;
+  $("session-status").textContent = status.text;
+  $("session-status").classList.toggle("recording", status.recording);
+  $("record-button").classList.toggle("recording", status.recording);
+  $("record-label").textContent = status.recording ? "Stop recording" : "Start recording";
+  $("record-button").setAttribute("aria-pressed", String(status.recording));
+  $("timer").textContent = duration(status.elapsed);
+  $("you-level").value = status.levels.you;
+  $("them-level").value = status.levels.them;
+  $("auto-detect").checked = status.auto_detect;
+  $("auto-detect").disabled = status.recording || status.processing_count > 0;
+  $("call-app").disabled = status.recording;
+  $("model-chip").textContent = "Whisper: " + status.whisper_model;
+  if (status.error && status.error !== refreshStatus.lastError) { toast(status.error, true); refreshStatus.lastError = status.error; }
+}
+$("record-button").addEventListener("click", async () => {
+  if (state.busy) return;
+  state.busy = true; $("record-button").disabled = true;
+  try {
+    const stop = state.status?.recording;
+    await api(`/api/recording/${stop ? "stop" : "start"}`, { method: "POST", body: JSON.stringify(stop ? {} : { app_name: $("call-app").value }) });
+    if (!stop) toast("Recording. Remember to tell the other person.");
+    await refreshStatus(); await loadCalls();
+  } catch (error) { toast(error.message, true); }
+  finally { state.busy = false; $("record-button").disabled = false; }
+});
+$("auto-detect").addEventListener("change", async () => {
+  const enabled = $("auto-detect").checked;
+  $("auto-detect").disabled = true;
+  try { await api("/api/settings", { method: "PATCH", body: JSON.stringify({ auto_detect: enabled }) }); toast(enabled ? "Auto-detect enabled" : "Auto-detect disabled"); }
+  catch (error) { toast(error.message, true); }
+  finally { await refreshStatus(); }
+});
+
+async function diagnostics() {
+  const data = await api("/api/diagnostics");
+  $("ollama-chip").textContent = "Ollama: " + data.ollama.status;
+  $("ollama-chip").classList.toggle("available", data.ollama.status === "running");
+  $("loopback-chip").textContent = data.loopback.name + ": " + data.loopback.status;
+  $("loopback-chip").classList.toggle("available", data.loopback.status === "found");
+  $("ollama-status").textContent = "Ollama: " + data.ollama.status;
+  $("ollama-help").textContent = data.ollama.hint;
+  $("loopback-status").textContent = data.loopback.name + ": " + data.loopback.status;
+  $("loopback-help").textContent = data.loopback.hint;
+  const hints = [];
+  if (data.ollama.status !== "running" || !data.ollama.model_available) hints.push("Summaries need Ollama and the selected model. Your transcript is saved even when summaries are pending.");
+  if (data.loopback.status === "missing") hints.push("Set up system audio in Settings to capture the other person's voice.");
+  $("home-setup").textContent = hints.join(" ");
+}
+function providerHint() {
+  $("provider-hint").textContent = $("summary_provider").value === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : "Ollama keeps your summaries on this computer.";
+}
+async function refreshPairing() {
+  const pairing = await api("/api/pairing");
+  $("pairing-ip").textContent = pairing.ip;
+  $("pairing-port").textContent = pairing.port;
+  $("pairing-address").textContent = pairing.address;
+  $("pairing-token").textContent = pairing.token || "No token set";
+  $("pairing-help").textContent = pairing.lan_enabled ? pairing.hint : "LAN access is unavailable. Connect to Wi-Fi and set [server] host to 0.0.0.0 in config.toml, then restart.";
+  $("qr-error").hidden = true; $("pairing-qr").hidden = false;
+  $("pairing-qr").src = "/api/pairing/qr?t=" + Date.now();
+}
+$("pairing-qr").addEventListener("error", () => { $("pairing-qr").hidden = true; $("qr-error").hidden = false; });
+async function openSettings() {
+  showView("settings");
+  const result = await api("/api/settings");
+  for (const [key, value] of Object.entries(result.settings)) {
+    const field = $("settings-form").elements.namedItem(key);
+    if (!field) continue;
+    if (key === "auto_detect") field.checked = value;
+    else field.value = Array.isArray(value) ? value.join("\n") : value;
+  }
+  providerHint();
+  $("settings-error").hidden = true;
+  $("save-status").textContent = result.restart_required ? `Restart CallScribe to use the saved port. Currently listening on ${result.active_port}.` : "";
+  await Promise.all([diagnostics(), refreshPairing()]);
+}
+$("settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = $("settings-form");
+  $("settings-error").hidden = true;
+  document.querySelectorAll("[data-error-for]").forEach((node) => { node.textContent = ""; });
+  [...form.elements].forEach((field) => field.removeAttribute("aria-invalid"));
+  $("save-settings").disabled = true; $("save-status").textContent = "Saving…";
+  const values = {};
+  for (const key of ["model", "ollama_model", "summary_provider", "call_notes_dir", "upload_token"]) values[key] = form.elements.namedItem(key).value;
+  values.watch_folders = form.elements.watch_folders.value.split("\n").map((path) => path.trim()).filter(Boolean);
+  values.server_port = Number(form.elements.server_port.value);
+  values.auto_detect = form.elements.auto_detect.checked;
+  try {
+    const result = await api("/api/settings", { method: "PUT", body: JSON.stringify(values) });
+    $("save-status").textContent = result.restart_required ? `Saved. Restart CallScribe to use port ${values.server_port}. Current port: ${result.active_port}.` : "Settings saved.";
+    await Promise.all([refreshStatus(), loadCalls(), diagnostics(), refreshPairing()]);
+  } catch (error) {
+    $("save-status").textContent = "";
+    $("settings-error").textContent = error.message;
+    $("settings-error").hidden = false;
+    for (const [key, message] of Object.entries(error.fields || {})) {
+      const field = form.elements.namedItem(key); if (field) field.setAttribute("aria-invalid", "true");
+      const hint = document.querySelector(`[data-error-for="${CSS.escape(key)}"]`); if (hint) { hint.textContent = message; hint.id = `error-${key}`; field?.setAttribute("aria-describedby", hint.id); }
+    }
+    $("settings-error").focus();
+  } finally { $("save-settings").disabled = false; }
+});
+
+async function importFiles(files) {
+  const supported = /\.(wav|m4a|mp3|ogg|aac|amr)$/i;
+  for (const file of files) {
+    if (!supported.test(file.name)) { toast(`Unsupported file: ${file.name}. Choose WAV, M4A, MP3, OGG, AAC or AMR.`, true); continue; }
+    if (!file.size || file.size > 511 * 1024 * 1024) { toast("Choose a non-empty audio file smaller than 511 MB.", true); continue; }
+    const data = new FormData(); data.append("file", file);
+    toast(`Importing ${file.name}…`);
+    try { const result = await api("/api/import", { method: "POST", body: data }); await loadCalls(); await selectCall(result.id); toast("Audio imported. Creating your call notes…"); }
+    catch (error) { toast(error.message, true); }
+  }
+}
+$("audio-file").addEventListener("change", async (event) => { await importFiles(event.target.files); event.target.value = ""; });
+for (const id of ["import-button", "home-import"]) $(id).addEventListener("click", () => $("audio-file").click());
+let dragDepth = 0;
+document.addEventListener("dragenter", (event) => { if (event.dataTransfer?.types.includes("Files")) { event.preventDefault(); dragDepth++; $("drop-overlay").hidden = false; } });
+document.addEventListener("dragover", (event) => { if (event.dataTransfer?.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } });
+document.addEventListener("dragleave", (event) => { event.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; $("drop-overlay").hidden = true; } });
+document.addEventListener("drop", (event) => { event.preventDefault(); dragDepth = 0; $("drop-overlay").hidden = true; if (event.dataTransfer?.files.length) importFiles(event.dataTransfer.files); });
+window.addEventListener("blur", () => { dragDepth = 0; $("drop-overlay").hidden = true; });
+$("calls").addEventListener("click", (event) => { const row = event.target.closest(".call-row"); if (row) selectCall(row.dataset.id).catch((error) => toast(error.message, true)); });
+$("search").addEventListener("input", () => { clearTimeout(loadCalls.timeout); loadCalls.timeout = setTimeout(() => loadCalls().catch((error) => toast(error.message, true)), 180); });
+$("home-button").addEventListener("click", () => showView("home"));
+$("settings-close").addEventListener("click", () => { if (state.selected) selectCall(state.selected).catch((error) => toast(error.message, true)); else showView("home"); });
+for (const id of ["settings-button", "ollama-chip", "loopback-chip"]) $(id).addEventListener("click", () => openSettings().catch((error) => toast(error.message, true)));
+$("summary_provider").addEventListener("change", providerHint);
+$("check-status").addEventListener("click", async () => { $("check-status").disabled = true; try { await diagnostics(); } catch (error) { toast(error.message, true); } finally { $("check-status").disabled = false; } });
+document.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") { event.preventDefault(); $("search").focus(); } });
+
+async function pollStatus() {
+  try { await refreshStatus(); } catch (_) { $("session-status").textContent = "Connection lost. Restart CallScribe to reconnect."; }
+  setTimeout(pollStatus, document.hidden ? 2000 : 300);
+}
+async function pollLibrary() {
+  try { await loadCalls(); await refreshDetail(); } catch (error) { if (state.view === "detail") toast(error.message, true); }
+  setTimeout(pollLibrary, document.hidden ? 5000 : 2000);
+}
+async function pollDiagnostics() {
+  try { await diagnostics(); } catch (_) { $("ollama-chip").textContent = "Setup check unavailable"; }
+  setTimeout(pollDiagnostics, 15000);
+}
+pollStatus(); pollLibrary(); pollDiagnostics();
