@@ -48,7 +48,24 @@ jobs:
         run: python -m pip install -e "./desktop[audio,transcription,tray,ui,contacts,packaging]"
       - name: Install FFmpeg
         run: choco install ffmpeg --yes --no-progress
-      - name: Build with PyInstaller and smoke-test the frozen bundle
+      - name: Install or find pinned Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            choco install innosetup --version=6.2.2 --yes --no-progress
+          }
+          $paths = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $isccPath = $paths | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $isccPath) {
+            throw 'ISCC.exe was not found after installing Inno Setup'
+          }
+          "ISCC=$isccPath" >> $env:GITHUB_ENV
+      - name: Build and smoke-test the frozen bundle and installer
         run: python desktop/packaging/build.py
 
   android:

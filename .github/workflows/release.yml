@@ -55,7 +55,27 @@ jobs:
       - name: Install FFmpeg on Windows
         if: runner.os == 'Windows'
         run: choco install ffmpeg --yes --no-progress
-      - name: Build and smoke-test frozen bundle and disk image
+      - name: Install or find pinned Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            choco install innosetup --version=6.2.2 --yes --no-progress
+          }
+          $paths = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $isccPath = $paths | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $isccPath) {
+            throw 'ISCC.exe was not found after installing Inno Setup'
+          }
+          "ISCC=$isccPath" >> $env:GITHUB_ENV
+      - name: Build and smoke-test frozen bundle, installer and disk image
+        env:
+          CALLSCRIBE_APP_VERSION: ${{ github.ref_name }}
         run: python desktop/packaging/build.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -63,6 +83,13 @@ jobs:
           path: |
             desktop/dist/releases/CallScribe-*.zip
             desktop/dist/releases/CallScribe-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.platform == 'Windows'
+        with:
+          name: desktop-${{ matrix.platform }}-installer
+          path: desktop/dist/releases/CallScribe-Windows-Setup.exe
           if-no-files-found: error
           compression-level: 0
 
@@ -125,7 +152,8 @@ jobs:
           expected = [
               'CallScribe-macOS-arm64.zip', 'CallScribe-macOS-arm64.dmg',
               'CallScribe-macOS-x86_64.zip', 'CallScribe-macOS-x86_64.dmg',
-              'CallScribe-Windows.zip', 'CallScribe-Android.apk',
+              'CallScribe-Windows.zip', 'CallScribe-Windows-Setup.exe',
+              'CallScribe-Android.apk',
           ]
           lines = []
           for name in sorted(expected):

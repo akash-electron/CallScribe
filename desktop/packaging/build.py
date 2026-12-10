@@ -1,4 +1,4 @@
-"""Build distributable macOS DMG/ZIP or Windows onedir ZIP with free tools."""
+"""Build distributable macOS DMG/ZIP or Windows onedir ZIP/installer with free tools."""
 
 from __future__ import annotations
 
@@ -14,8 +14,70 @@ import tempfile
 from smoke import smoke
 
 
+WINDOWS_INSTALLER_NAME = "CallScribe-Windows-Setup.exe"
+
+
 def run(*args: str) -> None:
     subprocess.run(args, check=True)
+
+
+def find_inno_compiler() -> Path:
+    """Return ISCC.exe from the environment, PATH, or a standard install path."""
+    candidates: list[Path] = []
+    configured = os.environ.get("ISCC") or os.environ.get("ISCC_PATH")
+    if configured:
+        candidates.append(Path(configured))
+    for name in ("ISCC.exe", "ISCC"):
+        located = shutil.which(name)
+        if located:
+            candidates.append(Path(located))
+    for root in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if root:
+            candidates.append(Path(root) / "Inno Setup 6" / "ISCC.exe")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise RuntimeError(
+        "Inno Setup compiler not found. Install the pinned Inno Setup package "
+        "or set ISCC to the full path to ISCC.exe."
+    )
+
+
+def windows_app_version() -> str:
+    """Get the release tag supplied by Actions, with a local-build fallback."""
+    version = os.environ.get("CALLSCRIBE_APP_VERSION", "0.1.0").strip()
+    if version.startswith("v") and len(version) > 1 and version[1].isdigit():
+        version = version[1:]
+    return version or "0.1.0"
+
+
+def build_windows_installer(bundle: Path, releases: Path) -> Path:
+    """Compile and smoke-test the per-user Inno Setup installer."""
+    script = Path(__file__).with_name("windows") / "CallScribe.iss"
+    installer = releases / WINDOWS_INSTALLER_NAME
+    compiler = find_inno_compiler()
+    # The source path in the .iss file is relative to that .iss file,
+    # so only the release tag needs to cross the compiler command-line boundary.
+    run(str(compiler), f"/DAppVersion={windows_app_version()}", f"/O{releases}", str(script))
+    if not installer.is_file() or not installer.stat().st_size:
+        raise RuntimeError(f"Inno Setup did not create {installer}")
+
+    with tempfile.TemporaryDirectory(prefix="callscribe-installer-") as scratch:
+        install_dir = Path(scratch) / "CallScribe"
+        uninstaller = install_dir / "unins000.exe"
+        try:
+            run(str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER",
+                "/NORESTART", f"/DIR={install_dir}")
+            executable = install_dir / "CallScribe.exe"
+            if not executable.is_file():
+                raise RuntimeError(f"Installer did not create {executable}")
+            # This uses a fresh HOME and file-backed diagnostics, just like the
+            # direct onedir smoke above, and never starts the listener on 8765.
+            smoke(install_dir)
+        finally:
+            if uninstaller.is_file():
+                run(str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+    return installer
 
 
 def main() -> None:
@@ -54,6 +116,7 @@ def main() -> None:
     smoke(bundle, window=args.window_check)
     if system == "Windows":
         shutil.make_archive(str(releases / "CallScribe-Windows"), "zip", output, "CallScribe")
+        build_windows_installer(bundle, releases)
     else:
         run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(bundle),
             str(releases / f"CallScribe-{target}.zip"))

@@ -70,6 +70,8 @@ For a local build, install the extras in this project's `.venv` and FFmpeg/ffpro
 On Windows use `.venv\Scripts\python.exe` for the same commands. Omit
 `--window-check` on a CI runner without a desktop session. The macOS helper
 `bash scripts/make_mac_app.sh --window-check` runs the same builder.
+Windows builds also need Inno Setup 6.2.2 (`ISCC.exe` on `PATH`, or set the
+`ISCC` environment variable) to produce the setup installer.
 
 PyInstaller creates a self-contained app in `dist/pyinstaller/macOS-arm64/CallScribe.app`
 (or `macOS-x86_64`, or `Windows/CallScribe`). It includes Python, native libraries,
@@ -78,7 +80,8 @@ configuration, TLS identity, recordings or notes. No Python installation or chec
 is needed at runtime. The old development bundle `dist/CallScribe.app` is not overwritten.
 
 Release files go to `dist/releases/`: Mac architecture-specific `.zip` and `.dmg`,
-or `CallScribe-Windows.zip` (onedir). Mac bundles include microphone and caller-title
+or `CallScribe-Windows-Setup.exe` plus `CallScribe-Windows.zip` (onedir). The Windows
+installer is per-user and does not require administrator access. Mac bundles include microphone and caller-title
 privacy descriptions, use bundle id `com.callscribe.desktop`, and are ad-hoc signed
 with `codesign -s -`; no paid account/notarization is involved. `hdiutil` creates and
 verifies the DMG. The builder mounts it read-only and smoke-tests the app from that volume.

@@ -17,7 +17,7 @@ language by default. No Python, command line or developer account is needed.
 | --- | --- | --- |
 | Apple Silicon Mac | `CallScribe-macOS-arm64.dmg` (or `.zip`) | Open the DMG and drag CallScribe to Applications; with ZIP, extract the app first. |
 | Intel Mac | `CallScribe-macOS-x86_64.dmg` (or `.zip`) | Same steps; choose the Intel download. |
-| Windows x64 | `CallScribe-Windows.zip` | Extract the entire folder, then open `CallScribe/CallScribe.exe`. Keep the adjacent `_internal` folder. |
+| Windows x64 | `CallScribe-Windows-Setup.exe` (recommended), or `CallScribe-Windows.zip` (portable) | Run the installer for a per-user install and Start Menu shortcut. For portable use, extract the entire ZIP and open `CallScribe/CallScribe.exe`; keep the adjacent `_internal` folder. |
 | Android 8+ | `CallScribe-Android.apk` | Download on your phone, allow **Install unknown apps** for your browser/file manager, then open the APK. |
 
 **macOS first launch:** builds are ad-hoc signed using free Apple tools and are not notarized.
@@ -26,8 +26,8 @@ use **System Settings → Privacy & Security → Open Anyway** after attempting 
 Then follow the setup wizard below. Optional caller-name matching asks for Screen
 Recording permission only when you choose its permission button in Settings.
 
-**Windows first launch:** unsigned builds may show SmartScreen. Verify the download,
-then choose **More info → Run anyway**. Current Windows includes Edge WebView2;
+**Windows first launch:** the unsigned installer may show SmartScreen. Verify the download,
+then choose **More info → Run anyway**. The ZIP is the portable alternative. Current Windows includes Edge WebView2;
 install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if the window reports it missing.
 Enable microphone access in Windows Settings.
 
@@ -98,9 +98,11 @@ addresses, tokens, certificate fingerprints and custom device names.
   `CallScribe-macOS-x86_64.dmg` चुनें। DMG खोलकर CallScribe को Applications में
   खींचें। पहली बार **राइट-क्लिक → Open → Open** करें। रोक लगने पर **System
   Settings → Privacy & Security → Open Anyway** चुनें। यह मुफ़्त बिल्ड notarized नहीं है।
-- **Windows:** `CallScribe-Windows.zip` को पूरा निकालें और अंदर
-  `CallScribe/CallScribe.exe` खोलें। साथ वाला `_internal` फ़ोल्डर रखें। सही रिपॉज़िटरी
-  से डाउनलोड की पुष्टि के बाद SmartScreen में **More info → Run anyway** चुनें।
+- **Windows:** recommended `CallScribe-Windows-Setup.exe` चलाकर per-user install करें।
+  unsigned installer के SmartScreen में सही रिपॉज़िटरी से डाउनलोड की पुष्टि के बाद
+  **More info → Run anyway** चुनें। Portable विकल्प के लिए
+  `CallScribe-Windows.zip` को पूरा निकालें और अंदर `CallScribe/CallScribe.exe` खोलें;
+  साथ वाला `_internal` फ़ोल्डर रखें।
   विंडो न खुले तो [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) इंस्टॉल करें।
 - **Android 8+:** `CallScribe-Android.apk` डाउनलोड करें। ब्राउज़र या फ़ाइल मैनेजर
   के लिए **Install unknown apps / इस स्रोत से अनुमति दें** चालू करके APK खोलें।
@@ -139,7 +141,8 @@ Shizuku वैकल्पिक है; सेटअप गाइड ऐप म
 
 Each release includes `SHA256SUMS.txt`. On macOS run `shasum -a 256 -c SHA256SUMS.txt`
 after downloading the assets to one folder; on Linux use `sha256sum -c SHA256SUMS.txt`.
-On Windows use `Get-FileHash .\CallScribe-Windows.zip -Algorithm SHA256` and compare its value.
+On Windows use `Get-FileHash .\CallScribe-Windows-Setup.exe -Algorithm SHA256` (and the
+same command for the portable ZIP if downloaded) and compare the values.
 
 > **Legal notice:** call-recording laws differ by country and state. Many places require you to tell the other person, or get their consent, before you record. Follow your local laws. CallScribe shows a "Remember to tell the other person" reminder on every recording.
 
@@ -152,7 +155,7 @@ See [desktop packaging](desktop/README.md#distributable-builds) and
 [Android signing](android/README.md#release-builds-and-signing). All build tools are free.
 CI tests pushes/PRs and checks workflow syntax. The release workflow tests all platforms,
 builds both Mac architectures and Windows, requires a real Android signing key, and uploads
-all six downloads plus checksums only after every build succeeds. Its actions are pinned to
+all seven downloads plus checksums only after every build succeeds. Its actions are pinned to
 commit SHAs. It uses standard `macos-15` (ARM) and `macos-15-intel` runners because the older
 `macos-13`/`macos-14` labels are retired; the resulting names still identify the CPU architecture.
 
