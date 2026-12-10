@@ -25,6 +25,13 @@ from test_server import FakeProcessor, audio_bytes, multipart, request, validate
 from test_window_api import note, wav
 
 
+def assert_posix_mode(path, expected):
+    # Windows stat() exposes synthetic modes; NTFS ACLs control access instead.
+    # Skip only this assertion there so the rest of each security test still runs.
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == expected
+
+
 @contextmanager
 def running(server):
     server.start_lan()
@@ -57,7 +64,7 @@ def test_first_run_or_empty_config_generates_and_persists_token(tmp_path, token)
     config = Config.load(path)
     assert config.upload_token and len(config.upload_token) >= 43
     assert Config.load(path).upload_token == config.upload_token
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert_posix_mode(path, 0o600)
 
 
 def test_missing_config_created_with_generated_token(tmp_path, monkeypatch):
@@ -260,8 +267,8 @@ def test_tls_pin_persists_and_lan_cannot_serve_desktop_controls(tmp_path):
                 response.read()
         finally:
             connection.close()
-        assert stat.S_IMODE(identity.key.stat().st_mode) == 0o600
-        assert stat.S_IMODE(identity.certificate.parent.stat().st_mode) == 0o700
+        assert_posix_mode(identity.key, 0o600)
+        assert_posix_mode(identity.certificate.parent, 0o700)
         plaintext = HTTPConnection("127.0.0.1", ui.phone_port, timeout=2)
         try:
             with pytest.raises((OSError, ConnectionError)):
@@ -287,12 +294,17 @@ def test_startup_repairs_permissions_without_following_symlinks(tmp_path):
     outside = tmp_path / "outside.txt"
     outside.write_text("outside")
     outside.chmod(0o644)
+    outside_mode = outside.stat().st_mode
     (root / "linked").symlink_to(outside)
     Config(call_notes_dir=root).ensure_dirs()
-    assert stat.S_IMODE(root.stat().st_mode) == 0o700
-    assert stat.S_IMODE(child.stat().st_mode) == 0o700
-    assert stat.S_IMODE(note.stat().st_mode) == 0o600
-    assert stat.S_IMODE(outside.stat().st_mode) == 0o644
+    assert note.read_text() == "private"
+    assert outside.read_text() == "outside"
+    assert (root / "linked").is_symlink()
+    assert outside.stat().st_mode == outside_mode
+    assert_posix_mode(root, 0o700)
+    assert_posix_mode(child, 0o700)
+    assert_posix_mode(note, 0o600)
+    assert_posix_mode(outside, 0o644)
 
 
 def test_rotated_logs_remain_private_and_do_not_follow_symlinks(tmp_path):
@@ -307,7 +319,9 @@ def test_rotated_logs_remain_private_and_do_not_follow_symlinks(tmp_path):
     finally:
         handler.close()
     assert len(list(tmp_path.glob("rotating.log*"))) == 3
-    assert all(stat.S_IMODE(file.stat().st_mode) == 0o600 for file in tmp_path.glob("rotating.log*"))
+    for file in tmp_path.glob("rotating.log*"):
+        assert "diagnostic event" in file.read_text()
+        assert_posix_mode(file, 0o600)
     (tmp_path / "callscribe.log").symlink_to(path)
     with pytest.raises(ValueError, match="symbolic link"):
         configure_logging(tmp_path)

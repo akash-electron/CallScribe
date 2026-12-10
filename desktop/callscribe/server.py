@@ -13,6 +13,7 @@ import json
 import logging
 from pathlib import Path
 import secrets
+from socketserver import TCPServer
 import ssl
 import threading
 import time
@@ -116,6 +117,12 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         super().__init__(server_address, CallScribeRequestHandler)
         if tls_context:
             self.socket = tls_context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind performs reverse DNS, which can stall offline
+        # startup. These listeners need only their actual bind address and port.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     @property
     def phone_port(self) -> int:

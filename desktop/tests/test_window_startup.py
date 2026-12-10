@@ -1,7 +1,10 @@
 import json
+import os
 import subprocess
 import sys
 import types
+
+import pytest
 
 from callscribe.app import run_app
 from callscribe.cli import main
@@ -11,13 +14,29 @@ from test_server import request
 
 
 def test_headless_app_command_starts_server_without_optional_ui_or_audio(tmp_path, monkeypatch, capsys):
-    config = Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0)
+    config = Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0,
+                    auto_detect=True, watch_folders=[tmp_path / "inbox"])
     path = config.save()
     # --check must not import optional native dependencies, start detection,
     # process a watched folder or access any capture hardware.
     monkeypatch.setitem(sys.modules, "webview", None)
     monkeypatch.setattr(TrayApp, "create_icon", lambda _: (_ for _ in ()).throw(AssertionError("native UI used")))
     monkeypatch.setattr(TrayApp, "set_auto_detect", lambda *_: (_ for _ in ()).throw(AssertionError("detection used")))
+    start_services = TrayApp.start_services
+
+    def start_check_services(app, *, watch, auto_detect):
+        assert watch is False and auto_detect is False
+        start_services(app, watch=watch, auto_detect=auto_detect)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("Headless check used audio, a model or an outgoing connection")
+
+    monkeypatch.setattr(TrayApp, "start_services", start_check_services)
+    monkeypatch.setattr("callscribe.audio.AudioRecorder.start", forbidden)
+    monkeypatch.setattr("callscribe.transcription.WhisperTranscriber._get_model", forbidden)
+    monkeypatch.setattr("callscribe.summarizer.SummaryGenerator.generate", forbidden)
+    monkeypatch.setattr("callscribe.model_downloads.OllamaPull.start", forbidden)
+    monkeypatch.setattr("socket.socket.connect", forbidden)
     assert main(["app", "--headless", "--check", "--config", str(path)]) == 0
     assert "CallScribe app server ready: http://127.0.0.1:" in capsys.readouterr().out
 
@@ -71,8 +90,42 @@ def test_window_lifecycle_hides_to_tray_reopens_and_shuts_down(tmp_path, monkeyp
 
 
 def test_module_cli_headless_startup_in_real_subprocess(tmp_path):
+    # sitecustomize applies the guards before the real module entry point imports
+    # CallScribe. An accidental GUI/model import or network wait must fail here.
+    (tmp_path / "sitecustomize.py").write_text('''
+import sys
+
+class BlockOptionalImports:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split(".")[0] in {
+            "webview", "pystray", "PIL", "sounddevice", "soundcard",
+            "faster_whisper", "huggingface_hub", "anthropic",
+        }:
+            raise AssertionError("Headless check imported " + fullname)
+
+def block_external_access(event, args):
+    if event in {
+        "socket.connect", "socket.getaddrinfo", "socket.gethostbyaddr",
+        "socket.gethostbyname", "socket.getnameinfo", "subprocess.Popen",
+    }:
+        raise AssertionError("Headless check attempted " + event)
+    if event == "socket.bind":
+        assert args[1] == ("127.0.0.1", 0), "Check must use loopback and available ports"
+
+sys.meta_path.insert(0, BlockOptionalImports())
+sys.addaudithook(block_external_access)
+print("Headless isolation guards active", flush=True)
+''', encoding="utf-8")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(tmp_path) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     config = Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0)
-    result = subprocess.run([sys.executable, "-m", "callscribe", "app", "--headless", "--check", "--config", str(config.save())],
-                            capture_output=True, text=True, timeout=10)
+    # Hosted runners may need extra time for cold imports and TLS key generation.
+    timeout = 60 if os.environ.get("CI") else 20
+    try:
+        result = subprocess.run([sys.executable, "-m", "callscribe", "app", "--headless", "--check", "--config", str(config.save())],
+                                capture_output=True, text=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired as exc:
+        pytest.fail(f"Headless check exceeded {timeout}s. stdout={exc.stdout!r}; stderr={exc.stderr!r}")
     assert result.returncode == 0, result.stderr
+    assert "Headless isolation guards active" in result.stdout
     assert "CallScribe app server ready:" in result.stdout

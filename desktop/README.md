@@ -271,11 +271,18 @@ the desktop endpoint is available but does not silently change phone settings.
 
 ## Storage and privacy
 
-The notes directory and its subdirectories use 0700; config, notes, transcripts,
-audio, TLS files and logs use 0600. Startup repairs existing managed files and
-does not follow symlinks. These are POSIX permissions; on Windows, keep the notes
-folder in your private user profile with user-only NTFS permissions. Encryption
-at rest is not implemented; use FileVault/BitLocker for disk encryption.
+On POSIX systems, the notes directory and its subdirectories use 0700; config,
+notes, transcripts, audio, TLS files and logs use 0600. Startup repairs existing
+managed files and does not follow symlinks. Windows `stat()` mode bits and
+`chmod()` do not enforce NTFS access permissions, so security tests check those
+exact modes only on POSIX while retaining their other checks on Windows.
+
+On Windows, CallScribe relies on the NTFS permissions inherited from your private
+user profile. It does not automatically replace ACLs with `icacls`, since custom
+folders may have explicit administrator, backup or organization permissions.
+Keep the notes folder in your private profile; for a shared or custom folder,
+use **Properties → Security** to restrict access to your account before use.
+Encryption at rest is not implemented; use FileVault/BitLocker for disk encryption.
 
 Audio retention is **off by default** (`[privacy] audio_retention_days = 0`).
 Set a positive number in Settings to permanently remove expired audio from
@@ -297,7 +304,11 @@ notes and loopback HTTP only, with model/setup checks mocked. Install the `ui`
 extra to include the QR test; otherwise that test is skipped. Native window
 lifecycle is tested with a fake pywebview, while `--headless --check` starts
 the real app server and exits without importing pywebview, watching folders or
-starting auto-detection. With no `--config`, checks use isolated temporary data and
+starting auto-detection. Server binding avoids reverse DNS, and the subprocess
+test blocks GUI/audio/model imports, outbound connections and DNS lookups. It
+allows 60 seconds in CI (20 locally) for cold imports and TLS key generation and
+does not require a display, Ollama or model downloads.
+With no `--config`, checks use isolated temporary data and
 available ports. An explicit config uses its own directory and ports; for example:
 
 ```toml
