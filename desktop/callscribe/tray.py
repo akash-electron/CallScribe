@@ -17,7 +17,7 @@ from .detection import AutoDetector, auto_call_active, detected_app_id
 from .app_catalog import app_label
 from .callers import read_caller
 from .notifications import notify
-from .logging_setup import configure_logging
+from .logging_setup import configure_logging, shutdown_logging
 from .processing import CallProcessor, InboxWatcher
 from .server import make_server
 from .rules import Caller, ConsentGate, DetectedCall
@@ -247,21 +247,24 @@ class TrayApp:
         if self._shutdown:
             return
         self._shutdown = True
-        if self.detector:
-            self.detector.stop()
-            self.detector = None
-        self.watcher.stop()
-        if self.recorder.is_recording:
-            self.stop_recording()
-        # ``shutdown`` blocks until ``serve_forever`` has entered its loop;
-        # unit callers may construct a TrayApp without starting the tray.
-        if self.http_thread and self.http_thread.is_alive():
-            self.http_server.shutdown()
-        elif self.http_server.lan_thread and self.http_server.lan_thread.is_alive():
-            self.http_server.lan_server.shutdown()
-        self.http_server.server_close()
-        if self.watcher_thread and self.watcher_thread is not threading.current_thread():
-            self.watcher_thread.join(timeout=2)
+        try:
+            if self.detector:
+                self.detector.stop()
+                self.detector = None
+            self.watcher.stop()
+            if self.recorder.is_recording:
+                self.stop_recording()
+            # ``shutdown`` blocks until ``serve_forever`` has entered its loop;
+            # unit callers may construct a TrayApp without starting the tray.
+            if self.http_thread and self.http_thread.is_alive():
+                self.http_server.shutdown()
+            elif self.http_server.lan_thread and self.http_server.lan_thread.is_alive():
+                self.http_server.lan_server.shutdown()
+            self.http_server.server_close()
+            if self.watcher_thread and self.watcher_thread is not threading.current_thread():
+                self.watcher_thread.join(timeout=2)
+        finally:
+            shutdown_logging()
 
     def create_icon(self) -> Any:
         try:

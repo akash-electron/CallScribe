@@ -33,3 +33,12 @@ def configure_logging(directory: Path) -> None:
     target.chmod(0o600)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logger.addHandler(handler)
+
+
+def shutdown_logging() -> None:
+    """Release our log files before Windows removes temporary check data."""
+    logger = logging.getLogger("callscribe")
+    for handler in list(logger.handlers):
+        if isinstance(handler, PrivateRotatingFileHandler):
+            logger.removeHandler(handler)
+            handler.close()

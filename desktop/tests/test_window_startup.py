@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+from pathlib import Path
 import subprocess
 import sys
 import types
@@ -9,6 +11,7 @@ import pytest
 from callscribe.app import run_app
 from callscribe.cli import main
 from callscribe.config import Config
+from callscribe.logging_setup import PrivateRotatingFileHandler
 from callscribe.tray import TrayApp
 from test_server import request
 
@@ -39,6 +42,35 @@ def test_headless_app_command_starts_server_without_optional_ui_or_audio(tmp_pat
     monkeypatch.setattr("socket.socket.connect", forbidden)
     assert main(["app", "--headless", "--check", "--config", str(path)]) == 0
     assert "CallScribe app server ready: http://127.0.0.1:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fail_startup", [False, True])
+def test_isolated_headless_check_closes_log_handlers(monkeypatch, fail_startup):
+    logger = logging.getLogger("callscribe")
+    handlers = []
+    streams = []
+    start_services = TrayApp.start_services
+
+    def start_check_services(app, **kwargs):
+        handlers.extend(handler for handler in logger.handlers if isinstance(handler, PrivateRotatingFileHandler))
+        streams.extend(handler.stream for handler in handlers)
+        assert streams and all(stream is not None and not stream.closed for stream in streams)
+        if fail_startup:
+            raise RuntimeError("Startup failed")
+        start_services(app, **kwargs)
+
+    monkeypatch.setattr(TrayApp, "start_services", start_check_services)
+    try:
+        assert main(["app", "--headless", "--check"]) == (1 if fail_startup else 0)
+        assert all(stream.closed for stream in streams)
+        assert all(handler.stream is None and handler not in logger.handlers for handler in handlers)
+        logger.info("Logging after shutdown must not reopen the temporary log")
+        assert all(not Path(handler.baseFilename).parent.exists() for handler in handlers)
+    finally:
+        # Release handles even when the regression fails on Windows.
+        for handler in handlers:
+            logger.removeHandler(handler)
+            handler.close()
 
 
 def test_window_lifecycle_hides_to_tray_reopens_and_shuts_down(tmp_path, monkeypatch):

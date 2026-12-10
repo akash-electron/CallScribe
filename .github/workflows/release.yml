@@ -72,7 +72,7 @@ jobs:
         run: |
           # sdkmanager may close stdin early; ignore only yes's SIGPIPE, not SDK failures.
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
       - name: Android unit tests
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest
