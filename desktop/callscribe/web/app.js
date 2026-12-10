@@ -10,13 +10,16 @@ history.replaceState(null, "", location.pathname + location.search);
 const state = { view: "home", selected: null, detail: null, detailVersion: "", callsVersion: "", status: null, busy: false, listRequest: 0, detailRequest: 0, rules: null, apps: [], uploadMaxMB: 200, audioURL: null, qrURL: null };
 const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const callURL = (id) => `/api/calls/${encodeURIComponent(id)}`;
-const statusLabel = (status) => ({ summary_pending: "Summary pending", processing: "Processing", ready: "Ready", error: "Needs attention" }[status] || status);
+const statusLabel = (status) => t({ summary_pending: "Summary pending", processing: "Processing", ready: "Ready", error: "Needs attention" }[status] || status);
 const duration = (seconds) => { const n = Math.max(0, Math.floor(seconds || 0)); return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; };
 const badge = (call) => `<span class="badge ${escapeHTML(call.status)}">${escapeHTML(statusLabel(call.status))}</span>`;
 
 async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers, "X-CallScribe-UI": uiSecret } });
-  const result = await response.json();
+  let response, result;
+  try {
+    response = await fetch(path, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers, "X-CallScribe-UI": uiSecret } });
+    result = await response.json();
+  } catch (_) { throw new Error(t("Connection lost. Restart CallScribe to reconnect.")); }
   if (!response.ok) { const error = new Error(result.error || "The request could not be completed."); error.fields = result.errors; throw error; }
   return result;
 }
@@ -26,7 +29,7 @@ async function mediaBlob(path) {
   return URL.createObjectURL(await response.blob());
 }
 function toast(message, error = false) {
-  $("toast").textContent = message;
+  $("toast").textContent = t(message);
   $("toast").setAttribute("role", error ? "alert" : "status");
   $("toast").hidden = false;
   clearTimeout(toast.timeout);
@@ -189,14 +192,14 @@ async function refreshStatus() {
   const status = await api("/api/status");
   state.status = status;
   for (const name of ["whisper", "ollama"]) renderDownload(name, status.downloads?.[name]);
-  $("session-status").textContent = status.text;
+  $("session-status").textContent = t(status.text);
   $("last-event").textContent = status.last_event || "Ready for a call";
   $("recording-warning").textContent = status.warning || status.error || "";
   $("recording-warning").hidden = !status.warning && !status.error;
   if (status.warning) $("session-status").textContent += " · " + status.warning;
   $("session-status").classList.toggle("recording", status.recording);
   $("record-button").classList.toggle("recording", status.recording);
-  $("record-label").textContent = status.recording ? "Stop recording" : "Start recording";
+  $("record-label").textContent = t(status.recording ? "Stop recording" : "Start recording");
   $("record-button").setAttribute("aria-pressed", String(status.recording));
   $("timer").textContent = duration(status.elapsed);
   $("you-level").value = status.levels.you;
@@ -265,7 +268,7 @@ async function diagnostics() {
   $("home-setup").textContent = hints.join(" ");
 }
 function providerHint() {
-  $("provider-hint").textContent = $("summary_provider").value === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : "Ollama keeps your summaries on this computer.";
+  $("provider-hint").textContent = $("summary_provider").value === "none" ? t("You can add summaries later in Settings. Skipping never sends transcript text to a provider.") : $("summary_provider").value === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : "Ollama keeps your summaries on this computer.";
 }
 async function refreshPairing() {
   const pairing = await api("/api/pairing");

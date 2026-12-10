@@ -117,6 +117,6 @@ class OllamaPull:
                     self.progress.update(message=message, completed=int(data.get("completed", 0)),
                                          total=int(data["total"]) if data.get("total") else None, unit="bytes")
             raise ValueError("Ollama stopped before the model download finished. Try again.")
-        except (OSError, ValueError, TypeError, AttributeError) as exc:
-            self.progress.update(status="error", message=str(exc) if isinstance(exc, ValueError) else
-                                 "Could not reach Ollama. Install and start Ollama, then try again.")
+        except (OSError, ValueError, TypeError, AttributeError):
+            self.progress.update(status="error", message=
+                                 "Could not download the Ollama model. Check that Ollama is running, the model name, your connection and free disk space, then retry.")

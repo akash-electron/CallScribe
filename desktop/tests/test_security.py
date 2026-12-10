@@ -361,13 +361,15 @@ function element(id) {
     querySelectorAll(){return []}, selectedOptions:[{textContent:"Everyone"}] });
   return elements.get(id);
 }
-const context = { document:{getElementById:element, querySelectorAll:()=>[], addEventListener(){}, hidden:false},
+const context = { document:{getElementById:element, querySelectorAll:()=>[], addEventListener(){}, hidden:false,
+ createTreeWalker:()=>({nextNode:()=>false})}, NodeFilter:{SHOW_TEXT:4},
  navigator:{userAgent:"Mac"}, location:{hash:"#ui=test-secret", pathname:"/", search:""}, history:{replaceState(){}},
  URLSearchParams, URL:{createObjectURL:()=>"blob:mock",revokeObjectURL(){}}, console, setTimeout(){}, clearTimeout(){}, window:{addEventListener(){}},
  fetch:async(path, options)=>({ok:true, blob:async()=>null, json:async()=>path.includes("/api/calls/") ? input : path.includes("/api/rules") ?
  {rules:{apps:[],mode:"everyone",record_unknown:true,entries:[],default_country_code:"+91",ask_seconds:10,ask_default:"skip"},apps:[]} :
  path.includes("/api/settings") ? {settings:{upload_max_mb:200}} : {calls:[], levels:{you:0,them:0}, ollama:{},loopback:{}} }) };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(require("path").join(require("path").dirname(process.argv[1]), "i18n.js"),"utf8"), context);
 vm.runInContext(fs.readFileSync(process.argv[1],"utf8"), context);
 vm.runInContext('state.selected = "test"; state.view = "detail"; refreshDetail()', context).then(()=>{
  const html = element("detail-view").innerHTML;

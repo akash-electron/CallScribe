@@ -31,6 +31,8 @@ from .rules import RecordingRules
 from .tls import ensure_identity
 from .uploads import UploadLimiter, UploadTooLarge, receive_audio
 from .model_downloads import OllamaPull
+from .onboarding import SetupWizard
+from .errors import friendly_error
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +114,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self.mutation_lock = threading.RLock()
         self._active_job: str | None = None
         self.ollama_pull = OllamaPull()
+        self.setup_wizard = SetupWizard(config)
         if service is None and isinstance(self.processor, CallProcessor):
             self.processor.on_stage = self._stage_changed
         super().__init__(server_address, CallScribeRequestHandler)
@@ -140,6 +143,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         super().shutdown()
 
     def server_close(self) -> None:
+        self.setup_wizard.close()
         if self.lan_server:
             self.lan_server.server_close()
         super().server_close()
@@ -170,7 +174,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 return result
             except Exception as exc:
                 logger.exception("Call processing failed")
-                self.jobs.update(job.id, status="error", error=str(exc))
+                self.jobs.update(job.id, status="error", error=friendly_error(exc, "processing"))
                 return None
             finally:
                 self._active_job = None
@@ -269,7 +273,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         with self.mutation_lock:
-            if self.status()["recording"] or any(job.status == "processing" for job in self.jobs.all()):
+            if self.setup_wizard.busy or self.status()["recording"] or any(job.status == "processing" for job in self.jobs.all()):
                 raise RuntimeError("Stop recording and wait for processing before changing settings.")
             updated = self.config.with_settings(values)
             updated.ensure_dirs()
@@ -290,6 +294,22 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                     self.processor.summarizer = SummaryGenerator(self.config)
             return {"settings": self.config.settings(), "restart_required": self.config.server_port not in {0, self.phone_port},
                     "active_port": self.phone_port}
+
+    def setup_action(self, values: dict[str, Any]) -> dict[str, Any]:
+        with self.mutation_lock:
+            if self.status()["recording"] or any(job.status == "processing" for job in self.jobs.all()):
+                raise RuntimeError("Stop recording and wait for processing before running setup.")
+            action = values.get("action")
+            if action == "task":
+                return self.setup_wizard.start(values.get("kind"), self)
+            if action == "models":
+                self.save_settings({key: values[key] for key in ("model", "ollama_model") if key in values})
+                return self.setup_wizard.snapshot()
+            if action == "skip" and self.config.setup_step == "ollama":
+                self.save_settings({"summary_provider": "none"})
+            if action == "next" and self.config.setup_step == "ollama":
+                self.save_settings({"summary_provider": "ollama"})
+            return self.setup_wizard.navigate(action, values.get("language"))
 
     def save_rules(self, value: dict[str, Any]) -> dict[str, Any]:
         rules = RecordingRules.from_dict(value)
@@ -414,7 +434,7 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         elif isinstance(exc, RuntimeError):
             self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
         else:
-            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc) or "The operation could not be completed."})
+            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": friendly_error(exc)})
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
@@ -443,7 +463,9 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
             return
         static = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                  "/styles.css": ("styles.css", "text/css; charset=utf-8")}
+                  "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+                  "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
+                  "/setup.js": ("setup.js", "text/javascript; charset=utf-8")}
         if path in static:
             if self._local():
                 filename, content_type = static[path]
@@ -487,6 +509,10 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/diagnostics":
             self._json(200, {"ollama": diagnostics.ollama_status(self.app.config),
                              "loopback": diagnostics.loopback_status(self.app.config)})
+        elif path == "/api/diagnostics/copy":
+            self._json(200, {"text": diagnostics.safe_diagnostics(self.app)})
+        elif path == "/api/setup":
+            self._json(200, self.app.setup_wizard.snapshot())
         elif path in {"/api/pairing", "/api/pairing/qr"}:
             pairing = diagnostics.pairing_info(self.app.config, self.app.phone_port)
             if path.endswith("/qr"):
@@ -601,6 +627,8 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/import" and self.command == "POST":
                 self._upload(desktop=True)
+            elif path == "/api/setup" and self.command == "POST":
+                self._json(200, self.app.setup_action(self._body_json()))
             elif path == "/api/settings" and self.command in {"PUT", "PATCH", "POST"}:
                 self._json(200, self.app.save_settings(self._body_json()))
             elif path == "/api/settings/token/regenerate" and self.command == "POST":
@@ -627,6 +655,8 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                     raise RuntimeError("Start callscribe app to use recording controls.")
                 with self.app.mutation_lock:
                     if path.endswith("/start"):
+                        if self.app.setup_wizard.busy:
+                            raise RuntimeError("Wait for the setup test or download to finish.")
                         values = self._body_json()
                         app_name = values.get("app_name", self.app.config.app_name)
                         if not isinstance(app_name, str) or not app_name.strip() or len(app_name) > 100:

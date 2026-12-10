@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -47,6 +48,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.core.ShizukuStatus
+import com.callscribe.app.R
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.shizuku.ShizukuController
 
@@ -65,6 +67,8 @@ fun rememberShizukuController(): ShizukuController {
 
 @Composable
 fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
+    val actionFailed = stringResource(R.string.shizuku_action_failed)
+    val modeLabel = stringResource(R.string.shizuku_mode)
     val controller = rememberShizukuController()
     val status by controller.status.collectAsStateWithLifecycle()
     var enabled by remember { mutableStateOf(settings.shizukuEnabled) }
@@ -73,18 +77,18 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Shizuku mode (no root)", fontWeight = FontWeight.SemiBold)
-                    Text("Off by default. Try both sides with speaker off.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shizuku_mode), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.shizuku_off_default), style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = enabled, onCheckedChange = { enabled = it; settings.shizukuEnabled = it },
-                    modifier = Modifier.semantics { contentDescription = "Shizuku mode (no root)" })
+                    modifier = Modifier.semantics { contentDescription = modeLabel })
             }
-            Text(status.label, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
-            Text("Install Shizuku, start it via Wireless debugging, then come back. If unavailable, CallScribe uses the normal accessibility method.", style = MaterialTheme.typography.bodySmall)
-            Button(onClick = { message = controller.requestPermission() }, enabled = status == ShizukuStatus.PERMISSION_NEEDED,
-                modifier = Modifier.fillMaxWidth()) { Text("Request Shizuku permission") }
-            OutlinedButton(onClick = { message = controller.openApp() }, modifier = Modifier.fillMaxWidth()) { Text("Open Shizuku app") }
-            TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text("Step-by-step Shizuku setup") }
+            Text(shizukuLabel(status), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.shizuku_fallback_help), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
+            OutlinedButton(onClick = { message = controller.openApp()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
+            TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_guide)) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
     }
@@ -94,63 +98,73 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
 @Composable
 fun ShizukuSetupScreen(onBack: () -> Unit, onTest: () -> Unit) {
     val context = LocalContext.current
+    val actionFailed = stringResource(R.string.shizuku_action_failed)
+    val settingsHelp = stringResource(R.string.open_settings_manually)
     val controller = rememberShizukuController()
     val status by controller.status.collectAsStateWithLifecycle()
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(onBack = onBack)
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Set up Shizuku") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+        TopAppBar(title = { Text(stringResource(R.string.shizuku_setup)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
         })
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
-                Text("Record with speaker off", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Shizuku lets CallScribe try shell audio sources without rooting your phone. Availability depends on Android, the phone and the call app.", Modifier.padding(top = 8.dp))
-                Text(status.label, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.shizuku_record_silent), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.shizuku_description), Modifier.padding(top = 8.dp))
+                Text(shizukuLabel(status), Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold)
             }
             item {
-                SetupStep("1. Install Shizuku", "Download the free, open-source Shizuku app from its official website.") {
-                    OutlinedButton(onClick = { message = controller.install() }, modifier = Modifier.fillMaxWidth()) { Text("Install Shizuku") }
+                SetupStep(stringResource(R.string.shizuku_step1), stringResource(R.string.shizuku_step1_help)) {
+                    OutlinedButton(onClick = { message = controller.install()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_install)) }
                 }
             }
-            item { SetupStep("2. Enable Developer options", "Open Android Settings → About phone → tap Build number seven times (on some phones, tap OS version). Complete any device verification yourself.") }
+            item { SetupStep(stringResource(R.string.shizuku_step2), stringResource(R.string.shizuku_step2_help)) }
             if (Build.VERSION.SDK_INT >= 30) {
                 item {
-                    SetupStep("3. Enable Wireless debugging", "Connect to Wi-Fi. In Android Settings → System → Developer options, enable Wireless debugging.") {
+                    SetupStep(stringResource(R.string.shizuku_step3), stringResource(R.string.shizuku_step3_help)) {
                         OutlinedButton(onClick = {
                             try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-                            catch (_: RuntimeException) { message = "Open Developer options from Android Settings." }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Open Developer options") }
+                            catch (_: RuntimeException) { message = settingsHelp }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_developer)) }
                     }
                 }
-                item { SetupStep("4. Pair Shizuku", "In Shizuku, choose Pairing. In Wireless debugging, choose Pair device with pairing code and enter that code in Shizuku's pairing notification. Return to Shizuku.") }
-                item { SetupStep("5. Start Shizuku", "Tap Start under Start via Wireless debugging. Wait until Shizuku says it is running. On Android 11, keep the phone unlocked while starting a recording.") {
-                    OutlinedButton(onClick = { message = controller.openApp() }, modifier = Modifier.fillMaxWidth()) { Text("Open Shizuku app") }
+                item { SetupStep(stringResource(R.string.shizuku_step4), stringResource(R.string.shizuku_step4_help)) }
+                item { SetupStep(stringResource(R.string.shizuku_step5), stringResource(R.string.shizuku_step5_help)) {
+                    OutlinedButton(onClick = { message = controller.openApp()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
                 } }
             } else {
-                item { SetupStep("3. Connect a PC (Android 8–10)", "Enable USB debugging in Developer options, connect a PC with Android platform-tools, and approve its debugging prompt on your phone.") }
-                item { SetupStep("4. Start Shizuku from the PC", "Run this once after each phone reboot:") {
+                item { SetupStep(stringResource(R.string.shizuku_old3), stringResource(R.string.shizuku_old3_help)) }
+                item { SetupStep(stringResource(R.string.shizuku_old4), stringResource(R.string.shizuku_old4_help)) {
                     Text("adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh", style = MaterialTheme.typography.bodyMedium)
-                    Text("Android 8–10 support depends on the device; rejected sources automatically fall back.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shizuku_old_limit), style = MaterialTheme.typography.bodySmall)
                 } }
             }
             item {
-                SetupStep("6. Grant CallScribe permission", "Return here and grant Shizuku access. Enable Shizuku mode in CallScribe Settings. Keep accessibility call detection enabled for automatic detection and fallback.") {
-                    Button(onClick = { message = controller.requestPermission() }, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text("Request Shizuku permission") }
-                    if (status == ShizukuStatus.READY) Text("Permission granted. Ready to test.", color = MaterialTheme.colorScheme.primary)
+                SetupStep(stringResource(R.string.shizuku_step6), stringResource(R.string.shizuku_step6_help)) {
+                    Button(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
+                    if (status == ShizukuStatus.READY) Text(stringResource(R.string.shizuku_permission_ready), color = MaterialTheme.colorScheme.primary)
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
             }
             item {
-                SetupStep("7. Compare during a real call", "Test with Speaker off, listen to each clip and mark whether both sides are audible. Save separate sources for WhatsApp and normal phone calls.") {
-                    Button(onClick = onTest, modifier = Modifier.fillMaxWidth()) { Text("Test audio sources") }
+                SetupStep(stringResource(R.string.shizuku_step7), stringResource(R.string.shizuku_step7_help)) {
+                    Button(onClick = onTest, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_audio)) }
                 }
             }
-            item { Text("Restart Shizuku after every phone reboot. CallScribe falls back automatically if Shizuku is stopped or permission is missing. Shizuku mode never enables speaker.", fontWeight = FontWeight.SemiBold) }
+            item { Text(stringResource(R.string.shizuku_restart), fontWeight = FontWeight.SemiBold) }
         }
     }
 }
+
+@Composable
+private fun shizukuLabel(status: ShizukuStatus): String = stringResource(when (status) {
+    ShizukuStatus.NOT_INSTALLED -> R.string.shizuku_status_missing
+    ShizukuStatus.NOT_RUNNING -> R.string.shizuku_status_stopped
+    ShizukuStatus.PERMISSION_NEEDED -> R.string.shizuku_status_permission
+    ShizukuStatus.READY -> R.string.shizuku_status_ready
+})
 
 @Composable
 private fun SetupStep(title: String, description: String, actions: @Composable () -> Unit = {}) {

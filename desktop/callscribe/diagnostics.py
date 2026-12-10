@@ -7,6 +7,8 @@ import json
 import platform
 import shutil
 import socket
+import sys
+import re
 from typing import Any
 from urllib import request
 
@@ -15,14 +17,14 @@ from .tls import ensure_identity
 
 
 def ollama_status(config: Config) -> dict[str, Any]:
-    hint = "Install Ollama from https://ollama.com, start it, then run: ollama pull " + config.ollama_model
+    hint = "Install Ollama from https://ollama.com/download, open it, then choose Pull model here."
     try:
         with request.urlopen(config.ollama_url.rstrip("/") + "/api/tags", timeout=0.8) as response:
             data = json.loads(response.read(1024 * 1024))
         models = [item.get("name", "") for item in data.get("models", []) if isinstance(item, dict)]
         available = any(name == config.ollama_model or name == config.ollama_model + ":latest" for name in models)
         return {"status": "running", "model_available": available, "models": models,
-                "hint": "Ready for summaries." if available else "Run: ollama pull " + config.ollama_model}
+                "hint": "Ready for summaries." if available else "Choose Pull model to download the selected summary model."}
     except (OSError, ValueError, TypeError, AttributeError):
         return {"status": "not running" if shutil.which("ollama") else "not installed", "model_available": False, "hint": hint}
 
@@ -94,3 +96,39 @@ def pairing_qr(payload: str) -> bytes:
     output = io.BytesIO()
     image.save(output)
     return output.getvalue()
+
+
+def safe_diagnostics(server: Any) -> str:
+    """An allowlist report, never a dump of config, status, exceptions or logs.
+
+    Device roles replace OS audio-device labels, which can contain a person's
+    name (for example Bluetooth headphones). No hostname or serial is queried.
+    """
+    from . import __version__
+    from .callers import screen_recording_permission
+
+    config = server.config
+    system = platform.system()
+    system = system if system in {"Darwin", "Windows", "Linux"} else "Other"
+    release = re.match(r"\d+(?:\.\d+){0,3}", platform.release())
+    loopback = loopback_status(config)
+    ollama = ollama_status(config)
+    task = server.setup_wizard.snapshot()["task"]
+    mic = "tested" if task.get("kind") in {"microphone", "test"} and task.get("status") == "ready" else "not verified"
+    try:
+        titles = "granted" if screen_recording_permission() else "not granted"
+    except Exception:
+        titles = "unknown"
+    return "\n".join((
+        f"CallScribe {__version__}", f"OS: {system} {release.group() if release else 'unknown'}",
+        f"Python: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "Devices: default microphone; " + ("WASAPI loopback" if system == "Windows" else "BlackHole 2ch" if system == "Darwin" else "configured loopback"),
+        f"Microphone permission: {mic}", f"Caller-title permission: {titles}",
+        "System audio: " + ("found" if loopback.get("status") == "found" else "missing"),
+        "Ollama: " + ("running" if ollama.get("status") == "running" else "unavailable"),
+        "Summary model: " + ("available" if ollama.get("model_available") else "not available"),
+        "Whisper: " + ("loaded" if getattr(server.processor.transcriber, "loaded_model_name", None) else "not loaded"),
+        "FFmpeg: " + ("available" if shutil.which("ffmpeg") else "missing"),
+        "Phone HTTPS: " + ("active" if server.lan_thread and server.lan_thread.is_alive() else "inactive"),
+        "Personal data and custom device labels are excluded.",
+    ))

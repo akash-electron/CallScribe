@@ -17,8 +17,13 @@ callscribe init
 callscribe app
 ```
 
-The first transcription downloads the configured Whisper model. Tests never
-download a model and never access a microphone.
+The first launch opens a resumable English/Hindi setup wizard. It requests
+microphone access only after your click, guides BlackHole/WASAPI setup and tests
+the Them channel with a tone, recommends a Whisper model from physical RAM,
+offers resumable downloads and optional Ollama summaries, then shows the transcript
+of a temporary 10-second recording. Reopen it and copy a report without personal
+data in Settings. See the [English/Hindi installation guide](../README.md#download).
+Tests never download a model and never access a microphone.
 
 The optional `ui` extra installs [pywebview](https://pywebview.flowrl.com/)
 (BSD), a native macOS/Windows window around the bundled HTML/CSS/JavaScript,
@@ -185,7 +190,10 @@ The interface follows the OS light/dark theme. Selecting **Claude** in Settings
 uses the existing optional `claude` extra and `ANTHROPIC_API_KEY`; this sends
 transcript text to Anthropic. Ollama remains the default local provider.
 
-Notes and channel WAVs are written to `~/CallNotes`. The inbox watcher also
+Notes and channel WAVs default to `~/CallNotes` on macOS/Linux and the Windows
+Documents known folder's `CallNotes` directory (including redirected Documents).
+An existing home-folder `CallNotes` configuration or Markdown notes are reused.
+The inbox watcher also
 processes supported files copied into `~/CallNotes/inbox` or folders listed in
 `config.toml`.
 
@@ -252,6 +260,8 @@ grant desktop control. Desktop endpoints include:
 | POST | `/api/recording/start`, `/api/recording/stop` | Control the shared recorder |
 | POST | `/api/import` | Import multipart `file` from the desktop |
 | GET | `/api/diagnostics` | Ollama and loopback setup checks |
+| GET | `/api/diagnostics/copy` | Allowlisted diagnostic text without personal data or custom device labels |
+| GET, POST | `/api/setup` | Read/resume setup; explicit navigation, language/model choices and temporary test actions |
 | GET | `/api/pairing`, `/api/pairing/qr` | Pairing details and locally generated SVG QR |
 | GET, PUT, PATCH | `/api/rules` | App choices, contact rules and consent defaults |
 | POST | `/api/consent` | Apply Record/Skip to a current consent prompt |

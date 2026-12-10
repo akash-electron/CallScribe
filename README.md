@@ -10,9 +10,8 @@ Free, private call recorder and AI summaries for Mac, Windows and Android. Trans
 Get ready-to-run files from [the latest GitHub Release](https://github.com/akash-electron/CallScribe/releases/latest).
 Downloads appear after a maintainer configures Android signing and publishes a `v*` tag.
 Desktop downloads include Python, the web interface, FFmpeg and ffprobe; you do not need Python installed.
-Whisper models download on the first transcription, with progress in the window.
-Summaries need the free [Ollama app](https://ollama.com/download): install and start it,
-then use **Settings → Pull model** to download the saved summary model.
+The first launch opens a setup wizard in **English or Hindi**, using your system
+language by default. No Python, command line or developer account is needed.
 
 | Device | Download | Install |
 | --- | --- | --- |
@@ -24,15 +23,8 @@ then use **Settings → Pull model** to download the saved summary model.
 **macOS first launch:** builds are ad-hoc signed using free Apple tools and are not notarized.
 Right-click **CallScribe → Open**, then confirm **Open**. If macOS still blocks it,
 use **System Settings → Privacy & Security → Open Anyway** after attempting launch.
-For an app you downloaded from this repository and verified, you can also remove quarantine:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/CallScribe.app
-```
-
-Grant Microphone permission when recording. Optional caller-name matching asks for Screen Recording
-permission only through its Settings button. For both sides of Mac calls, follow the
-[BlackHole setup](desktop/README.md#macos-setup); without loopback capture the app records mic only.
+Then follow the setup wizard below. Optional caller-name matching asks for Screen
+Recording permission only when you choose its permission button in Settings.
 
 **Windows first launch:** unsigned builds may show SmartScreen. Verify the download,
 then choose **More info → Run anyway**. Current Windows includes Edge WebView2;
@@ -43,6 +35,107 @@ Enable microphone access in Windows Settings.
 Updates require the same signing key. An unsigned local build is for build validation and
 cannot be installed until it is signed. Enable accessibility/capture permissions explicitly;
 recording support varies by phone. Pair with the desktop over the same Wi-Fi using its QR code.
+
+### First launch on Mac or Windows
+
+1. **Language:** choose English or हिन्दी. Change it later in **Settings → UI language**.
+2. **Microphone:** choose **Allow microphone**, then approve the system request.
+   If blocked, allow CallScribe in the microphone section of system Privacy settings and retry.
+3. **System audio (Them):** on Mac, choose **Install BlackHole 2ch**, which opens its
+   [official download page](https://existential.audio/blackhole/). Follow the wizard:
+   open **Audio MIDI Setup → + → Create Multi-Output Device**, select your
+   speakers/headphones and **BlackHole 2ch**, enable BlackHole drift correction,
+   and choose this Multi-Output Device in **System Settings → Sound → Output**.
+   Keep your actual microphone selected as input. On Windows, WASAPI loopback
+   works without an extra driver. Choose **Test system audio**: a short quiet tone
+   must be detected on Them. If the test fails, review the output device and retry.
+4. **Speech model:** the wizard suggests **small** below 16 GB RAM (including all
+   computers under 12 GB), and **large-v3-turbo** at 16 GB or more. You can change
+   the model. Choose **Download / Resume** and watch the progress bar. If the
+   connection or app is interrupted, reopen setup and choose the same button;
+   already cached download data is reused. Downloads require internet and disk space.
+5. **Summaries (optional):** install and open the free [Ollama app](https://ollama.com/download),
+   choose a model, then choose **Pull model**. Its progress appears in the app.
+   **Skip, transcript only** keeps recording/transcription available and disables
+   summary requests. Enable a summary provider later in Settings.
+6. **Test recording:** speak for **10 seconds** and read the transcript shown in
+   the wizard. Test audio is temporary and does not become a saved call. If no
+   speech appears, check your microphone and retry, then choose **Finish**.
+
+**Close** saves your position so you can resume. You can defer individual steps;
+features that depend on those steps need setup before use. Reopen the wizard from
+**Settings → Open setup wizard**. Notes default to **CallNotes** in your home folder
+on Mac/Linux and **Documents → CallNotes** on Windows. Existing `~/CallNotes`
+configurations and notes continue working. Choose another notes folder in Settings;
+existing notes stay in their original location.
+
+### First launch on Android
+
+Choose English or हिन्दी, review permissions, then follow the battery/autostart
+instructions selected for your phone brand. Menu names can vary by Android version.
+Pair with **any** CallScribe desktop on the same Wi-Fi: open desktop **Settings →
+Connect your Android phone**, then **Scan pairing QR** on the phone. Or copy the
+desktop HTTPS address, access token and certificate fingerprint into the phone;
+there is no fixed computer address or port to type. Pairing is optional for local recording.
+
+The onboarding includes the optional **Shizuku** guide for recording with speaker
+off. It needs no root; restart Shizuku after each phone reboot. Use **Test audio
+sources** during a call with consent to check your phone. Some Android versions
+and calling apps block the other side; the app cannot override those restrictions.
+Reopen setup or change the app language in **Settings**.
+
+For help, choose **Settings → Copy diagnostics** on either device. The report
+includes app/OS versions, generic device roles and permission/component status.
+It excludes transcripts, caller names/numbers, file contents/paths, network
+addresses, tokens, certificate fingerprints and custom device names.
+
+### डाउनलोड और इंस्टॉल (हिन्दी)
+
+[नवीनतम GitHub Release](https://github.com/akash-electron/CallScribe/releases/latest)
+से अपने डिवाइस की फ़ाइल डाउनलोड करें। ऐप में Python या कमांड लाइन की ज़रूरत नहीं है।
+
+- **Mac:** Apple Silicon के लिए `CallScribe-macOS-arm64.dmg`, Intel के लिए
+  `CallScribe-macOS-x86_64.dmg` चुनें। DMG खोलकर CallScribe को Applications में
+  खींचें। पहली बार **राइट-क्लिक → Open → Open** करें। रोक लगने पर **System
+  Settings → Privacy & Security → Open Anyway** चुनें। यह मुफ़्त बिल्ड notarized नहीं है।
+- **Windows:** `CallScribe-Windows.zip` को पूरा निकालें और अंदर
+  `CallScribe/CallScribe.exe` खोलें। साथ वाला `_internal` फ़ोल्डर रखें। सही रिपॉज़िटरी
+  से डाउनलोड की पुष्टि के बाद SmartScreen में **More info → Run anyway** चुनें।
+  विंडो न खुले तो [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) इंस्टॉल करें।
+- **Android 8+:** `CallScribe-Android.apk` डाउनलोड करें। ब्राउज़र या फ़ाइल मैनेजर
+  के लिए **Install unknown apps / इस स्रोत से अनुमति दें** चालू करके APK खोलें।
+  अपडेट पुरानी ऐप के ऊपर इंस्टॉल करें ताकि नोट्स और सेटिंग्स बने रहें।
+
+**Mac / Windows का पहला सेटअप:**
+
+1. **हिन्दी** चुनें। **माइक्रोफ़ोन की अनुमति दें** दबाकर सिस्टम में अनुमति दें।
+2. **Mac:** विज़ार्ड के आधिकारिक लिंक से BlackHole 2ch इंस्टॉल करें। **Audio MIDI
+   Setup → + → Create Multi-Output Device** में अपने स्पीकर/हेडफ़ोन और BlackHole
+   2ch चुनें। BlackHole पर Drift Correction चालू करें और दोनों की सैंपल रेट समान
+   रखें। इसे **System Settings → Sound → Output** में चुनें। इनपुट में असली
+   माइक्रोफ़ोन रखें। **Windows:** WASAPI loopback के लिए अलग ड्राइवर नहीं चाहिए।
+   **सिस्टम ऑडियो टेस्ट करें** दबाएँ; छोटी ध्वनि Them चैनल पर मिलनी चाहिए।
+3. RAM के अनुसार सुझाया Whisper मॉडल चुनकर **डाउनलोड / फिर शुरू करें** दबाएँ।
+   16 GB से कम पर small और 16 GB या ज़्यादा पर large-v3-turbo सुझाया जाता है।
+   प्रगति ऐप में दिखेगी। डाउनलोड रुकने पर वही मॉडल फिर चुनें; आंशिक डाउनलोड का उपयोग होगा।
+4. सारांश चाहिए तो मुफ़्त Ollama इंस्टॉल करके खोलें और **मॉडल डाउनलोड करें** दबाएँ।
+   **छोड़ें, सिर्फ़ ट्रांसक्रिप्ट** चुनने पर सारांश की कोई रिक्वेस्ट नहीं भेजी जाएगी।
+5. **10 सेकंड रिकॉर्ड करें** दबाकर कुछ बोलें और ट्रांसक्रिप्ट देखें। टेस्ट ऑडियो
+   अस्थायी है। आवाज़ न मिले तो माइक्रोफ़ोन जाँचकर फिर टेस्ट करें, फिर **पूरा करें** चुनें।
+
+बंद करने पर सेटअप की जगह सेव रहेगी। **सेटिंग्स → सेटअप विज़ार्ड खोलें** से फिर शुरू करें।
+Mac/Linux पर नोट्स होम के `CallNotes` और Windows पर `Documents/CallNotes` में रहते हैं।
+पुराना `~/CallNotes` काम करता रहेगा। सेटिंग्स से नया फ़ोल्डर चुन सकते हैं; पुराने नोट्स
+अपनी जगह पर रहेंगे।
+
+**Android का पहला सेटअप:** हिन्दी चुनें, अनुमतियाँ देखें और अपने फ़ोन ब्रांड के
+बैटरी / autostart निर्देश मानें। दोनों डिवाइस एक Wi-Fi पर रखें। डेस्कटॉप की सेटिंग्स
+में पेयरिंग QR दिखाएँ और फ़ोन से स्कैन करें। या डेस्कटॉप का HTTPS पता, टोकन और
+सर्टिफ़िकेट फ़िंगरप्रिंट कॉपी करें। किसी तय कंप्यूटर या पोर्ट की ज़रूरत नहीं।
+Shizuku वैकल्पिक है; सेटअप गाइड ऐप में है और हर रीबूट के बाद इसे फिर चालू करना
+पड़ता है। सहमति वाली कॉल में ऑडियो स्रोत टेस्ट करें। कुछ फ़ोन दोनों तरफ़ की आवाज़
+रिकॉर्ड करने की अनुमति नहीं देते। मदद के लिए **सेटिंग्स → डायग्नोस्टिक्स कॉपी करें**
+चुनें; इसमें निजी कॉल जानकारी या टोकन शामिल नहीं होते।
 
 Each release includes `SHA256SUMS.txt`. On macOS run `shasum -a 256 -c SHA256SUMS.txt`
 after downloading the assets to one folder; on Linux use `sha256sum -c SHA256SUMS.txt`.

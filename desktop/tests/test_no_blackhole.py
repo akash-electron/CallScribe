@@ -141,8 +141,8 @@ def test_detection_errors_reach_rotating_log_and_rate_limited_notifications(tmp_
         detector.tick()
         detector.tick()
         assert len(messages) == 1
-        assert "input unavailable" in app.last_event
-        assert "input unavailable" in app.http_server.status()["error"]
+        assert "Allow microphone access" in app.last_event
+        assert "input unavailable" not in app.http_server.status()["error"]
         assert (tmp_path / "callscribe.log").read_text().count("Auto-detect start failed") == 2
     finally:
         app.shutdown()

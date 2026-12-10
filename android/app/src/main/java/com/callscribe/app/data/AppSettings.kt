@@ -120,6 +120,14 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_ONBOARDING, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING, value).apply()
 
+    var setupStep: Int
+        get() = prefs.getInt("setupStep", 0).coerceIn(0, 4)
+        set(value) = prefs.edit().putInt("setupStep", value.coerceIn(0, 4)).apply()
+
+    var uiLanguage: String
+        get() = prefs.getString("uiLanguage", "").orEmpty().takeIf { it in setOf("en", "hi") }.orEmpty()
+        set(value) { require(value in setOf("en", "hi")); prefs.edit().putString("uiLanguage", value).apply() }
+
     companion object {
         private const val KEY_ADDRESS = "desktopAddress"
         private const val KEY_TOKEN = "token"

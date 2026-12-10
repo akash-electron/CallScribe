@@ -29,7 +29,7 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
                 threading.Event().wait()
             return
         app.window = webview.create_window("CallScribe", url + "#ui=" + app.http_server.ui_secret, width=1180, height=800,
-                                           min_size=(720, 520), hidden=not show,
+                                           min_size=(720, 520), hidden=not (show or not app.config.setup_complete),
                                            background_color="#f6f8fb", text_select=True)
 
         def on_closing() -> bool:
@@ -53,7 +53,8 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
                     # run_js uses the native renderer directly, preserving CSP.
                     loaded = app.window.run_js(
                         "(document.title === 'CallScribe' && Boolean(document.querySelector('#record-button'))"
-                        " && Boolean(document.querySelector('#settings-form')) && typeof api === 'function')"
+                        " && Boolean(document.querySelector('#settings-form')) && typeof api === 'function'"
+                        " && Boolean(document.querySelector('#setup-dialog')) && typeof openSetup === 'function' && typeof t === 'function')"
                         " ? 'callscribe-window-ready' : 'callscribe-window-error'")
                     if loaded != "callscribe-window-ready":
                         raise RuntimeError("The desktop window did not load its bundled UI.")

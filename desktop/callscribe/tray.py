@@ -21,6 +21,7 @@ from .logging_setup import configure_logging, shutdown_logging
 from .processing import CallProcessor, InboxWatcher
 from .server import make_server
 from .rules import Caller, ConsentGate, DetectedCall
+from .errors import friendly_error
 
 
 def reveal_file(path: Path) -> None:
@@ -78,14 +79,16 @@ class TrayApp:
 
     def start_recording(self, app_name: str | None = None) -> None:
         with self.http_server.mutation_lock, self._recording_lock:
+            if self.http_server.setup_wizard.busy:
+                raise RuntimeError("Wait for the setup test or download to finish.")
             if self.recorder.is_recording:
                 return
             self.recording_app = app_name or self.config.app_name
             try:
                 files = self.recorder.start(self.recording_app)
             except Exception as exc:
-                self.last_error = str(exc)
-                raise
+                self.last_error = friendly_error(exc, "recording")
+                raise RuntimeError(self.last_error) from exc
             self.last_error = None
             self.last_event = f"{self.recording_app} recording started {datetime.now():%H:%M}" + (", recording mic only" if files.mic_only else "")
             notify("CallScribe", files.warning or "Recording. Remember to tell the other person.")
@@ -215,7 +218,7 @@ class TrayApp:
             self.last_event = "Call choice saved; recording will follow on the next detection check."
 
     def _detection_error(self, operation: str, error: Exception) -> None:
-        self.last_error = f"Auto-detect {operation} failed: {error}"
+        self.last_error = friendly_error(error, "recording" if operation == "start" else "operation")
         self.last_event = f"{self.last_error} ({datetime.now():%H:%M})"
         now = time.monotonic()
         if now - self._last_error_notification >= 60:
@@ -226,8 +229,8 @@ class TrayApp:
         try:
             self.http_server.save_settings({"auto_detect": not self._auto_detect_enabled})
         except Exception as exc:
-            self.last_error = str(exc)
-            notify("CallScribe", str(exc))
+            self.last_error = friendly_error(exc)
+            notify("CallScribe", self.last_error)
 
     def open_window(self) -> None:
         if self.window:

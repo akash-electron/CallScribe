@@ -6,7 +6,9 @@
   <meta name="color-scheme" content="light dark">
   <title>CallScribe</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/i18n.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/setup.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to call details</a>
@@ -15,15 +17,15 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-11v16m6-21v26m6-21v16m6-11v6"/></svg>
       <span>CallScribe</span>
     </div>
-    <button id="home-button" class="nav-button selected" aria-current="page">Home</button>
-    <label class="search-label" for="search">Search calls</label>
+    <button id="home-button" class="nav-button selected" aria-current="page" data-i18n="Home">Home</button>
+    <label class="search-label" for="search" data-i18n="Search calls">Search calls</label>
     <input id="search" type="search" placeholder="Title, summary or transcript" autocomplete="off">
-    <div class="library-label"><h2>Calls</h2><span id="call-count">0</span></div>
+    <div class="library-label"><h2 data-i18n="Calls">Calls</h2><span id="call-count">0</span></div>
     <nav id="calls" class="call-list" aria-label="Saved calls"><p class="list-hint">Loading calls…</p></nav>
     <div class="sidebar-footer">
-      <button id="import-button" class="nav-button">Import audio</button>
-      <button id="settings-button" class="nav-button">Settings</button>
-      <p>Saved on your computer</p>
+      <button id="import-button" class="nav-button" data-i18n="Import audio">Import audio</button>
+      <button id="settings-button" class="nav-button" data-i18n="Settings">Settings</button>
+      <p data-i18n="Saved on your computer">Saved on your computer</p>
     </div>
   </aside>
 
@@ -75,11 +77,15 @@
       <article id="detail-view" class="view detail-view" hidden></article>
       <section id="settings-view" class="view settings-view" hidden>
         <div class="page-heading"><div><h1>Settings</h1><p>Recording, summaries and your phone connection.</p></div><button id="settings-close" class="secondary">Back to calls</button></div>
+        <fieldset><legend data-i18n="Set up CallScribe">Set up CallScribe</legend>
+          <label for="ui-language" data-i18n="UI language">UI language</label><select id="ui-language"><option value="en">English</option><option value="hi">हिन्दी</option></select>
+          <div class="setup-actions"><button id="open-setup" class="secondary" type="button" data-i18n="Open setup wizard">Open setup wizard</button><button id="copy-diagnostics" class="secondary" type="button" data-i18n="Copy diagnostics">Copy diagnostics</button></div>
+        </fieldset>
         <form id="settings-form" novalidate>
           <p id="settings-error" class="form-error" role="alert" tabindex="-1" hidden></p>
           <fieldset><legend>Transcription &amp; summaries</legend>
             <label for="model">Whisper model</label><input id="model" name="model" list="whisper-models" required><datalist id="whisper-models"><option value="large-v3-turbo"><option value="small"><option value="medium"><option value="large-v3"><option value="base"><option value="tiny"></datalist><small>The model downloads on the first transcription.</small><span class="field-error" data-error-for="model"></span>
-            <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="claude">Claude</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
+            <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="claude">Claude</option><option value="none" data-i18n="Transcript only">Transcript only</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
             <label for="ollama_model">Ollama model</label><input id="ollama_model" name="ollama_model" required><span class="field-error" data-error-for="ollama_model"></span>
             <div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Install Ollama</a><p>1. Install the free Ollama app for your OS. 2. Open Ollama (or run <code>ollama serve</code>). 3. Save your model name here, then choose Pull model.</p></div><button id="check-status" type="button" class="secondary">Check again</button></div>
             <button id="ollama-pull" type="button" class="secondary" disabled>Pull model</button><small>Downloads the saved Ollama model. Large models need several GB of disk space.</small>
@@ -114,7 +120,7 @@
             <button id="save-rules" class="primary" type="submit">Save recording rules</button><p id="rules-save-status" role="status"></p>
           </fieldset>
         </form>
-        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>HTTPS port</dt><dd id="pairing-port">8765</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd><dt>Certificate SHA-256</dt><dd id="pairing-fingerprint"></dd></dl><small>The QR contains the HTTPS address, token and certificate fingerprint, generated on this computer. Enter all three manually if needed.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's HTTPS address, token and certificate fingerprint" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.</p></div></section>
+        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>HTTPS port</dt><dd id="pairing-port">Checking…</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd><dt>Certificate SHA-256</dt><dd id="pairing-fingerprint"></dd></dl><small>The QR contains the HTTPS address, token and certificate fingerprint, generated on this computer. Enter all three manually if needed.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's HTTPS address, token and certificate fingerprint" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.</p></div></section>
       </section>
     </main>
   </div>
@@ -122,6 +128,14 @@
   <input id="audio-file" class="sr-only" type="file" accept=".wav,.m4a,.mp3,.ogg,.aac,.amr,audio/*" multiple tabindex="-1" aria-label="Choose audio files">
   <div id="drop-overlay" class="drop-overlay" hidden><div><h2>Drop your recording</h2><p>We'll save the transcript and create call notes.</p></div></div>
   <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description"><h2 id="delete-heading">Move this call to Trash?</h2><p id="delete-description">The note and its audio will move to the .trash folder inside your notes folder.</p><form method="dialog" class="dialog-actions"><button class="secondary" value="cancel" autofocus>Cancel</button><button id="confirm-delete" class="danger" value="delete">Move to Trash</button></form></dialog>
+  <dialog id="setup-dialog" aria-labelledby="setup-heading" aria-describedby="setup-step">
+    <header class="page-heading"><h1 id="setup-heading">Set up CallScribe</h1><button id="setup-close" type="button" class="secondary">Close</button></header>
+    <p id="setup-step" role="status"></p><progress id="setup-progress" aria-label="Setup steps" max="6" value="1"></progress>
+    <div id="setup-content"></div>
+    <p id="setup-result" role="status" aria-live="polite"></p>
+    <p id="setup-download-text" role="status"></p><progress id="setup-download-progress" aria-label="Model download" hidden></progress>
+    <footer class="dialog-actions"><button id="setup-back" class="secondary" type="button">Back</button><button id="setup-skip" class="secondary" type="button">Set up later</button><button id="setup-next" class="primary" type="button">Continue</button></footer>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

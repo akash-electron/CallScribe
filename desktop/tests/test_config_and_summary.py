@@ -39,4 +39,5 @@ def test_summary_failure_still_returns_pending(tmp_path):
     result = SummaryGenerator(config, Broken()).generate("[00:00] Speaker: hello")
     assert not result.ready
     assert "pending" in result.text
-    assert result.error == "offline"
+    assert "Start your summary provider" in result.error
+    assert "offline" not in result.error

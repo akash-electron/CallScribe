@@ -14,13 +14,18 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ## Install and set up
 
 1. Copy the debug APK to the phone and allow **Install unknown apps** for the file manager.
-2. Install and open CallScribe.
+2. Install and open CallScribe. The first-run wizard follows the OS language (English/Hindi), lets you change it and saves your current step. Reopen it or change language later in **Settings**. Non-technical English/Hindi installation instructions are in the [root guide](../README.md#download).
 3. Allow microphone, phone state and notifications when prompted. Optional caller ID / call-log permission lets phone-call rules match incoming numbers; without it, unidentified calls follow the unknown-caller rule.
 4. Tap **Enable call detection** and enable **CallScribe call detection** in Android Accessibility settings.
-5. Allow battery optimisation exemption. On Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung, also allow background activity / Auto-start for CallScribe.
+5. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
 6. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
 7. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
-8. For summaries, scan the desktop's HTTPS pairing QR, or enter its HTTPS address, required token and SHA-256 certificate fingerprint in Settings. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
+8. For summaries, scan any CallScribe desktop's HTTPS pairing QR in onboarding or Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
+
+The wizard includes the optional localized Shizuku guide and can be deferred.
+**Settings → Copy diagnostics** copies app/Android versions, a generic device type,
+permission and component status. It never copies calls, caller names/numbers,
+tokens, addresses, fingerprints, file contents or custom device identifiers.
 
 ## Apps and caller rules
 

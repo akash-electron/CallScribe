@@ -174,7 +174,7 @@ class RecordingService : Service() {
                 }
                 fallbackNote(shell.error ?: "Shizuku could not start an audio source")
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { fallbackNote(failure.message ?: "Shizuku disconnected") }
+            catch (_: Exception) { fallbackNote(getString(com.callscribe.app.R.string.shizuku_capture_error)) }
             client.close()
             shellRecorder = null
         } else if (settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
@@ -314,7 +314,7 @@ class RecordingService : Service() {
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
-            AudioTestSession.finish(source, false, failure.message)
+            AudioTestSession.finish(source, false, getString(com.callscribe.app.R.string.audio_test_error))
             testSource = null
             releaseCapture()
             stopForeground(STOP_FOREGROUND_REMOVE)

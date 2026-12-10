@@ -37,7 +37,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
             }
         } catch (failure: Exception) {
             output.close()
-            startError = failure.message
+            startError = "Shizuku audio source is unavailable. Check Shizuku permission and try another source."
             return status()
         }
         this.owner = owner
@@ -68,7 +68,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
                 }
             } finally { Binder.restoreCallingIdentity(identity) }
         } catch (failure: Exception) {
-            startError = failure.cause?.message ?: failure.message ?: "Shell audio source failed"
+            startError = "Shizuku audio source is unavailable. Check Shizuku permission and try another source."
         }
         capture?.stop()
         capture = null

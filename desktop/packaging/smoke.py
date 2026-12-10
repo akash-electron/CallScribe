@@ -18,6 +18,13 @@ def smoke(bundle: Path, *, window: bool = False) -> None:
     if bundle.suffix == ".app":
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
     with tempfile.TemporaryDirectory(prefix="callscribe-smoke-") as scratch:
+        # A stranger's first run has no developer config or model cache. Never
+        # inherit the build account's HOME, even for bundle dependency checks.
+        fresh_home = Path(scratch) / "home"
+        fresh_home.mkdir()
+        env.update(HOME=str(fresh_home), USERPROFILE=str(fresh_home),
+                   XDG_CONFIG_HOME=str(fresh_home / ".config"), XDG_CACHE_HOME=str(fresh_home / ".cache"),
+                   HF_HOME=str(fresh_home / ".cache" / "huggingface"))
         for args in (["--bundle-check"], ["app", "--headless", "--check"],
                      *([["app", "--check"]] if window else [])):
             result = subprocess.run([str(executable.resolve()), *args], cwd=scratch, env=env,

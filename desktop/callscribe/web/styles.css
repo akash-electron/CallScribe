@@ -166,6 +166,20 @@ fieldset .settings-toggle { display: flex; }
 .drop-overlay { position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 16px; background: var(--paper); opacity: .97; z-index: 60; display: grid; place-items: center; text-align: center; pointer-events: none; }
 dialog { width: min(460px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 26px; color: var(--ink); background: var(--paper); }
 dialog::backdrop { background: #07132499; }
+#setup-dialog { width: min(680px, calc(100% - 40px)); max-height: calc(100dvh - 40px); overflow-y: auto; }
+#setup-dialog .page-heading { margin-bottom: 12px; }
+#setup-dialog progress { width: 100%; height: 8px; margin-bottom: 20px; }
+#setup-content { margin: 8px 0 20px; }
+#setup-content label { display: block; font-weight: 600; margin: 12px 0 8px; }
+#setup-content input, #setup-content select { width: 100%; margin-bottom: 16px; }
+#setup-content button { margin: 8px 8px 12px 0; min-height: 44px; }
+#setup-content ol { padding-left: 24px; }
+#setup-content li { margin-bottom: 12px; }
+#setup-result { white-space: pre-wrap; }
+.setup-transcript { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--canvas); padding: 16px; border-radius: 8px; }
+.setup-transcript:empty { display: none; }
+.setup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+#setup-dialog .dialog-actions { flex-wrap: wrap; }
 dialog p { color: var(--muted); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 26px; }
 .toast { position: fixed; bottom: 22px; right: 22px; max-width: min(480px, calc(100% - 44px)); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 8px; z-index: 90; overflow-wrap: anywhere; }

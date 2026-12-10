@@ -17,6 +17,7 @@ from typing import Any
 
 from .privacy import private_dir, secure_tree
 from .rules import RecordingRules
+from .platform_defaults import default_config_path, default_notes_folder, default_ui_language, recommended_model
 
 
 def _as_path(value: str | os.PathLike[str] | None, default: Path) -> Path:
@@ -25,9 +26,9 @@ def _as_path(value: str | os.PathLike[str] | None, default: Path) -> Path:
 
 @dataclass(slots=True)
 class Config:
-    call_notes_dir: Path = field(default_factory=lambda: Path.home() / "CallNotes")
+    call_notes_dir: Path = field(default_factory=default_notes_folder)
     app_name: str = "Call"
-    model: str = "large-v3-turbo"
+    model: str = field(default_factory=recommended_model)
     fallback_model: str = "small"
     language: str | None = None
     summary_provider: str = "ollama"
@@ -52,6 +53,10 @@ class Config:
     mic_device: str | int | None = None
     system_device: str | int | None = None
     sample_rate: int = 16000
+    ui_language: str = field(default_factory=default_ui_language)
+    setup_step: str = "language"
+    setup_complete: bool = False
+    setup_skipped: list[str] = field(default_factory=list)
     _source_path: Path | None = field(default=None, repr=False, compare=False)
     _secured_directory: Path | None = field(default=None, repr=False, compare=False)
 
@@ -87,10 +92,10 @@ class Config:
         """
 
         if path is None:
-            path = Path.home() / "CallNotes" / "config.toml"
+            path = default_config_path()
         path = Path(path).expanduser()
         if not path.exists():
-            config = cls(_source_path=path)
+            config = cls(call_notes_dir=path.parent, _source_path=path)
             config.ensure_dirs()
             config.save()
             return config
@@ -110,11 +115,12 @@ class Config:
         audio = section("audio")
         privacy = section("privacy")
         rules = section("rules")
+        setup = section("setup")
         # Entries are stored as TOML tables; older configs have no rules section.
         config = cls(
             call_notes_dir=_as_path(
                 app.get("call_notes_dir", raw.get("call_notes_dir")),
-                Path.home() / "CallNotes",
+                path.parent,
             ),
             app_name=str(app.get("name", raw.get("app_name", "Call"))),
             model=str(transcription.get("model", raw.get("model", "large-v3-turbo"))),
@@ -140,6 +146,10 @@ class Config:
             mic_device=audio.get("mic_device"),
             system_device=audio.get("system_device"),
             sample_rate=int(audio.get("sample_rate", 16000)),
+            ui_language=setup.get("language") if setup.get("language") in {"en", "hi"} else default_ui_language(),
+            setup_step=str(setup.get("step", "language")),
+            setup_complete=setup.get("complete") is True,
+            setup_skipped=[step for step in setup.get("skipped", []) if step in {"microphone", "system", "whisper", "ollama", "test"}],
             _source_path=path,
         )
         config.ensure_dirs()
@@ -225,9 +235,9 @@ sample_rate = 16000
                 continue
             value = values[key]
             if not isinstance(value, str) or not value.strip() or len(value) > 200 or any(ord(c) < 32 for c in value):
-                errors[key] = "Enter a non-empty model name." if key != "summary_provider" else "Choose ollama or claude."
-            elif key == "summary_provider" and value not in {"ollama", "claude"}:
-                errors[key] = "Choose ollama or claude."
+                errors[key] = "Enter a non-empty model name." if key != "summary_provider" else "Choose ollama, claude or none."
+            elif key == "summary_provider" and value not in {"ollama", "claude", "none"}:
+                errors[key] = "Choose ollama, claude or none."
             else:
                 changes[key] = value.strip()
         if "server_port" in values:
@@ -318,7 +328,9 @@ sample_rate = 16000
             value = getattr(self, key)
             if value is not None:
                 lines.append(f"{key} = {quote(value)}")
-        lines += ["", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
+        lines += ["", "[setup]", f"language = {quote(self.ui_language)}", f"step = {quote(self.setup_step)}",
+                  f"complete = {str(self.setup_complete).lower()}", f"skipped = {quote(self.setup_skipped)}",
+                  "", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
         for key, value in self.rules.as_dict().items():
             if key != "entries":
                 lines.append(f"{key} = {quote(value) if type(value) is not bool else str(value).lower()}")

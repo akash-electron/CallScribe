@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: () -> Unit) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val normalSources = remember(context) { AudioSourceSupport.available(context) }
     val sources = normalSources + ShizukuSources.all
@@ -160,7 +162,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
         context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_PREPARE_AUDIO_TESTS))
         onDispose {
             stopPlayback()
-            if ((context as? Activity)?.isChangingConfigurations != true) {
+            if (activity?.isChangingConfigurations != true) {
                 AudioTestSession.end()
                 if (AudioTestSession.samples.value.values.any { it.result.outcome == AudioTestOutcome.RECORDING }) {
                     context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP_AUDIO_TEST))

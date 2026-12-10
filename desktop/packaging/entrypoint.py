@@ -22,7 +22,7 @@ if __name__ == "__main__":
         for name in ("webview", "pystray", "sounddevice", "soundcard", "faster_whisper",
                      "ctranslate2", "av", "tokenizers", "phonenumbers", "cryptography", "qrcode"):
             importlib.import_module(name)
-        for name in ("index.html", "app.js", "styles.css"):
+        for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css"):
             assert files("callscribe").joinpath("web", name).read_bytes(), name
         for name in ("ffmpeg", "ffprobe"):
             subprocess.run([str(bundled_bin / (name + (".exe" if sys.platform == "win32" else ""))),

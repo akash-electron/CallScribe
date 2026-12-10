@@ -109,6 +109,8 @@ class SummaryGenerator:
     def generate(self, transcript: str) -> SummaryResult:
         if not transcript.strip():
             return SummaryResult("_No speech detected._", True)
+        if self.config.summary_provider == "none":
+            return SummaryResult("_Transcript only. Enable summaries in Settings whenever you want._", False)
         chunks = chunk_transcript(transcript, self.config.chunk_chars)
         try:
             notes = [self.client.complete(_prompt(chunk)) for chunk in chunks]
@@ -122,7 +124,7 @@ class SummaryGenerator:
             return SummaryResult(
                 "_Summary pending: start Ollama (or configure the selected provider) and reprocess this note._",
                 False,
-                str(exc),
+                "Summary unavailable. Start your summary provider and check the selected model in Settings.",
             )
 
 

@@ -60,7 +60,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 Result.success()
             },
             onFailure = {
-                store.update(id) { it.copy(status = RecordingStatus.FAILED, error = "Upload failed. Verify the desktop pairing and network connection.") }
+                store.update(id) { it.copy(status = RecordingStatus.FAILED, error = applicationContext.getString(com.callscribe.app.R.string.upload_error)) }
                 if (runAttemptCount < 3) Result.retry() else Result.failure()
             }
         )

@@ -163,7 +163,7 @@ class PcmAacRecorder(
             }
             hasAudio = wroteAudio
         } catch (failure: Exception) {
-            error = failure.cause?.message ?: failure.message ?: failure.javaClass.simpleName
+            error = "This audio source is unavailable. Check microphone permission and try another audio source."
             hasAudio = false
         } finally {
             ready.countDown()
@@ -173,7 +173,7 @@ class PcmAacRecorder(
             runCatching { codec?.release() }
             if (muxerStarted) runCatching { muxer?.stop() }.onFailure {
                 hasAudio = false
-                error = it.message ?: "Could not finish audio file"
+                error = "Could not finish the audio file. Check free storage and try again."
             }
             runCatching { muxer?.release() }
             running.set(false)
