@@ -344,12 +344,13 @@ def test_retention_is_opt_in_keeps_notes_recent_audio_and_active_files(tmp_path)
 
 
 def test_javascript_renders_transcript_xss_as_escaped_text(http, tmp_path):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed; it is required to execute the bundled JavaScript renderer")
     path = note(tmp_path / "2026-12-10_12-00_Test.md", transcript="[00:00] You: <script>alert(1)</script>")
     status, body, _ = request(http.server_port, "GET", f"/api/calls/{path.stem}", headers={"X-CallScribe-UI": http.ui_secret})
     assert status == 200
     call = json.loads(body)
-    if not shutil.which("node"):
-        pytest.skip("Node is needed to execute the bundled JavaScript renderer")
     script = Path(__file__).parents[1] / "callscribe/web/app.js"
     harness = r'''
 const fs = require("fs"), vm = require("vm");
@@ -376,5 +377,7 @@ vm.runInContext('state.selected = "test"; state.view = "detail"; refreshDetail()
  if (html.includes("<script>alert(1)</script>") || !html.includes("&lt;script&gt;alert(1)&lt;/script&gt;")) process.exit(1);
 });
 '''
-    result = subprocess.run(["node", "-e", harness, str(script)], input=json.dumps(call), capture_output=True, text=True, timeout=5)
+    # Allow cold Node startup on hosted runners, especially Windows.
+    timeout = 60 if os.environ.get("CI") else 20
+    result = subprocess.run([node, "-e", harness, str(script)], input=json.dumps(call), capture_output=True, text=True, timeout=timeout)
     assert result.returncode == 0, result.stderr

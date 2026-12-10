@@ -25,6 +25,20 @@ def test_ram_recommendation_is_conservative(ram, model):
     assert platform_defaults.recommended_model(ram) == model
 
 
+@pytest.mark.parametrize("system", ["Darwin", "Windows", "Linux"])
+def test_native_memory_probe_type_error_uses_conservative_model(tmp_path, monkeypatch, system):
+    def unavailable(*_args):
+        raise TypeError("argument of type 'NoneType' is not iterable")
+
+    monkeypatch.setattr(platform_defaults.platform, "system", lambda: system)
+    monkeypatch.setattr(platform_defaults.ctypes, "CDLL", unavailable)
+    monkeypatch.setattr(platform_defaults.ctypes, "windll", SimpleNamespace(
+        kernel32=SimpleNamespace(GlobalMemoryStatusEx=unavailable)), raising=False)
+    monkeypatch.setattr(platform_defaults.os, "sysconf", unavailable, raising=False)
+    assert platform_defaults.memory_gb() == 0.0
+    assert Config(call_notes_dir=tmp_path, ui_language="en").model == "small"
+
+
 @pytest.mark.parametrize("system,relative", [("Darwin", "CallNotes"), ("Linux", "CallNotes"), ("Windows", "Redirected Documents/CallNotes")])
 def test_notes_folder_uses_os_default_and_windows_known_folder(tmp_path, monkeypatch, system, relative):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
@@ -205,9 +219,11 @@ def test_loopback_test_verifies_generated_tone_only_on_them(tmp_path, monkeypatc
     monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(play=play))
     monkeypatch.setattr(setup_audio, "_SoundDeviceCapture", Capture)
     monkeypatch.setattr(setup_audio, "_SoundcardLoopbackCapture", Capture)
+    # The mocked capture platform must not select native RAM/locale probes.
+    monkeypatch.setattr(platform_defaults, "memory_gb", lambda: 8)
     monkeypatch.setattr(setup_audio.platform, "system", lambda: system)
     cancel = SimpleNamespace(wait=lambda _: False, is_set=lambda: False)
-    config = Config(call_notes_dir=tmp_path, system_device=device)
+    config = Config(call_notes_dir=tmp_path, system_device=device, ui_language="en")
     assert setup_audio.test_system_audio(config, tmp_path, cancel)
     assert captures == [system]
     # Broadband background sound must not be accepted as a working tone route.

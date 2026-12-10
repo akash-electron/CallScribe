@@ -95,7 +95,9 @@ def memory_gb() -> float:
                 return status.total / 1024 ** 3
         else:
             return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3
-    except (AttributeError, OSError, ValueError):
+    except (AttributeError, OSError, TypeError, ValueError):
+        # Native loaders can raise TypeError for an unsupported or mocked OS,
+        # for example CDLL(None) on Windows. RAM detection is best effort.
         pass
     return 0.0  # Unknown memory uses the conservative recommendation.
 
