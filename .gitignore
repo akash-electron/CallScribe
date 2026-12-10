@@ -43,3 +43,4 @@ screenshots/
 .opencode/
 CLAUDE.md
 AGENTS.md
+!android/app/src/test/resources/desktop-test-cert.pem
