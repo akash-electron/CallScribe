@@ -60,10 +60,10 @@ def find_inno_compiler() -> Path:
 
 def windows_app_version() -> str:
     """Get the release tag supplied by Actions, with a local-build fallback."""
-    version = os.environ.get("CALLSCRIBE_APP_VERSION", "0.1.0").strip()
+    version = os.environ.get("CALLSCRIBE_APP_VERSION", "0.1.2").strip()
     if version.startswith("v") and len(version) > 1 and version[1].isdigit():
         version = version[1:]
-    return version or "0.1.0"
+    return version or "0.1.2"
 
 
 def build_windows_installer(bundle: Path, releases: Path) -> Path:
