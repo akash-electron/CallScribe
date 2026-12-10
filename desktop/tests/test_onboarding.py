@@ -129,7 +129,7 @@ def test_setup_endpoints_require_launch_secret_and_skip_disables_summaries(serve
 
 def test_single_setup_capture_blocks_settings_and_other_tasks(server, monkeypatch):
     entered, release = threading.Event(), threading.Event()
-    def microphone(_config, _cancel):
+    def microphone(_config, _cancel, on_level=None):
         entered.set()
         assert release.wait(3)
     monkeypatch.setattr(setup_audio, "request_microphone", microphone)
@@ -222,6 +222,7 @@ def test_loopback_test_verifies_generated_tone_only_on_them(tmp_path, monkeypatc
     # The mocked capture platform must not select native RAM/locale probes.
     monkeypatch.setattr(platform_defaults, "memory_gb", lambda: 8)
     monkeypatch.setattr(setup_audio.platform, "system", lambda: system)
+    monkeypatch.setattr(setup_audio, "mac_capture_modes", lambda: ())
     cancel = SimpleNamespace(wait=lambda _: False, is_set=lambda: False)
     config = Config(call_notes_dir=tmp_path, system_device=device, ui_language="en")
     assert setup_audio.test_system_audio(config, tmp_path, cancel)

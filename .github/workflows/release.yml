@@ -44,6 +44,12 @@ jobs:
       - name: Test
         working-directory: desktop
         run: python -m pytest -q
+      - name: Compile and check native macOS audio helper
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          swiftc -O -target "$(uname -m)-apple-macos13.0" desktop/native/callscribe-audiotap.swift -o "$RUNNER_TEMP/callscribe-audiotap"
+          "$RUNNER_TEMP/callscribe-audiotap" --check
       - name: Isolated app startup
         working-directory: desktop
         run: python -m callscribe app --headless --check

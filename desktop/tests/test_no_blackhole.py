@@ -12,6 +12,7 @@ from callscribe.config import Config
 
 def test_recorder_keeps_mic_when_system_audio_cannot_open(tmp_path, monkeypatch):
     monkeypatch.setattr(audio.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(audio, "mac_capture_modes", lambda: ())
 
     class FakeCapture:
         def __init__(self, sink, device, sample_rate, on_audio=None):

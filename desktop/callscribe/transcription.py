@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from array import array
+from contextlib import contextmanager
+import math
 from pathlib import Path
 import re
+import sys
+import tempfile
+import wave
 from typing import Any, Iterable, Iterator
 
 from .model_downloads import DownloadProgress, whisper_model_path
+from .cloud import OpenAICompatibleClient
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +119,63 @@ def merge_transcripts(
 format_transcript = merge_transcripts
 
 
+@dataclass(frozen=True, slots=True)
+class AudioLevel:
+    rms: float
+    peak: float
+
+    @property
+    def silent(self) -> bool:
+        return self.rms < 0.001 and self.peak < 0.01
+
+    @property
+    def quiet(self) -> bool:
+        return self.rms < 0.02
+
+
+def wav_level(path: str | Path) -> AudioLevel | None:
+    """Inspect PCM in bounded blocks, without loading Whisper or amplifying noise."""
+    try:
+        with wave.open(str(path), "rb") as source:
+            if source.getsampwidth() != 2:
+                return None
+            total = count = peak = 0
+            while data := source.readframes(8192):
+                samples = array("h", data)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                peak = max(peak, max((abs(value) for value in samples), default=0))
+                total += sum(value * value for value in samples)
+                count += len(samples)
+            return AudioLevel(math.sqrt(total / max(1, count)) / 32768, peak / 32768)
+    except (OSError, EOFError, wave.Error):
+        return None
+
+
+@contextmanager
+def prepared_audio(path: str | Path):
+    """Peak-normalize quiet speech by at most 20 dB; retain the original audio."""
+    level = wav_level(path)
+    if level is None or level.silent or not level.quiet or level.peak >= 0.5:
+        yield Path(path), level
+        return
+    gain = min(10.0, 0.8 / max(level.peak, 1e-12))
+    with tempfile.TemporaryDirectory(prefix="callscribe-normalize-") as directory:
+        normalized = Path(directory) / "speech.wav"
+        with wave.open(str(path), "rb") as source, wave.open(str(normalized), "wb") as output:
+            output.setparams(source.getparams())
+            while data := source.readframes(8192):
+                samples = array("h", data)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                scaled = array("h", (max(-32768, min(32767, round(value * gain))) for value in samples))
+                if sys.byteorder != "little":
+                    scaled.byteswap()
+                output.writeframes(scaled.tobytes())
+        normalized.chmod(0o600)
+        yield normalized, level
+
+
 def _split_long_line(line: str, max_chars: int) -> Iterator[str]:
     remaining = line
     while len(remaining) > max_chars:
@@ -167,7 +231,7 @@ class WhisperTranscriber:
     ) -> None:
         self.model_name = model_name
         self.fallback_model = fallback_model
-        self.language = language
+        self.language = "hi" if language == "hinglish" else language
         self._model = model
         self._model_factory = model_factory
         self.loaded_model_name: str | None = None
@@ -184,7 +248,9 @@ class WhisperTranscriber:
         try:
             path = whisper_model_path(name, self.download)
             self.download.update(status="loading", message=f"Loading Whisper {name}…")
-            model = WhisperModel(path, device="auto", compute_type="auto", local_files_only=True)
+            conservative = name in {"tiny", "base", "small"}
+            model = WhisperModel(path, device="cpu" if conservative else "auto",
+                                 compute_type="int8" if conservative else "auto", local_files_only=True)
             self.download.update(status="ready", message=f"Whisper {name} is ready.")
             return model
         except Exception:
@@ -205,17 +271,38 @@ class WhisperTranscriber:
         return self._model
 
     def transcribe_file(self, path: str | Path, channel: str = "Speaker") -> list[Segment]:
-        model = self._get_model()
-        kwargs: dict[str, Any] = {"vad_filter": False}
-        if self.language:
-            kwargs["language"] = self.language
-        result = model.transcribe(str(path), **kwargs)
-        segments = result[0] if isinstance(result, tuple) else result
-        return [
-            _coerce_segment(segment, channel)
-            for segment in segments
-            if str(getattr(segment, "text", "")).strip()
-        ]
+        with prepared_audio(path) as (source, level):
+            # Silence must never trigger model download/inference or invented text.
+            if level is not None and level.silent:
+                return []
+            model = self._get_model()
+            kwargs: dict[str, Any] = {
+                "task": "transcribe", "vad_filter": True,
+                "vad_parameters": {"min_silence_duration_ms": 500},
+                "condition_on_previous_text": False, "no_speech_threshold": 0.6,
+                "log_prob_threshold": -1.0, "compression_ratio_threshold": 2.4,
+            }
+            if self.language:
+                kwargs["language"] = self.language
+            result = model.transcribe(str(source), **kwargs)
+            segments, info = result if isinstance(result, tuple) else (result, None)
+            # Some compatible adapters still auto-detect despite an explicit hint.
+            # Retry uncertain/wrong-language output with the configured language.
+            if (self.language and info is not None and getattr(info, "language", self.language) != self.language
+                    and (getattr(info, "language_probability", 1.0) < 0.6 or (level and level.quiet))):
+                result = model.transcribe(str(source), **{**kwargs, "language": self.language})
+                segments = result[0] if isinstance(result, tuple) else result
+            output = []
+            for segment in segments:
+                value = segment if isinstance(segment, dict) else vars(segment) if hasattr(segment, "__dict__") else None
+                no_speech = float((value.get("no_speech_prob", 0) if value else getattr(segment, "no_speech_prob", 0)) or 0)
+                logprob = float((value.get("avg_logprob", 0) if value else getattr(segment, "avg_logprob", 0)) or 0)
+                if no_speech >= 0.6 or logprob < -1.0:
+                    continue
+                coerced = _coerce_segment(segment, channel)
+                if coerced.text.strip():
+                    output.append(coerced)
+            return output
 
     def transcribe_channels(self, you_path: str | Path | None, them_path: str | Path | None) -> list[Segment]:
         you = self.transcribe_file(you_path, "You") if you_path else []
@@ -223,9 +310,36 @@ class WhisperTranscriber:
         return merge_segments(you, them)
 
 
+class OpenAICompatibleTranscriber:
+    def __init__(self, base_url: str, model: str = "whisper-1", language: str | None = None, client: Any = None) -> None:
+        self.client = client or OpenAICompatibleClient(base_url, model)
+        self.language = "hi" if language == "hinglish" else language
+        self.loaded_model_name = model
+
+    def transcribe_file(self, path: str | Path, channel: str = "Speaker") -> list[Segment]:
+        level = wav_level(path)
+        if level is not None and level.silent:
+            return []
+        text = self.client.transcribe(path, self.language)
+        return [Segment(0, 0, text, channel)] if text.strip() else []
+
+    def transcribe_channels(self, you_path: str | Path | None, them_path: str | Path | None) -> list[Segment]:
+        you = self.transcribe_file(you_path, "You") if you_path else []
+        them = self.transcribe_file(them_path, "Them") if them_path else []
+        return merge_segments(you, them)
+
+
+def transcriber_for_config(config: Any) -> Any:
+    if getattr(config, "transcription_provider", "local") == "cloud":
+        return OpenAICompatibleTranscriber(config.openai_base_url, config.openai_transcription_model, config.language)
+    return WhisperTranscriber(config.model, config.fallback_model, config.language)
+
+
 __all__ = [
     "Segment",
     "WhisperTranscriber",
+    "OpenAICompatibleTranscriber",
+    "transcriber_for_config",
     "chunk_transcript",
     "format_timestamp",
     "format_transcript",

@@ -285,15 +285,39 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 self.controller.settings_changed(old)
             else:
                 from .summarizer import SummaryGenerator
-                from .transcription import WhisperTranscriber
+                from .transcription import transcriber_for_config
 
                 self.processor.config = self.config
                 if isinstance(self.processor, CallProcessor):
-                    if old.model != self.config.model:
-                        self.processor.transcriber = WhisperTranscriber(self.config.model, self.config.fallback_model, self.config.language)
+                    if (old.model, old.language, old.transcription_provider, old.openai_base_url, old.openai_transcription_model) != (
+                            self.config.model, self.config.language, self.config.transcription_provider, self.config.openai_base_url, self.config.openai_transcription_model):
+                        self.processor.transcriber = transcriber_for_config(self.config)
                     self.processor.summarizer = SummaryGenerator(self.config)
-            return {"settings": self.config.settings(), "restart_required": self.config.server_port not in {0, self.phone_port},
+            settings = self.config.settings()
+            return {"settings": settings, "restart_required": self.config.server_port not in {0, self.phone_port},
                     "active_port": self.phone_port}
+
+    def cloud_test(self, values: dict[str, Any]) -> dict[str, Any]:
+        from .cloud import OpenAICompatibleClient
+        from .credentials import save_key, validate_base_url
+
+        base_url = validate_base_url(str(values.get("base_url") or self.config.openai_base_url))
+        model = str(values.get("model") or self.config.openai_model)
+        supplied_key = values.get("api_key")
+        if supplied_key is not None and (not isinstance(supplied_key, str) or not supplied_key.strip()):
+            supplied_key = None
+        client = OpenAICompatibleClient(base_url, model, api_key=supplied_key)
+        result = client.test_connection(transcription_model=str(values.get("transcription_model") or self.config.openai_transcription_model))
+        if supplied_key:
+            save_key(base_url, supplied_key)
+        return {"ok": True, "models": result.get("models", []), "saved": bool(supplied_key),
+                "transcription_supported": result.get("transcription_supported", False)}
+
+    def cloud_remove_key(self, values: dict[str, Any]) -> dict[str, Any]:
+        from .credentials import remove_key, validate_base_url
+
+        remove_key(validate_base_url(str(values.get("base_url") or self.config.openai_base_url)))
+        return {"removed": True}
 
     def setup_action(self, values: dict[str, Any]) -> dict[str, Any]:
         with self.mutation_lock:
@@ -301,14 +325,20 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 raise RuntimeError("Stop recording and wait for processing before running setup.")
             action = values.get("action")
             if action == "task":
+                if "mic_device" in values:
+                    self.save_settings({"mic_device": values["mic_device"]})
                 return self.setup_wizard.start(values.get("kind"), self)
             if action == "models":
                 self.save_settings({key: values[key] for key in ("model", "ollama_model") if key in values})
                 return self.setup_wizard.snapshot()
+            if action == "summary":
+                self.save_settings({key: values[key] for key in ("summary_provider", "openai_base_url", "openai_model", "ollama_model") if key in values})
+                return self.setup_wizard.snapshot()
+            if action == "speech":
+                self.save_settings({"language": values.get("speech_language", "")})
+                return self.setup_wizard.snapshot()
             if action == "skip" and self.config.setup_step == "ollama":
                 self.save_settings({"summary_provider": "none"})
-            if action == "next" and self.config.setup_step == "ollama":
-                self.save_settings({"summary_provider": "ollama"})
             return self.setup_wizard.navigate(action, values.get("language"))
 
     def save_rules(self, value: dict[str, Any]) -> dict[str, Any]:
@@ -509,6 +539,9 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/diagnostics":
             self._json(200, {"ollama": diagnostics.ollama_status(self.app.config),
                              "loopback": diagnostics.loopback_status(self.app.config)})
+        elif path == "/api/audio/devices":
+            from .audio import list_input_devices
+            self._json(200, {"devices": list_input_devices(), "selected": self.app.config.mic_device})
         elif path == "/api/diagnostics/copy":
             self._json(200, {"text": diagnostics.safe_diagnostics(self.app)})
         elif path == "/api/setup":
@@ -633,6 +666,13 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                 self._json(200, self.app.save_settings(self._body_json()))
             elif path == "/api/settings/token/regenerate" and self.command == "POST":
                 self._json(200, self.app.save_settings({"upload_token": secrets.token_urlsafe(32)}))
+            elif path == "/api/cloud/test" and self.command == "POST":
+                self._json(200, self.app.cloud_test(self._body_json()))
+            elif path == "/api/cloud/key" and self.command in {"DELETE", "POST"}:
+                if self.command == "DELETE":
+                    self._json(200, self.app.cloud_remove_key(self._body_json()))
+                else:
+                    self._json(200, self.app.cloud_test(self._body_json()))
             elif path == "/api/models/ollama/pull" and self.command == "POST":
                 self._body_json()
                 self._json(202, self.app.ollama_pull.start(self.app.config.ollama_url, self.app.config.ollama_model))

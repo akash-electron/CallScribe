@@ -35,6 +35,10 @@ class Config:
     ollama_model: str = "qwen2.5:7b"
     ollama_url: str = "http://127.0.0.1:11434"
     claude_model: str = "claude-opus-5-5"
+    openai_base_url: str = ""
+    openai_model: str = "gpt-6.1-sol"
+    openai_transcription_model: str = "whisper-1"
+    transcription_provider: str = "local"
     chunk_chars: int = 12000
     # Bind on the LAN so the Android companion can reach the desktop. Set this
     # to 127.0.0.1 when the API should be desktop-only.
@@ -130,6 +134,10 @@ class Config:
             ollama_model=str(summary.get("ollama_model", "qwen2.5:7b")),
             ollama_url=str(summary.get("ollama_url", "http://127.0.0.1:11434")),
             claude_model=str(summary.get("claude_model", "claude-opus-5-5")),
+            openai_base_url=str(summary.get("openai_base_url", "")),
+            openai_model=str(summary.get("openai_model", "gpt-6.1-sol")),
+            openai_transcription_model=str(transcription.get("cloud_model", "whisper-1")),
+            transcription_provider=str(transcription.get("provider", "local")).lower(),
             chunk_chars=max(1, int(summary.get("chunk_chars", 12000))),
             server_host=str(server.get("host", "0.0.0.0")),
             server_port=int(server.get("port", 8765)),
@@ -208,10 +216,18 @@ sample_rate = 16000
     def settings(self) -> dict[str, Any]:
         """The editable window settings, using the same names as the config."""
 
+        from .credentials import has_key
         return {
             "model": self.model,
             "ollama_model": self.ollama_model,
             "summary_provider": self.summary_provider,
+            "openai_base_url": self.openai_base_url,
+            "openai_model": self.openai_model,
+            "openai_transcription_model": self.openai_transcription_model,
+            "transcription_provider": self.transcription_provider,
+            "language": self.language or "",
+            "mic_device": self.mic_device,
+            "api_key_present": has_key(self.openai_base_url) if self.openai_base_url else False,
             "call_notes_dir": str(self.call_notes_dir),
             "watch_folders": [str(path) for path in self.watch_folders],
             "server_port": self.server_port,
@@ -226,20 +242,36 @@ sample_rate = 16000
         """Validate an entire update before touching the config or filesystem."""
 
         errors: dict[str, str] = {}
-        unknown = values.keys() - self.settings().keys()
+        unknown = values.keys() - (self.settings().keys() - {"api_key_present"})
         for key in unknown:
             errors[key] = "Unknown setting."
         changes: dict[str, Any] = {}
-        for key in ("model", "ollama_model", "summary_provider"):
+        for key in ("model", "ollama_model", "summary_provider", "openai_base_url", "openai_model", "openai_transcription_model", "transcription_provider", "language"):
             if key not in values:
                 continue
             value = values[key]
-            if not isinstance(value, str) or not value.strip() or len(value) > 200 or any(ord(c) < 32 for c in value):
-                errors[key] = "Enter a non-empty model name." if key != "summary_provider" else "Choose ollama, claude or none."
-            elif key == "summary_provider" and value not in {"ollama", "claude", "none"}:
-                errors[key] = "Choose ollama, claude or none."
+            if not isinstance(value, str) or (not value.strip() and key not in {"language", "openai_base_url"}) or len(value) > 500 or any(ord(c) < 32 for c in value):
+                errors[key] = "Enter a non-empty value." if key not in {"summary_provider", "transcription_provider", "language"} else "Choose a supported option."
+            elif key == "summary_provider" and value not in {"ollama", "claude", "openai_compatible", "none"}:
+                errors[key] = "Choose Ollama, Cloud API, Claude or Transcript only."
+            elif key == "transcription_provider" and value not in {"local", "cloud"}:
+                errors[key] = "Choose local or cloud transcription."
+            elif key == "language" and value not in {"", "hi", "en", "hinglish"}:
+                errors[key] = "Choose Auto, Hindi, English or Hinglish."
+            elif key == "openai_base_url" and value:
+                from .credentials import validate_base_url
+                try:
+                    changes[key] = validate_base_url(value)
+                except ValueError as exc:
+                    errors[key] = str(exc)
             else:
-                changes[key] = value.strip()
+                changes[key] = (value.strip() or None) if key == "language" else value.strip()
+        if "mic_device" in values:
+            device = values["mic_device"]
+            if device is None or (type(device) is int and device >= 0) or (isinstance(device, str) and 0 < len(device) <= 200 and not any(ord(c) < 32 for c in device)):
+                changes["mic_device"] = device
+            else:
+                errors["mic_device"] = "Choose an available microphone."
         if "server_port" in values:
             port = values["server_port"]
             if type(port) is not int or not 1 <= port <= 65535:
@@ -290,6 +322,13 @@ sample_rate = 16000
                 paths = [folder(value, "watch_folders") for value in folders]
                 if all(path is not None for path in paths):
                     changes["watch_folders"] = list(dict.fromkeys(paths))
+        candidate_provider = changes.get("summary_provider", self.summary_provider)
+        candidate_transcription = changes.get("transcription_provider", self.transcription_provider)
+        candidate_base_url = changes.get("openai_base_url", self.openai_base_url)
+        if candidate_provider == "openai_compatible" and not candidate_base_url:
+            errors["openai_base_url"] = "Enter the Cloud API base URL before choosing Cloud API."
+        if candidate_transcription == "cloud" and not candidate_base_url:
+            errors["openai_base_url"] = "Enter the Cloud API base URL before choosing cloud transcription."
         if errors:
             raise SettingsValidationError(errors)
         # Keep the original config location even when the notes folder changes.
@@ -305,13 +344,16 @@ sample_rate = 16000
             "# CallScribe configuration", "[app]", f"name = {quote(self.app_name)}",
             f"call_notes_dir = {quote(str(self.call_notes_dir))}", "", "[transcription]",
             f"model = {quote(self.model)}", f"fallback_model = {quote(self.fallback_model)}",
+            f"provider = {quote(self.transcription_provider)}",
+            f"cloud_model = {quote(self.openai_transcription_model)}",
         ]
         if self.language:
             lines.append(f"language = {quote(self.language)}")
         lines += [
             "", "[summary]", f"provider = {quote(self.summary_provider)}",
             f"ollama_model = {quote(self.ollama_model)}", f"ollama_url = {quote(self.ollama_url)}",
-            f"claude_model = {quote(self.claude_model)}", f"chunk_chars = {self.chunk_chars}",
+            f"claude_model = {quote(self.claude_model)}", f"openai_base_url = {quote(self.openai_base_url)}",
+            f"openai_model = {quote(self.openai_model)}", f"chunk_chars = {self.chunk_chars}",
             "", "[server]", f"host = {quote(self.server_host)}", f"port = {self.server_port}",
             f"ui_port = {self.ui_port}", f"upload_max_mb = {self.upload_max_mb}",
             f"upload_rate_per_minute = {self.upload_rate_per_minute}",

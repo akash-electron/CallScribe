@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 from .config import Config
+from .audio import mac_capture_modes
 from .errors import friendly_error
 from .platform_defaults import memory_gb, recommended_model
 
@@ -38,7 +39,10 @@ class SetupWizard:
             return {"step": step, "index": STEPS.index(step), "steps": STEPS, "complete": self.config.setup_complete,
                     "language": self.config.ui_language, "skipped": list(self.config.setup_skipped),
                     "system": platform.system(), "ram_gb": round(memory_gb(), 1), "recommended_model": recommended_model(),
-                    "model": self.config.model, "ollama_model": self.config.ollama_model,
+                     "model": self.config.model, "ollama_model": self.config.ollama_model,
+                    "speech_language": self.config.language or "", "summary_provider": self.config.summary_provider,
+                    "openai_base_url": self.config.openai_base_url, "openai_model": self.config.openai_model,
+                    "native_system_audio": bool(mac_capture_modes()) if platform.system() == "Darwin" else False,
                     "task": task, "busy": self.busy}
 
     def navigate(self, action: str, language: str | None = None) -> dict[str, Any]:
@@ -52,6 +56,11 @@ class SetupWizard:
                 if language not in {"en", "hi"}:
                     raise ValueError("Choose English or Hindi.")
                 changes["ui_language"] = language
+                # Hindi/Hinglish is also a useful first-run speech default. A
+                # later Settings choice can return the transcription language
+                # to Auto by clearing it.
+                if not self.config.setup_complete and step == "language" and self.config.language is None:
+                    changes["language"] = "hi" if language == "hi" else None
             if action == "reopen":
                 changes.update(setup_step=STEPS[0], setup_complete=False)
             elif action == "back":
@@ -96,7 +105,11 @@ class SetupWizard:
         try:
             with tempfile.TemporaryDirectory(prefix="setup-", dir=config.working_dir) as directory:
                 if kind == "microphone":
-                    setup_audio.request_microphone(config, self.cancel)
+                    def update_level(level: float) -> None:
+                        with self._lock:
+                            self.task["level"] = round(level, 4)
+                    setup_audio.request_microphone(config, self.cancel, on_level=update_level)
+                    result["level"] = 0
                 elif kind == "system":
                     if not setup_audio.test_system_audio(config, Path(directory), self.cancel):
                         result = {"status": "error", "message": friendly_error(RuntimeError(), "system")}
@@ -105,10 +118,13 @@ class SetupWizard:
                     with server._processing_lock:
                         transcriber = server.processor.transcriber
                         if kind == "whisper":
+                            if not hasattr(transcriber, "_load"):
+                                raise RuntimeError("Local Whisper downloads are not needed for cloud transcription.")
                             transcriber._model = transcriber._load(config.model)
                             transcriber.loaded_model_name = config.model
                         else:
-                            transcriber._get_model()
+                            if hasattr(transcriber, "_get_model"):
+                                transcriber._get_model()
                             recorder = AudioRecorder(directory, config.sample_rate, config.mic_device, config.system_device)
                             try:
                                 recorder.start("Setup")

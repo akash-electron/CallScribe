@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A private, local call recorder and summarizer for macOS and Windows"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["cryptography>=51.0.1", "phonenumbers>=9.0.45", "python-multipart>=0.0.34"]
+dependencies = ["certifi>=2025.1.31", "cryptography>=51.0.1", "keyring>=25.6.0", "phonenumbers>=9.0.45", "python-multipart>=0.0.34"]
 
 [project.optional-dependencies]
 audio = ["sounddevice>=0.5.6", "soundcard>=0.4.6"]

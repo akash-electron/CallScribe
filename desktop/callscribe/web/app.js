@@ -262,13 +262,15 @@ async function diagnostics() {
   renderDownload("ollama", state.status?.downloads?.ollama);
   $("loopback-status").textContent = data.loopback.name + ": " + data.loopback.status;
   $("loopback-help").textContent = data.loopback.hint;
+  $("blackhole-link").hidden = data.loopback.blackhole_required === false || !navigator.userAgent.includes("Mac");
   const hints = [];
-  if (data.ollama.status !== "running" || !data.ollama.model_available) hints.push("Summaries need Ollama and the selected model. Your transcript is saved even when summaries are pending.");
+  if (state.summaryProvider === "ollama" && (data.ollama.status !== "running" || !data.ollama.model_available)) hints.push("Local summaries need Ollama and the selected model. Your transcript is saved even when summaries are pending.");
   if (data.loopback.status === "missing") hints.push("Set up system audio in Settings to capture the other person's voice.");
   $("home-setup").textContent = hints.join(" ");
 }
 function providerHint() {
-  $("provider-hint").textContent = $("summary_provider").value === "none" ? t("You can add summaries later in Settings. Skipping never sends transcript text to a provider.") : $("summary_provider").value === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : "Ollama keeps your summaries on this computer.";
+  const provider = $("summary_provider").value;
+  $("provider-hint").textContent = provider === "none" ? t("You can add summaries later in Settings. Skipping never sends transcript text to a provider.") : provider === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : provider === "openai_compatible" ? "Cloud API sends transcript text to the server you choose. API keys stay in the OS credential store." : "Ollama keeps your summaries on this computer.";
 }
 async function refreshPairing() {
   const pairing = await api("/api/pairing");
@@ -290,6 +292,8 @@ $("pairing-qr").addEventListener("error", () => { $("pairing-qr").hidden = true;
 async function openSettings() {
   showView("settings");
   const result = await api("/api/settings");
+  $("cloud_api_key").value = "";
+  state.summaryProvider = result.settings.summary_provider;
   for (const [key, value] of Object.entries(result.settings)) {
     const field = $("settings-form").elements.namedItem(key);
     if (!field) continue;
@@ -300,7 +304,17 @@ async function openSettings() {
   state.uploadMaxMB = result.settings.upload_max_mb;
   $("settings-error").hidden = true;
   $("save-status").textContent = result.restart_required ? `Restart CallScribe to use the saved port. Currently listening on ${result.active_port}.` : "";
-  await Promise.all([diagnostics(), refreshPairing(), loadRules()]);
+  await Promise.all([diagnostics(), refreshPairing(), loadRules(), loadAudioDevices()]);
+}
+function encodeDevice(value) { return value === null || value === undefined ? "null" : JSON.stringify(value); }
+function decodeDevice(value) { try { const parsed = JSON.parse(value); return parsed === null ? null : parsed; } catch (_) { return value; } }
+async function loadAudioDevices() {
+  const data = await api("/api/audio/devices");
+  const select = $("mic_device");
+  if (!select) return;
+  select.innerHTML = `<option value="null">Automatic (recommended)</option>` + data.devices.map((device) => `<option value="${escapeHTML(encodeDevice(device.id))}">${escapeHTML(device.name)}${device.bluetooth ? " · Bluetooth" : ""}</option>`).join("");
+  select.value = encodeDevice(data.selected);
+  if (![...select.options].some((option) => option.value === select.value)) select.value = "null";
 }
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -310,15 +324,19 @@ $("settings-form").addEventListener("submit", async (event) => {
   [...form.elements].forEach((field) => field.removeAttribute("aria-invalid"));
   $("save-settings").disabled = true; $("save-status").textContent = "Saving…";
   const values = {};
-  for (const key of ["model", "ollama_model", "summary_provider", "call_notes_dir", "upload_token"]) values[key] = form.elements.namedItem(key).value;
+  for (const key of ["model", "ollama_model", "summary_provider", "openai_base_url", "openai_model", "openai_transcription_model", "transcription_provider", "language", "call_notes_dir", "upload_token"]) values[key] = form.elements.namedItem(key).value;
+  values.mic_device = decodeDevice(form.elements.namedItem("mic_device").value);
   values.watch_folders = form.elements.watch_folders.value.split("\n").map((path) => path.trim()).filter(Boolean);
   values.server_port = Number(form.elements.server_port.value);
   values.auto_detect = form.elements.auto_detect.checked;
   for (const key of ["upload_max_mb", "upload_rate_per_minute", "audio_retention_days"]) values[key] = Number(form.elements.namedItem(key).value);
   try {
+    if ($("cloud_api_key").value) await testCloudConnection();
     const result = await api("/api/settings", { method: "PUT", body: JSON.stringify(values) });
+    state.summaryProvider = result.settings.summary_provider;
     $("save-status").textContent = result.restart_required ? `Saved. Restart CallScribe to use port ${values.server_port}. Current port: ${result.active_port}.` : "Settings saved.";
-    await Promise.all([refreshStatus(), loadCalls(), diagnostics(), refreshPairing()]);
+    $("cloud_api_key").value = "";
+    await Promise.all([refreshStatus(), loadCalls(), diagnostics(), refreshPairing(), loadAudioDevices()]);
   } catch (error) {
     $("save-status").textContent = "";
     $("settings-error").textContent = error.message;
@@ -356,6 +374,37 @@ $("home-button").addEventListener("click", () => showView("home"));
 $("settings-close").addEventListener("click", () => { if (state.selected) selectCall(state.selected).catch((error) => toast(error.message, true)); else showView("home"); });
 for (const id of ["settings-button", "ollama-chip", "loopback-chip"]) $(id).addEventListener("click", () => openSettings().catch((error) => toast(error.message, true)));
 $("summary_provider").addEventListener("change", providerHint);
+$("transcription_provider").addEventListener("change", providerHint);
+$("refresh-mics").addEventListener("click", () => loadAudioDevices().catch((error) => toast(error.message, true)));
+$("test-mic").addEventListener("click", async () => {
+  try {
+    await api("/api/setup", { method: "POST", body: JSON.stringify({ action: "task", kind: "microphone", mic_device: decodeDevice($("mic_device").value) }) });
+    $("mic-test-status").textContent = "Speak now. The meter is live for 8 seconds; no audio is saved.";
+  } catch (error) { $("mic-test-status").textContent = error.message; }
+});
+async function testCloudConnection(prefix = "") {
+  const field = (name) => $(prefix + name);
+  const status = field("cloud-status");
+  const key = field("cloud_api_key");
+  status.textContent = "Testing connection and optional transcription support…";
+  try {
+    const result = await api("/api/cloud/test", { method: "POST", body: JSON.stringify({ base_url: field("openai_base_url").value, model: field("openai_model").value, transcription_model: field("openai_transcription_model")?.value || "whisper-1", api_key: key.value }) });
+    status.textContent = "Connected. " + (result.saved ? "API key saved in the OS credential store. " : "") + (result.transcription_supported ? "Cloud transcription is available for the tested model." : "Cloud transcription was not verified; use Local Whisper or try another transcription model.");
+    return result;
+  } catch (error) { status.textContent = error.message; throw error; }
+  finally { key.value = ""; }
+}
+$("test-cloud").addEventListener("click", async () => {
+  const button = $("test-cloud"); button.disabled = true;
+  try {
+    await testCloudConnection();
+  } catch (_) { /* The field status contains the safe API error. */ }
+  finally { button.disabled = false; }
+});
+$("remove-cloud-key").addEventListener("click", async () => {
+  try { await api("/api/cloud/key", { method: "DELETE", body: JSON.stringify({ base_url: $("openai_base_url").value }) }); $("cloud_api_key").value = ""; $("cloud-status").textContent = "Cloud API key removed from the OS credential store."; }
+  catch (error) { $("cloud-status").textContent = error.message; }
+});
 $("check-status").addEventListener("click", async () => { $("check-status").disabled = true; try { await diagnostics(); } catch (error) { toast(error.message, true); } finally { $("check-status").disabled = false; } });
 $("ollama-pull").addEventListener("click", async () => {
   $("ollama-pull").disabled = true;
@@ -444,5 +493,5 @@ async function pollDiagnostics() {
   setTimeout(pollDiagnostics, 15000);
 }
 loadRules().catch((error) => toast(error.message, true));
-api("/api/settings").then((data) => { state.uploadMaxMB = data.settings.upload_max_mb; }).catch(() => {});
+api("/api/settings").then((data) => { state.uploadMaxMB = data.settings.upload_max_mb; state.summaryProvider = data.settings.summary_provider; }).catch(() => {});
 pollStatus(); pollLibrary(); pollDiagnostics();

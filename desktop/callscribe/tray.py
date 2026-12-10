@@ -43,6 +43,8 @@ class TrayApp:
             self.config.sample_rate,
             self.config.mic_device,
             self.config.system_device,
+            app_name=self.config.app_name,
+            on_warning=lambda message: notify("CallScribe", message),
         )
         self.processor = CallProcessor(self.config)
         self.http_server = make_server(self.config, self.processor, controller=self)
@@ -120,12 +122,16 @@ class TrayApp:
 
     def settings_changed(self, previous: Config) -> None:
         from .summarizer import SummaryGenerator
-        from .transcription import WhisperTranscriber
+        from .transcription import transcriber_for_config
 
-        if previous.model != self.config.model:
-            self.processor.transcriber = WhisperTranscriber(self.config.model, self.config.fallback_model, self.config.language)
+        if (previous.model, previous.language, previous.transcription_provider, previous.openai_base_url, previous.openai_transcription_model) != (
+                self.config.model, self.config.language, self.config.transcription_provider, self.config.openai_base_url, self.config.openai_transcription_model):
+            self.processor.transcriber = transcriber_for_config(self.config)
         self.processor.summarizer = SummaryGenerator(self.config)
         self.recorder.output_dir = self.config.working_dir
+        self.recorder.mic_device = self.config.mic_device
+        self.recorder.system_device = self.config.system_device
+        self.recorder.app_name = self.config.app_name
         configure_logging(self.config.call_notes_dir)
         self.set_auto_detect(self.config.auto_detect)
         if self._icon:

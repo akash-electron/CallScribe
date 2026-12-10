@@ -42,8 +42,13 @@ def loopback_status(config: Config) -> dict[str, Any]:
         except Exception:
             pass
         return {"name": "WASAPI loopback", "status": "missing", "hint": hint}
-    hint = ("Install BlackHole 2ch from https://existential.audio/blackhole/. In Audio MIDI Setup, create a "
-            "Multi-Output Device with your speakers/headphones and BlackHole, then select it as system output.")
+    from .audio import mac_capture_modes, _MacHelperCapture
+    modes = mac_capture_modes() if platform.system() == "Darwin" else ()
+    if modes:
+        return {"name": "Native app audio", "status": "found" if _MacHelperCapture.helper_path() else "missing",
+                "blackhole_required": False,
+                "hint": "Allow System Audio Recording for CallScribe. Native app audio works with speakers, wired earphones and Bluetooth; no routing driver is needed. Screen Recording is requested only for the app-audio fallback."}
+    hint = "Install BlackHole 2ch and create a Multi-Output Device in Audio MIDI Setup on older macOS."
     try:
         import sounddevice as sd
 
@@ -55,10 +60,10 @@ def loopback_status(config: Config) -> dict[str, Any]:
             if (configured is None and "blackhole" in device["name"].lower()) or configured == index or (
                 isinstance(configured, str) and configured.casefold() in device["name"].casefold()
             ):
-                return {"name": "BlackHole / loopback", "status": "found", "device": device["name"], "hint": hint}
+                return {"name": "Native capture / BlackHole fallback", "status": "found", "device": device["name"], "hint": hint}
     except Exception:
         pass
-    return {"name": "BlackHole / loopback", "status": "missing", "hint": hint}
+    return {"name": "Native capture / BlackHole fallback", "status": "missing", "hint": hint}
 
 
 def get_lan_ip() -> str:
@@ -122,7 +127,7 @@ def safe_diagnostics(server: Any) -> str:
     return "\n".join((
         f"CallScribe {__version__}", f"OS: {system} {release.group() if release else 'unknown'}",
         f"Python: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
-        "Devices: default microphone; " + ("WASAPI loopback" if system == "Windows" else "BlackHole 2ch" if system == "Darwin" else "configured loopback"),
+        "Devices: selected microphone; " + ("WASAPI process/endpoint loopback" if system == "Windows" else "native app audio / loopback fallback" if system == "Darwin" else "configured loopback"),
         f"Microphone permission: {mic}", f"Caller-title permission: {titles}",
         "System audio: " + ("found" if loopback.get("status") == "found" else "missing"),
         "Ollama: " + ("running" if ollama.get("status") == "running" else "unavailable"),

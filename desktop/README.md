@@ -1,7 +1,7 @@
 # CallScribe Desktop
 
 CallScribe is a private, local call recorder and note generator for macOS and
-Windows. Audio stays on the computer. Transcription uses
+Windows. Audio stays on the computer by default. Transcription uses
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper), and summaries use
 Ollama by default.
 
@@ -18,9 +18,9 @@ callscribe app
 ```
 
 The first launch opens a resumable English/Hindi setup wizard. It requests
-microphone access only after your click, guides BlackHole/WASAPI setup and tests
+microphone access only after your click, guides native app audio/WASAPI setup and tests
 the Them channel with a tone, recommends a Whisper model from physical RAM,
-offers resumable downloads and optional Ollama summaries, then shows the transcript
+offers resumable downloads, Ollama/cloud/transcript-only choices, then shows the transcript
 of a temporary 10-second recording. Reopen it and copy a report without personal
 data in Settings. See the [English/Hindi installation guide](../README.md#download).
 Tests never download a model and never access a microphone.
@@ -35,14 +35,25 @@ needs the `audio` extra and the setup below.
 
 ## macOS setup
 
-1. Install [BlackHole 2ch](https://existential.audio/blackhole/) and restart
-   audio applications.
-2. In **Audio MIDI Setup**, create a Multi-Output Device containing your normal
-   speakers/headphones and **BlackHole 2ch**. Select it as system output.
-3. Set `system_device = "BlackHole 2ch"` in `~/CallNotes/config.toml` if it is
-   not detected automatically.
-4. Install ffmpeg (for example, `brew install ffmpeg`).
-5. Install Ollama, then run:
+1. On **macOS 14.4+**, allow **System Audio Recording** when CallScribe asks.
+   CallScribe captures the selected call app's process audio, including its audio
+   subprocesses, with speakers, wired earphones or Bluetooth earbuds. No routing
+   driver is required. If process taps fail, **ScreenCaptureKit** captures only
+   that app's audio (macOS 13+); this fallback needs Screen Recording permission.
+   Screen frames are never registered as output or saved.
+2. **BlackHole is the last fallback**, including on older macOS. Install
+   [BlackHole 2ch](https://existential.audio/blackhole/), create a Multi-Output Device
+   with your speakers/headphones in Audio MIDI Setup, enable drift correction,
+   and select that output. Configure `system_device` only if needed.
+3. In **Settings → Microphone**, choose Automatic or a specific mic, then use
+   **Test microphone (8 seconds)** to see its live level. Automatic prefers the
+   built-in Mac mic when the default input is Bluetooth; explicitly selecting
+   earbuds uses their microphone. Native-rate input reopens on device/format
+   changes and persistent silence. On macOS 15+, a silent Bluetooth mic also
+   tries ScreenCaptureKit microphone capture before showing the warning.
+4. Source installs need ffmpeg (for example, `brew install ffmpeg`); packaged apps
+   include it and the dependency-free Swift audio helper.
+5. For free local summaries, install Ollama, then run:
 
    ```bash
    ollama pull qwen2.5:7b
@@ -51,9 +62,14 @@ needs the `audio` extra and the setup below.
 6. Grant microphone access to the terminal or packaged app in **System
    Settings → Privacy & Security → Microphone**.
 
-If BlackHole or Windows loopback cannot open, recording continues with **You**
+If native audio and its fallbacks or Windows loopback cannot open, recording continues with **You**
 only. A notification, the status bar and Home show the warning. Saved notes
-retain it, and transcription processes only the microphone channel. Automatic
+retain it, and transcription processes only the microphone channel. A mic that
+remains below about −60 dBFS after recovery also creates a visible warning in the
+note. Quiet speech is normalized with at most 20 dB gain; silent PCM skips Whisper,
+which uses VAD, no previous-text conditioning and no-speech/log-probability filters.
+Choose Auto, Hindi, English or Hinglish; Hindi/Hinglish uses a Hindi speech hint,
+never translation. Automatic
 detection errors appear in Home and notifications (at most once per minute),
 with diagnostics in `~/CallNotes/callscribe.log` (512 KB, two rotated backups).
 
@@ -78,6 +94,12 @@ PyInstaller creates a self-contained app in `dist/pyinstaller/macOS-arm64/CallSc
 FFmpeg/ffprobe and `web/` assets. It never bundles a Whisper model or a user's cache,
 configuration, TLS identity, recordings or notes. No Python installation or checkout
 is needed at runtime. The old development bundle `dist/CallScribe.app` is not overwritten.
+
+For an isolated build, add `--build-root /absolute/path/to/scratch`. The builder
+compiles `native/callscribe-audiotap.swift` with `swiftc -O`, targeting macOS 13,
+and bundles the executable in `Contents/Resources/callscribe-audiotap` with the
+native credential backend. Both CI and macOS release jobs compile/check the helper.
+Its `--check` exits without accessing devices or requesting permissions.
 
 Release files go to `dist/releases/`: Mac architecture-specific `.zip` and `.dmg`,
 or `CallScribe-Windows-Setup.exe` plus `CallScribe-Windows.zip` (onedir). The Windows
@@ -116,8 +138,12 @@ available standard `macos-15` ARM and `macos-15-intel` runners for two Mac downl
 2. Grant microphone access to CallScribe and the calling application in
    **Settings → Privacy & security → Microphone**.
 3. Install the optional audio dependencies shown above. CallScribe uses the
-   default microphone for **You** and WASAPI speaker loopback through
-   `soundcard` for **Them**.
+   default **communications** capture endpoint for **You**, following device
+   changes. For **Them**, it prefers WASAPI **process-tree loopback** on Windows
+   versions supporting that activation API (build 20348+), falling back to the
+   default render endpoint on older/unsupported versions. Endpoint changes,
+   including a Bluetooth headset becoming default, reopen capture. The setup
+   tone checks render-endpoint loopback; real app capture still needs a call test.
 4. Install Ollama and run `ollama pull qwen2.5:7b`.
 
 ## Run
@@ -196,6 +222,28 @@ The window includes:
   Settings detects Ollama, explains installation/startup, and offers **Pull model**
   for the saved model, with streamed progress and retryable errors. Downloads are
   explicit and do not start recording.
+
+### Optional cloud summaries and transcription
+
+Choose **Cloud API (OpenAI-compatible)** in Settings or the wizard to send
+transcripts to a server you choose. The base URL starts empty; for example
+`https://api.openai.com/v1`, plus the model name your provider gives you.
+Enter the API key in the password field and choose **Test connection**, or save
+Settings. Keys go only to **macOS Keychain / Windows Credential Manager** via
+`keyring`; no config, environment-variable or file fallback is used. **Remove key**
+disables future requests immediately, including from existing provider objects.
+URLs require HTTPS (loopback HTTP is allowed for local gateways/tests), contain
+no credentials/query, and redirects are rejected to protect credentials/audio.
+
+The connection test lists models or requests a tiny completion and probes
+`/audio/transcriptions` using one second of generated silence. It never reads
+a recording for this check. Supported cloud transcription is a separate opt-in
+in Settings; specify its model (default `whisper-1`). Actual audio then goes to
+that server. Local Whisper remains the default, using `small` int8 below 16 GB RAM.
+Cloud summaries use the same Hindi/Hinglish-friendly six-section prompt and
+chunk/merge path as Ollama, with bounded timeouts and retry/backoff. The full
+transcript stays saved when a summary fails. Existing notes' **Re-summarise**
+button uses the selected provider without transcribing or changing retained audio.
 
 The interface follows the OS light/dark theme. Selecting **Claude** in Settings
 uses the existing optional `claude` extra and `ANTHROPIC_API_KEY`; this sends

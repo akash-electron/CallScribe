@@ -183,9 +183,11 @@ def test_settings_save_validates_and_round_trips_all_values(server, tmp_path):
     assert status == 200
     assert data["restart_required"]
     assert data["active_port"] == server.server_port
-    assert data["settings"] == settings
+    assert {key: data["settings"][key] for key in settings} == settings
+    assert data["settings"] == server.config.settings()
     loaded = Config.load(original_config)
-    assert loaded.settings() == settings
+    assert {key: loaded.settings()[key] for key in settings} == settings
+    assert loaded.settings() == server.config.settings()
     assert loaded.language == "hi"
     assert loaded.system_device == "BlackHole 2ch"
     assert loaded.sample_rate == 22050

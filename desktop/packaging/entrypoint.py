@@ -17,11 +17,14 @@ def bundle_check() -> None:
     # initializes Windows COM, and pystray selects a platform GUI backend. Verify
     # their bundled modules through the importer without executing those imports.
     for name in ("callscribe", "faster_whisper", "ctranslate2", "av", "tokenizers",
-                 "phonenumbers", "cryptography", "qrcode"):
+                 "phonenumbers", "cryptography", "qrcode", "keyring"):
         importlib.import_module(name)
     for name in ("webview", "pystray", "sounddevice", "soundcard"):
         if find_spec(name) is None:
             raise ImportError(f"Missing bundled module: {name}")
+    backend = "keyring.backends.macOS" if sys.platform == "darwin" else "keyring.backends.Windows"
+    if find_spec(backend) is None:
+        raise ImportError(f"Missing native credential backend: {backend}")
     for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css"):
         if not files("callscribe").joinpath("web", name).read_bytes():
             raise RuntimeError(f"Empty bundled web asset: {name}")
@@ -35,6 +38,10 @@ def bundle_check() -> None:
     for path in data:
         if not path.is_file() or not path.stat().st_size:
             raise RuntimeError(f"Missing or empty bundled file: {path.relative_to(root)}")
+    if sys.platform == "darwin":
+        helper = root / "callscribe-audiotap"
+        if not helper.is_file() or not os.access(helper, os.X_OK):
+            raise RuntimeError("Missing executable bundled macOS audio helper: callscribe-audiotap")
     print("CallScribe bundle dependencies, web assets and data OK", flush=True)
 
 

@@ -1,4 +1,4 @@
-"""Local summary providers (Ollama by default, optional Anthropic)."""
+"""Summary providers (Ollama by default, optional cloud providers)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 from urllib import error, request
 
 from .config import Config
+from .cloud import OpenAICompatibleClient
 from .transcription import chunk_transcript
 
 
@@ -23,6 +24,7 @@ SUMMARY_SECTIONS = (
 
 SUMMARY_INSTRUCTION = """You are making private call notes. Use only information present in the transcript.
 Never invent, omit, or merge away details. Keep names, numbers, dates, amounts, and deadlines exact.
+Answer in the language used by the transcript, including natural Hindi/Hinglish when that is how people spoke.
 Return Markdown with exactly these sections:
 ## Short summary
 ## What I was asked to do
@@ -104,6 +106,8 @@ class SummaryGenerator:
     def _make_client(self) -> Any:
         if self.config.summary_provider == "claude":
             return ClaudeClient(self.config.claude_model)
+        if self.config.summary_provider == "openai_compatible":
+            return OpenAICompatibleClient(self.config.openai_base_url, self.config.openai_model)
         return OllamaClient(self.config.ollama_url, self.config.ollama_model)
 
     def generate(self, transcript: str) -> SummaryResult:
@@ -128,4 +132,4 @@ class SummaryGenerator:
             )
 
 
-__all__ = ["ClaudeClient", "OllamaClient", "SummaryGenerator", "SummaryResult", "SUMMARY_SECTIONS"]
+__all__ = ["ClaudeClient", "OllamaClient", "OpenAICompatibleClient", "SummaryGenerator", "SummaryResult", "SUMMARY_SECTIONS"]

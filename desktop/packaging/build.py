@@ -21,6 +21,21 @@ def run(*args: str) -> None:
     subprocess.run(args, check=True)
 
 
+def build_mac_audio_helper(project: Path, arch: str, output: Path | None = None) -> Path:
+    """Compile the dependency-free process-tap/SCKit helper before PyInstaller."""
+    source = project / "native" / "callscribe-audiotap.swift"
+    output = output or project / "native" / "callscribe-audiotap"
+    if not source.is_file():
+        raise RuntimeError(f"Missing macOS audio helper source: {source}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    run("swiftc", "-O", "-target", f"{arch}-apple-macos13.0",
+        "-framework", "CoreAudio", "-framework", "AudioToolbox", "-framework", "ScreenCaptureKit",
+        "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "Foundation",
+        str(source), "-o", str(output))
+    output.chmod(0o755)
+    return output
+
+
 def find_inno_compiler() -> Path:
     """Return ISCC.exe from the environment, PATH, or a standard install path."""
     candidates: list[Path] = []
@@ -83,18 +98,22 @@ def build_windows_installer(bundle: Path, releases: Path) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--window-check", action="store_true", help="verify the native window too (needs a desktop session)")
+    parser.add_argument("--build-root", type=Path, help="put all build and release outputs in this isolated directory")
     args = parser.parse_args()
     system = platform.system()
     if system not in {"Darwin", "Windows"}:
         parser.error("Build on macOS or Windows; PyInstaller does not cross-compile.")
     arch = {"AMD64": "x86_64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
     project = Path(__file__).resolve().parents[1]
+    build_root = args.build_root.expanduser().resolve() if args.build_root else project
     target = ("macOS-" + arch) if system == "Darwin" else "Windows"
-    work = project / "build/pyinstaller" / target
-    output = project / "dist/pyinstaller" / target
-    releases = project / "dist/releases"
+    work = build_root / "build/pyinstaller" / target
+    output = build_root / "dist/pyinstaller" / target
+    releases = build_root / "dist/releases"
     work.mkdir(parents=True, exist_ok=True)
     releases.mkdir(parents=True, exist_ok=True)
+
+    helper = build_mac_audio_helper(project, arch, work / "callscribe-audiotap") if system == "Darwin" else None
 
     from PIL import Image, ImageDraw
 
@@ -106,6 +125,8 @@ def main() -> None:
     icon = work / ("CallScribe.icns" if system == "Darwin" else "CallScribe.ico")
     image.save(icon)
     env = {**os.environ, "CALLSCRIBE_ICON": str(icon), "CALLSCRIBE_BUILD_ARCH": arch}
+    if helper:
+        env["CALLSCRIBE_AUDIO_HELPER"] = str(helper)
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--workpath", str(work), "--distpath", str(output),
                     str(project / "packaging/callscribe.spec")], env=env, check=True)

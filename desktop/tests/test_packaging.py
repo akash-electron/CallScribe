@@ -75,6 +75,10 @@ def frozen_check(tmp_path, monkeypatch):
         path = bundle / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"bundled data")
+    if sys.platform == "darwin":
+        helper = bundle / "callscribe-audiotap"
+        helper.write_bytes(b"bundled executable")
+        helper.chmod(0o755)
     # Exercise the real launcher without native GUI/audio imports in a unit-test
     # environment, where transcription/packaging extras need not be installed.
     for name in ("faster_whisper", "ctranslate2", "av", "tokenizers", "phonenumbers", "cryptography", "qrcode"):
@@ -156,3 +160,12 @@ def test_bundle_check_missing_native_module_fails(frozen_check, monkeypatch, cap
         runpy.run_path(str(PACKAGING / "entrypoint.py"), run_name="__main__")
     assert exit_info.value.code == 1
     assert "Missing bundled module: webview" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS bundle payload")
+def test_bundle_check_requires_executable_audio_helper(frozen_check, capsys):
+    (frozen_check / "callscribe-audiotap").chmod(0o600)
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(PACKAGING / "entrypoint.py"), run_name="__main__")
+    assert result.value.code == 1
+    assert "audio helper" in capsys.readouterr().err

@@ -9,6 +9,11 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 project = Path(SPECPATH).parent
 datas = collect_data_files("callscribe", includes=["web/*"])
 binaries = []
+if sys.platform == "darwin":
+    helper = Path(os.environ.get("CALLSCRIBE_AUDIO_HELPER", str(project / "native" / "callscribe-audiotap")))
+    if not helper.is_file():
+        raise SystemExit("Compile native/callscribe-audiotap.swift before packaging.")
+    binaries.append((str(helper), "."))
 hiddenimports = []
 for package in ("faster_whisper", "ctranslate2", "av", "tokenizers", "soundcard", "qrcode", "phonenumbers"):
     datas += collect_data_files(package)
@@ -24,9 +29,9 @@ for program in ("ffmpeg", "ffprobe"):
     binaries.append((path, "bin"))
 
 if sys.platform == "darwin":
-    hiddenimports += ["webview.platforms.cocoa", "pystray._darwin", "Quartz"]
+    hiddenimports += ["webview.platforms.cocoa", "pystray._darwin", "Quartz", "keyring.backends.macOS"]
 else:
-    hiddenimports += ["webview.platforms.winforms", "pystray._win32"]
+    hiddenimports += ["webview.platforms.winforms", "pystray._win32", "keyring.backends.Windows"]
 
 a = Analysis(
     [str(Path(SPECPATH) / "entrypoint.py")],
@@ -56,8 +61,9 @@ if sys.platform == "darwin":
             "CFBundleShortVersionString": "0.1.0",
             "CFBundleVersion": "1",
             "NSHighResolutionCapable": True,
-            "NSMicrophoneUsageDescription": "CallScribe records your side of calls after you choose to record.",
-            "NSScreenCaptureUsageDescription": "CallScribe reads caller names from call window titles when you enable contact rules.",
+             "NSMicrophoneUsageDescription": "CallScribe records your side of calls after you choose to record.",
+             "NSAudioCaptureUsageDescription": "CallScribe captures the selected calling app audio after you choose to record.",
+              "NSScreenCaptureUsageDescription": "CallScribe captures only calling-app audio as a fallback and reads caller window titles when you enable contact rules. No screen images are saved.",
             "LSUIElement": False,
         },
     )

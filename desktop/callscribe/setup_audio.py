@@ -7,17 +7,23 @@ import platform
 import threading
 import wave
 
-from .audio import _SoundcardLoopbackCapture, _SoundDeviceCapture, _WavSink
+from .audio import (_SoundcardLoopbackCapture, _SoundDeviceCapture, _WavSink,
+                    _MacSystemCapture, _WindowsCapture, choose_mic_device, _level, mac_capture_modes)
 from .config import Config
 
 
-def request_microphone(config: Config, cancel: threading.Event) -> None:
-    import sounddevice as sd
-
-    # Opening an input triggers the native permission request on macOS. On
-    # Windows a denied stream gives the Settings recovery instructions.
-    with sd.RawInputStream(device=config.mic_device, samplerate=config.sample_rate, channels=1, dtype="int16"):
-        cancel.wait(0.3)
+def request_microphone(config: Config, cancel: threading.Event, on_level=None) -> None:
+    class Discard:
+        def write(self, _data): pass
+    callback = lambda data: on_level(_level(data)) if on_level else None
+    capture = (_WindowsCapture(Discard(), config.sample_rate, microphone=True, on_audio=callback)
+               if platform.system() == "Windows" and config.mic_device is None else
+               _SoundDeviceCapture(Discard(), choose_mic_device(config.mic_device), config.sample_rate, callback))
+    try:
+        capture.start()
+        cancel.wait(8)
+    finally:
+        capture.stop()
 
 
 def test_system_audio(config: Config, directory: Path, cancel: threading.Event) -> bool:
@@ -26,7 +32,9 @@ def test_system_audio(config: Config, directory: Path, cancel: threading.Event) 
 
     path = directory / "them.wav"
     sink = _WavSink(path, config.sample_rate)
-    capture = (_SoundcardLoopbackCapture(sink, config.sample_rate) if platform.system() == "Windows" and config.system_device is None
+    capture = (_MacSystemCapture(sink, "CallScribe setup", config.sample_rate, config.system_device)
+               if platform.system() == "Darwin" and mac_capture_modes() else
+               _SoundcardLoopbackCapture(sink, config.sample_rate) if platform.system() == "Windows" and config.system_device is None
                else _SoundDeviceCapture(sink, config.system_device if config.system_device is not None else "BlackHole 2ch", config.sample_rate))
     try:
         capture.start()

@@ -16,7 +16,7 @@ from .notes import audio_duration, split_markdown, write_metadata, read_metadata
 from .notifications import notify
 from .privacy import private_copy, private_dir, private_file
 from .summarizer import SummaryGenerator
-from .transcription import Segment, WhisperTranscriber, merge_segments, merge_transcripts
+from .transcription import Segment, WhisperTranscriber, merge_segments, merge_transcripts, transcriber_for_config
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,9 +47,7 @@ class CallProcessor:
     ) -> None:
         self.config = config
         self.config.ensure_dirs()
-        self.transcriber = transcriber or WhisperTranscriber(
-            config.model, config.fallback_model, config.language
-        )
+        self.transcriber = transcriber or transcriber_for_config(config)
         self.summarizer = summarizer or SummaryGenerator(config)
         self.ffmpeg = ffmpeg
         self.notify = notify_fn
