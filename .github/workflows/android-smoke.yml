@@ -50,7 +50,7 @@ jobs:
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Launch release APK on API 34 emulator
-        uses: ReactiveCircus/android-emulator-runner@ed009f5318f15b1cf93a191b856c4f1748a2d4c1 # v2.38.0
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: google_apis
