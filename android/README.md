@@ -135,6 +135,17 @@ rejects paths inside the repository (including symlink targets), and refuses to
 overwrite an existing file. **Back up the key and password; every future update
 must use this same key.** Never commit a key or credentials.
 
+The helper checks `keytool -help` and uses the first working tool in this order:
+`$JAVA_HOME/bin/keytool`, Android Studio's bundled JDK at
+`/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool`, Homebrew
+OpenJDK at `/opt/homebrew/opt/openjdk/bin/keytool` then
+`/usr/local/opt/openjdk/bin/keytool`, the JDK returned by
+`/usr/libexec/java_home -v '17+'`, then `keytool` on `PATH`. This skips macOS's
+`/usr/bin/keytool` shim when no system Java runtime is installed. If none works,
+install a JDK 17 or newer (for example, `brew install openjdk`) or Android Studio,
+or set `JAVA_HOME` to an existing JDK; the helper exits with an install hint before
+creating any directories or a keystore.
+
 Signed local builds read `CALLSCRIBE_KEYSTORE_PATH`, `CALLSCRIBE_KEYSTORE_PASSWORD`,
 `CALLSCRIBE_KEY_ALIAS` and `CALLSCRIBE_KEY_PASSWORD` from the environment. Alternatively,
 create this owner-only file outside git at `~/CallScribe-keys/keystore.properties`:
