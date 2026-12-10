@@ -19,12 +19,13 @@ import kotlin.coroutines.resumeWithException
 
 data class ShellCaptureStatus(
     val started: Boolean, val running: Boolean, val hasAudio: Boolean, val source: Int,
-    val peak: Int, val themPeak: Int, val elapsedMs: Long, val error: String?, val remoteMeterAvailable: Boolean
+    val peak: Int, val themPeak: Int, val elapsedMs: Long, val error: String?, val remoteMeterAvailable: Boolean,
+    val level: Int = 0
 ) {
     companion object {
         fun from(bundle: Bundle) = ShellCaptureStatus(
             bundle.getBoolean("started"), bundle.getBoolean("running"), bundle.getBoolean("hasAudio"), bundle.getInt("source", -1),
-            bundle.getInt("peak"), bundle.getInt("themPeak"), bundle.getLong("elapsedMs"), bundle.getString("error"), bundle.getBoolean("remoteMeterAvailable")
+            bundle.getInt("peak"), bundle.getInt("themPeak"), bundle.getLong("elapsedMs"), bundle.getString("error"), bundle.getBoolean("remoteMeterAvailable"), bundle.getInt("level")
         )
     }
 }

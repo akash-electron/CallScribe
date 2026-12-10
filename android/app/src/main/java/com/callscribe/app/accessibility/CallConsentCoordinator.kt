@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.callscribe.app.R
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.CallRecordingGate
 import com.callscribe.app.core.CallerIdentity
@@ -62,7 +63,7 @@ object CallConsentCoordinator {
         if (id in timeouts) return
         val rules = call.rules
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Call recording consent", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.consent_channel), NotificationManager.IMPORTANCE_HIGH))
         fun action(decision: RuleDecision): PendingIntent = PendingIntent.getBroadcast(context, 0,
             Intent(context, CallDecisionReceiver::class.java)
                 .setData(Uri.parse("callscribe://consent/$id/${decision.name}"))
@@ -70,10 +71,11 @@ object CallConsentCoordinator {
                 .putExtra(CallDecisionReceiver.EXTRA_APP, call.app.name),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Record this call?")
-            .setContentText("Choose Record or Skip. Default: ${rules.askDefault.name.lowercase()} after ${rules.askSeconds} seconds.")
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(context.getString(R.string.consent_title))
+            .setContentText(context.getString(R.string.consent_message, context.getString(if (rules.askDefault == RuleDecision.RECORD) R.string.consent_record else R.string.consent_skip), rules.askSeconds))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setAutoCancel(true).addAction(0, "Record", action(RuleDecision.RECORD)).addAction(0, "Skip", action(RuleDecision.SKIP)).build())
+            .setAutoCancel(true).addAction(0, context.getString(R.string.consent_record), action(RuleDecision.RECORD))
+            .addAction(0, context.getString(R.string.consent_skip), action(RuleDecision.SKIP)).build())
         val timeout = Runnable {
             cancelNotification(context, id)
             gate.expire(call.app, id, SystemClock.elapsedRealtime())?.let { startIfReady(context, it) }
@@ -114,10 +116,10 @@ object CallConsentCoordinator {
         } catch (_: RuntimeException) {
             gate.end(start.app)
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Call recording consent", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.consent_channel), NotificationManager.IMPORTANCE_HIGH))
             manager.notify(start.id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Recording could not start")
-                .setContentText("Open CallScribe, check microphone permission and start recording manually.")
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(context.getString(R.string.record_start_failed_title))
+                .setContentText(context.getString(R.string.record_start_failed_help))
                 .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, com.callscribe.app.MainActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
         }

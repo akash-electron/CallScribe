@@ -86,6 +86,38 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            buildFeatures.resValues = true
+            resValue("string", "debug_app_name", "CallScribe Dev")
+
+            // The main FileProvider authority is fixed to the release ID. A generated
+            // debug-only overlay keeps both apps installable without changing release.
+            val debugManifest = layout.buildDirectory.file("generated/onboardingDebug/AndroidManifest.xml")
+            val generateOnboardingDebugManifest = tasks.register("generateOnboardingDebugManifest") {
+                outputs.file(debugManifest)
+                doLast {
+                    debugManifest.get().asFile.apply {
+                        parentFile.mkdirs()
+                        writeText("""
+                            <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                                xmlns:tools="http://schemas.android.com/tools">
+                                <application android:label="@string/debug_app_name" tools:replace="android:label">
+                                    <provider android:name="androidx.core.content.FileProvider"
+                                        android:authorities="${'$'}{applicationId}.fileprovider"
+                                        tools:replace="android:authorities" />
+                                </application>
+                            </manifest>
+                        """.trimIndent())
+                    }
+                }
+            }
+            sourceSets.getByName("debug").manifest.srcFile(debugManifest)
+            tasks.matching { it.name == "processDebugMainManifest" }.configureEach {
+                dependsOn(generateOnboardingDebugManifest)
+            }
+        }
         release {
             // Temporary launch-safety workaround: the minified release crashes
             // at startup with No ActivityResultRegistryOwner. The proper R8

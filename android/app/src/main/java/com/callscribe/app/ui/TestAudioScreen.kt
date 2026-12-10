@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,12 +74,25 @@ import com.callscribe.app.recording.AudioSourceSupport
 import com.callscribe.app.recording.AudioTestSample
 import com.callscribe.app.recording.AudioTestSession
 import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.R
 import kotlinx.coroutines.delay
+
+internal data class AudioTestUiState(
+    val sources: List<Int> = listOf(AudioSources.VOICE_RECOGNITION), val callType: CallType = CallType.PHONE,
+    val samples: Map<Int, AudioTestSample> = emptyMap(), val connected: Boolean = false,
+    val selectedSource: Int = AudioSources.VOICE_RECOGNITION, val speakerOffConfirmed: Boolean = false,
+    val micGranted: Boolean = true, val recording: Boolean = false,
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    val recommendation: AudioTestRecommendation = AudioTestRecommendation.KeepTesting,
+    val pendingSource: Int? = null, val playingSource: Int? = null, val playbackErrors: Map<Int, String> = emptyMap()
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: () -> Unit) {
     val context = LocalContext.current
+    val playError = stringResource(R.string.test_play_error)
+    val startError = stringResource(R.string.test_start_error)
     val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val normalSources = remember(context) { AudioSourceSupport.available(context) }
@@ -128,7 +142,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
             nextPlayer.setOnPreparedListener { prepared ->
                 if (player === prepared) {
                     runCatching { prepared.start() }.onFailure {
-                        playbackErrors = playbackErrors + (source to "Could not play this test. Record this source again.")
+                        playbackErrors = playbackErrors + (source to playError)
                         stopPlayback()
                     }
                 }
@@ -141,14 +155,14 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
             }
             nextPlayer.setOnErrorListener { failed, _, _ ->
                 if (player === failed) {
-                    playbackErrors = playbackErrors + (source to "Could not play this test. Record this source again.")
+                    playbackErrors = playbackErrors + (source to playError)
                     stopPlayback()
                 }
                 true
             }
             nextPlayer.prepareAsync()
         } catch (_: Exception) {
-            playbackErrors = playbackErrors + (source to "Could not play this test. Record this source again.")
+            playbackErrors = playbackErrors + (source to playError)
             stopPlayback()
         }
     }
@@ -188,14 +202,45 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
         delay(12_000)
         if (pendingSource == source) {
             pendingSource = null
-            playbackErrors = playbackErrors + (source to "Recording did not start. Check microphone and Shizuku permissions, then try again.")
+            playbackErrors = playbackErrors + (source to startError)
         }
     }
 
+    TestAudioPage(AudioTestUiState(sources, callType, samples, connected, selectedSource, speakerOffConfirmed, micGranted,
+        recording, shizukuStatus, recommendation, pendingSource, playingSource, playbackErrors), onBack, onShizukuSetup,
+        onCallType = { type ->
+            stopPlayback(); AudioTestSession.selectCallType(type); callType = type; settings.testCallType = type
+            selectedSource = settings.preferredSource(type); playbackErrors = emptyMap()
+        }, onDetection = { openCallDetectionSettings(activity ?: context) },
+        onMicrophone = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
+        onSpeakerOff = { speakerOffConfirmed = !speakerOffConfirmed },
+        onEnableSpeaker = { settings.autoSpeaker = true; onBack() },
+        onRecord = { source ->
+            stopPlayback(); playbackErrors = playbackErrors - source
+            pendingPreviousFile = samples[source]?.filePath; pendingSource = source
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java)
+                    .setAction(RecordingService.ACTION_START_AUDIO_TEST).putExtra(RecordingService.EXTRA_SOURCE, source)
+                    .putExtra(RecordingService.EXTRA_CALL_TYPE, callType.name)
+                    .putExtra(RecordingService.EXTRA_SPEAKER_OFF_CONFIRMED, speakerOffConfirmed))
+            } catch (_: RuntimeException) {
+                pendingSource = null; playbackErrors = playbackErrors + (source to startError)
+            }
+        }, onPlay = ::play,
+        onMark = { source, audible ->
+            AudioTestSession.markOtherSide(source, audible)
+            val updated = AudioTestDecision.recommend(reviewedSources, AudioTestSession.samples.value.values.map { it.result }, if (audible) source else selectedSource)
+            if (updated is AudioTestRecommendation.SpeakerNotNeeded) { settings.saveSpeakerFreeSource(updated.source, callType); selectedSource = updated.source }
+        }, onSelect = { source -> selectedSource = source; settings.saveSpeakerFreeSource(source, callType) })
+}
+
+@Composable
+internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onShizukuSetup: () -> Unit = {},
+                           onCallType: (CallType) -> Unit = {}, onDetection: () -> Unit = {}, onMicrophone: () -> Unit = {},
+                           onSpeakerOff: () -> Unit = {}, onEnableSpeaker: () -> Unit = {}, onRecord: (Int) -> Unit = {},
+                           onPlay: (Int) -> Unit = {}, onMark: (Int, Boolean) -> Unit = { _, _ -> }, onSelect: (Int) -> Unit = {}) = with(state) {
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Test audio sources") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-        })
+        AppBar(stringResource(R.string.test_audio), onBack)
     }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -203,57 +248,50 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Text("Compare during a call", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Auto-speaker is off for these tests. Tell the other person you are recording, keep Speaker off in the call app, and both speak during each 4-second test. Play each result here before marking it.", Modifier.padding(top = 8.dp))
-                Text("An existing recording stops when you open this screen. Test clips stay on this phone.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.test_compare), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.test_compare_help), Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.test_private_help), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
             item {
-                Card(Modifier.fillMaxWidth()) {
+                GroupCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Choose the call type", fontWeight = FontWeight.SemiBold)
-                        Text("The best source is saved separately for each call type. Manual recording uses the type selected here.", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.test_call_type), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.test_call_type_help), style = MaterialTheme.typography.bodySmall)
                         CallType.entries.forEach { type ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                                 selected = type == callType, enabled = !recording, role = Role.RadioButton,
-                                onClick = {
-                                    stopPlayback()
-                                    AudioTestSession.selectCallType(type)
-                                    callType = type
-                                    settings.testCallType = type
-                                    selectedSource = settings.preferredSource(type)
-                                    playbackErrors = emptyMap()
-                                }
+                                onClick = { onCallType(type) }
                             ), verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = type == callType, onClick = null, enabled = !recording)
-                                Text(type.label, Modifier.padding(start = 8.dp))
+                                Text(callTypeLabel(type), Modifier.padding(start = 8.dp))
                             }
                         }
-                        Text(shizukuStatus.label, style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onShizukuSetup, enabled = !recording) { Text("Shizuku setup and permission") }
+                        Text(shizukuLabel(shizukuStatus), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = onShizukuSetup, enabled = !recording) { Text(stringResource(R.string.test_shizuku_setup)) }
                     }
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                GroupCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (connected) "Call detection connected" else "Connect call detection first", fontWeight = FontWeight.SemiBold)
-                        Text("Keep CallScribe enabled in Accessibility during recording. Some phones need this to capture the other side.", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(if (connected) R.string.test_detection_connected else R.string.test_detection_missing), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.test_detection_help), style = MaterialTheme.typography.bodySmall)
                         if (!connected) {
-                            OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable call detection") }
+                            OutlinedButton(onClick = onDetection) { Text(stringResource(R.string.enable_detection)) }
                         }
                         if (!micGranted) {
-                            Text("Microphone permission is required to record a test.", color = MaterialTheme.colorScheme.error)
-                            OutlinedButton(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
+                            Text(stringResource(R.string.test_mic_required), color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(onClick = onMicrophone) { Text(stringResource(R.string.test_allow_mic)) }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                                 selected = speakerOffConfirmed, enabled = !recording, role = Role.Checkbox,
-                                onClick = { speakerOffConfirmed = !speakerOffConfirmed }
+                                onClick = onSpeakerOff
                             ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(checked = speakerOffConfirmed, onCheckedChange = null, enabled = !recording)
-                            Text("Speaker is off during these tests", Modifier.padding(start = 8.dp))
+                            Text(stringResource(R.string.test_speaker_off), Modifier.padding(start = 8.dp))
                         }
                     }
                 }
@@ -263,19 +301,19 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
                     is AudioTestRecommendation.SpeakerNotNeeded -> {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Speaker not needed on this phone", fontWeight = FontWeight.Bold)
-                                Text("Saved for ${callType.label.lowercase()}: ${AudioSources.name(recommendation.source)}. Auto-speaker stays off.")
+                                Text(stringResource(R.string.test_speaker_not_needed), fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.test_source_saved, callTypeLabel(callType), stringResource(AudioSourceSupport.label(recommendation.source))))
                             }
                         }
                     }
-                    AudioTestRecommendation.KeepTesting -> Text("Mark “Other side audible” only when you can hear both of you. Compare the sources below; a working source is saved automatically.", style = MaterialTheme.typography.bodyMedium)
+                    AudioTestRecommendation.KeepTesting -> Text(stringResource(R.string.test_keep_testing), style = MaterialTheme.typography.bodyMedium)
                     AudioTestRecommendation.OfferAutoSpeaker -> {
-                        Card {
+                        GroupCard {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("No source captured the other side", fontWeight = FontWeight.Bold)
-                                Text("You can try auto-speaker. Others nearby can hear the call")
-                                Button(enabled = !recording, onClick = { settings.autoSpeaker = true; onBack() }) { Text("Enable auto-speaker") }
-                                Text("It stays off unless you choose to enable it.", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.test_no_source), fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.test_speaker_offer))
+                                Button(enabled = !recording, onClick = onEnableSpeaker) { Text(stringResource(R.string.test_enable_speaker)) }
+                                Text(stringResource(R.string.test_speaker_choice), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -292,46 +330,18 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
                     canRecord = micGranted && speakerOffConfirmed && !recording &&
                         if (ShizukuSources.isShizuku(source)) shizukuStatus == ShizukuStatus.READY && ShizukuSources.supported(source, android.os.Build.VERSION.SDK_INT) else connected,
                     unavailableReason = if (ShizukuSources.isShizuku(source)) {
-                        if (!ShizukuSources.supported(source, android.os.Build.VERSION.SDK_INT)) "Requires Android 13 or later."
-                        else if (shizukuStatus != ShizukuStatus.READY) "${shizukuStatus.label}. Complete Shizuku setup to test."
+                         if (!ShizukuSources.supported(source, android.os.Build.VERSION.SDK_INT)) stringResource(R.string.test_requires_android13)
+                         else if (shizukuStatus != ShizukuStatus.READY) stringResource(R.string.test_shizuku_missing, shizukuLabel(shizukuStatus))
                         else null
                     } else null,
                     playbackError = playbackErrors[source],
-                    onRecord = {
-                        stopPlayback()
-                        playbackErrors = playbackErrors - source
-                        pendingPreviousFile = samples[source]?.filePath
-                        pendingSource = source
-                        try {
-                            ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java)
-                                .setAction(RecordingService.ACTION_START_AUDIO_TEST)
-                                .putExtra(RecordingService.EXTRA_SOURCE, source)
-                                .putExtra(RecordingService.EXTRA_CALL_TYPE, callType.name)
-                                .putExtra(RecordingService.EXTRA_SPEAKER_OFF_CONFIRMED, speakerOffConfirmed))
-                        } catch (_: RuntimeException) {
-                            pendingSource = null
-                            playbackErrors = playbackErrors + (source to "Could not start recording. Check microphone permission and try again.")
-                        }
-                    },
-                    onPlay = { play(source) },
-                    onMark = { audible ->
-                        AudioTestSession.markOtherSide(source, audible)
-                        val updated = AudioTestDecision.recommend(reviewedSources, AudioTestSession.samples.value.values.map { it.result }, if (audible) source else selectedSource)
-                        if (updated is AudioTestRecommendation.SpeakerNotNeeded) {
-                            settings.saveSpeakerFreeSource(updated.source, callType)
-                            selectedSource = updated.source
-                        }
-                    },
-                    onSelect = {
-                        selectedSource = source
-                        settings.saveSpeakerFreeSource(source, callType)
-                    }
+                    onRecord = { onRecord(source) }, onPlay = { onPlay(source) },
+                    onMark = { onMark(source, it) }, onSelect = { onSelect(source) }
                 )
             }
             item {
                 Text(
-                    if (AudioSources.UNPROCESSED in sources) "Unprocessed audio is supported and included in these tests."
-                    else "Unprocessed audio is not reported as supported by this phone, so it is not offered.",
+                    stringResource(if (AudioSources.UNPROCESSED in sources) R.string.test_unprocessed_supported else R.string.test_unprocessed_unsupported),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -340,7 +350,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
 }
 
 @Composable
-private fun AudioSourceCard(
+internal fun AudioSourceCard(
     source: Int,
     sample: AudioTestSample?,
     selected: Boolean,
@@ -357,50 +367,55 @@ private fun AudioSourceCard(
 ) {
     val outcome = sample?.result?.outcome
     val playable = sample != null && outcome !in setOf(AudioTestOutcome.RECORDING, AudioTestOutcome.FAILED, AudioTestOutcome.INTERRUPTED)
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    )) {
+    GroupCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(AudioSources.name(source), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (ShizukuSources.isShizuku(source)) Text(ShizukuSources.description(source), style = MaterialTheme.typography.bodySmall)
+            val sourceName = stringResource(AudioSourceSupport.label(source))
+            Text(sourceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (ShizukuSources.isShizuku(source)) Text(stringResource(when (source) {
+                ShizukuSources.VOICE_CALL -> R.string.source_voice_call_help
+                ShizukuSources.UPLINK_DOWNLINK -> R.string.source_voice_downlink_help
+                else -> R.string.source_remote_submix_help
+            }), style = MaterialTheme.typography.bodySmall)
             unavailableReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (selected) Text("Saved source", style = MaterialTheme.typography.labelMedium)
-            Text(when (outcome) {
-                AudioTestOutcome.RECORDING -> "Recording for 4 seconds… both speak now."
-                AudioTestOutcome.NEEDS_REVIEW -> if (sample?.playedToEnd == true) "Mark what you heard below." else "Play the whole test, then mark what you heard."
-                AudioTestOutcome.OTHER_SIDE_AUDIBLE -> "Both sides audible with speaker off"
-                AudioTestOutcome.OTHER_SIDE_MISSING -> "Other side missing with speaker off"
-                AudioTestOutcome.FAILED -> sample?.error ?: "Test failed. Try this source again."
-                AudioTestOutcome.INTERRUPTED -> "Test interrupted. Record this source again."
-                null -> "Not tested yet"
-            }, style = MaterialTheme.typography.bodyMedium)
+            if (selected) Text(stringResource(R.string.test_saved_source), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(when (outcome) {
+                AudioTestOutcome.RECORDING -> R.string.test_recording
+                AudioTestOutcome.NEEDS_REVIEW -> if (sample?.playedToEnd == true) R.string.test_mark_review else R.string.test_play_first
+                AudioTestOutcome.OTHER_SIDE_AUDIBLE -> R.string.test_both_audible
+                AudioTestOutcome.OTHER_SIDE_MISSING -> R.string.test_other_missing
+                AudioTestOutcome.FAILED -> R.string.test_failed
+                AudioTestOutcome.INTERRUPTED -> R.string.test_interrupted
+                null -> R.string.test_not_tested
+            }), style = MaterialTheme.typography.bodyMedium)
             if (sample != null && outcome != AudioTestOutcome.RECORDING && ShizukuSources.isShizuku(source)) {
-                Text("Peak: ${sample.peak} / 32768 · Them: ${sample.themPeak} / 32768", style = MaterialTheme.typography.bodySmall)
-                if (!sample.remoteMeterAvailable) Text("This phone did not expose a separate downlink meter. Automatic recording will fall back after 5 seconds; compare the other shell sources.", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.test_peaks, sample.peak, sample.themPeak), style = MaterialTheme.typography.bodySmall)
+                if (!sample.remoteMeterAvailable) Text(stringResource(R.string.test_no_remote_meter), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRecord, enabled = canRecord, modifier = Modifier.weight(1f).semantics { contentDescription = "Record ${AudioSources.name(source)} test" }) {
-                    Text(if (isRecordingSource) "Recording…" else "Record 4s")
+                val recordLabel = stringResource(R.string.test_record_description, sourceName)
+                val playbackLabel = stringResource(if (playing) R.string.test_stop_description else R.string.test_play_description, sourceName)
+                OutlinedButton(onClick = onRecord, enabled = canRecord, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = recordLabel }) {
+                    Text(stringResource(if (isRecordingSource) R.string.test_recording_short else R.string.test_record_4s))
                 }
-                OutlinedButton(onClick = onPlay, enabled = playable && !recording && sample?.filePath?.isNotBlank() == true, modifier = Modifier.weight(1f).semantics { contentDescription = if (playing) "Stop ${AudioSources.name(source)} playback" else "Play ${AudioSources.name(source)} test" }) {
-                    Text(if (playing) "Stop playback" else "Play")
+                OutlinedButton(onClick = onPlay, enabled = playable && !recording && sample?.filePath?.isNotBlank() == true, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = playbackLabel }) {
+                    Text(stringResource(if (playing) R.string.test_stop_playback else R.string.play_audio))
                 }
             }
             playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            if (playable && sample?.filePath?.isBlank() == true) Text("Test audio deleted. Record again to replay; your review is kept.", style = MaterialTheme.typography.bodySmall)
+            if (playable && sample?.filePath?.isBlank() == true) Text(stringResource(R.string.test_audio_deleted), style = MaterialTheme.typography.bodySmall)
             if (playable) {
                 val canMark = sample?.playedToEnd == true && !recording
-                listOf(true to "Other side audible", false to "Other side missing").forEach { (audible, label) ->
+                listOf(true to R.string.test_audible, false to R.string.test_missing).forEach { (audible, label) ->
                     val checked = outcome == if (audible) AudioTestOutcome.OTHER_SIDE_AUDIBLE else AudioTestOutcome.OTHER_SIDE_MISSING
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = checked, enabled = canMark, role = Role.RadioButton, onClick = { onMark(audible) }),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(selected = checked, onClick = null, enabled = canMark)
-                        Text(label, Modifier.padding(start = 8.dp), color = if (canMark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(label), Modifier.padding(start = 8.dp), color = if (canMark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (!selected && outcome == AudioTestOutcome.OTHER_SIDE_AUDIBLE) TextButton(onClick = onSelect, enabled = !recording) { Text("Use this source") }
+                if (!selected && outcome == AudioTestOutcome.OTHER_SIDE_AUDIBLE) TextButton(onClick = onSelect, enabled = !recording) { Text(stringResource(R.string.test_use_source)) }
             }
         }
     }

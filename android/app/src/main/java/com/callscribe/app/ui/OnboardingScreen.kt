@@ -1,122 +1,200 @@
 package com.callscribe.app.ui
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.callscribe.app.core.OnboardingStatus
+import com.callscribe.app.ui.theme.AppSpacing
+import com.callscribe.app.ui.theme.AppRadii
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.R
 import com.callscribe.app.data.AppSettings
+import kotlinx.coroutines.launch
 
 @Composable
 fun LanguagePicker() {
     val change = LocalLanguageChange.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.ui_language), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = { change("en") }, modifier = Modifier.fillMaxWidth()) { Text("English") }
-        OutlinedButton(onClick = { change("hi") }, modifier = Modifier.fillMaxWidth()) { Text("हिन्दी") }
+        OutlinedButton(onClick = { change("en") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.language_english)) }
+        OutlinedButton(onClick = { change("hi") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.language_hindi)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
+    val resources = LocalResources.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val shortHeight = with(LocalDensity.current) { windowSize.height.toDp() < 480.dp }
+    // Old saved wizard steps all resume at the new checklist.
+    var step by rememberSaveable { mutableIntStateOf(if (settings.setupStep == 0) 0 else 1) }
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val shizuku = rememberShizukuController()
+    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
+    var refresh by remember { mutableIntStateOf(0) }
+    val status = rememberOnboardingStatus(settings, shizukuStatus, refresh) { item ->
+        scope.launch { snackbar.showSnackbar(resources.getString(R.string.setup_granted_feedback, resources.getString(setupItemTitle(item)))) }
+    }
+    fun move(value: Int) { step = value; settings.setupStep = value }
+    BackHandler(enabled = detail != null || step > 0) {
+        if (detail != null) detail = null else move(step - 1)
+    }
+    if (detail == "shizuku") {
+        ShizukuSetupScreen(onBack = { detail = null }, onTest = { detail = "audio_sources" })
+        return
+    }
+    if (detail == "audio_sources") {
+        TestAudioScreen(settings, onBack = { detail = "shizuku" }, onShizukuSetup = { detail = "shizuku" })
+        return
+    }
+    if (detail == "desktop") {
+        Scaffold(topBar = {
+            AppBar(stringResource(R.string.setup_desktop), onBack = { detail = null })
+        }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                DesktopPairingCard(settings, onPaired = { detail = null })
+                TextButton(onClick = { detail = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
+            }
+        }
+        return
+    }
+    OnboardingPage(step, status, shortHeight, snackbar, onBack = { move(step - 1) },
+        onContinue = { if (step >= 2) onDone() else move(step + 1) }, onLater = onDone,
+        checklist = {
+            setupChecklist(status, settings, shizuku, onRefresh = { refresh++ },
+                onShizukuGuide = { detail = "shizuku" }, onDesktop = { detail = "desktop" })
+        })
+}
+
+@Composable
+internal fun OnboardingPage(step: Int, status: OnboardingStatus, shortHeight: Boolean = false,
+                            snackbar: SnackbarHostState = remember { SnackbarHostState() }, onBack: () -> Unit = {},
+                            onContinue: () -> Unit = {}, onLater: () -> Unit = {},
+                            checklist: LazyListScope.() -> Unit = {}, recordingTest: @Composable () -> Unit = { OnboardingRecordingTest() }) {
+    Scaffold(topBar = { AppBar(onBack = if (step >= 2) onBack else null, actions = { SetupOverflowMenu() }) },
+        bottomBar = {
+            if (!shortHeight) Surface(color = MaterialTheme.colorScheme.background) {
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AppSpacing.page).padding(top = AppSpacing.small),
+                    contentAlignment = Alignment.Center) {
+                    SetupActions(step, status, onContinue, onLater)
+                }
+            }
+        }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = AppSpacing.page),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.large)) {
+            if (step == 0) {
+                item {
+                    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                        Text(stringResource(R.string.setup_intro))
+                        LanguagePicker()
+                    }
+                }
+            } else if (step == 1) {
+                item {
+                    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                            Text(stringResource(R.string.setup_checklist_title), style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier.semantics { heading() })
+                            Text(stringResource(R.string.setup_continue_hint, status.requiredCount), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        SetupProgress(status.grantedRequiredCount, status.requiredCount, status.progress)
+                    }
+                }
+                checklist()
+            } else {
+                item { recordingTest() }
+            }
+            if (shortHeight) item {
+                SetupActions(step, status, onContinue, onLater)
+            }
+        }
+        }
     }
 }
 
 @Composable
-fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit, onTest: () -> Unit) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current
-    var step by rememberSaveable { mutableIntStateOf(settings.setupStep) }
-    var guide by rememberSaveable { mutableStateOf(false) }
-    var permissionRefresh by remember { mutableIntStateOf(0) }
-    val permissions = buildList {
-        add(Manifest.permission.RECORD_AUDIO); add(Manifest.permission.READ_PHONE_STATE); add(Manifest.permission.READ_CALL_LOG)
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+private fun SetupProgress(done: Int, required: Int, fraction: Float, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.setup_required_progress, done, required), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(stringResource(R.string.setup_required), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val progress by animateFloatAsState(fraction, label = "setup progress")
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(AppRadii.pill)),
+            color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionRefresh++ }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) permissionRefresh++ }
-        lifecycle.lifecycle.addObserver(observer)
-        onDispose { lifecycle.lifecycle.removeObserver(observer) }
-    }
-    fun move(value: Int) { step = value.coerceIn(0, 4); settings.setupStep = step }
-    BackHandler(enabled = step > 0 && !guide) { move(step - 1) }
-    if (guide) {
-        ShizukuSetupScreen(onBack = { guide = false }, onTest = { guide = false; onTest() })
-        return
-    }
-    val titles = listOf(R.string.ui_language, R.string.permissions, R.string.background_recording, R.string.desktop_connection, R.string.shizuku_setup)
-    Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.setup_step, step + 1, titles.size))
-            LinearProgressIndicator(progress = { (step + 1f) / titles.size }, modifier = Modifier.fillMaxWidth())
-            Text(stringResource(titles[step]), style = MaterialTheme.typography.titleLarge)
-            when (step) {
-                0 -> { Text(stringResource(R.string.setup_intro)); LanguagePicker() }
-                1 -> {
-                    Text(stringResource(R.string.permissions_help))
-                    permissions.forEach { permission ->
-                        val label = when (permission) {
-                            Manifest.permission.RECORD_AUDIO -> R.string.permission_microphone
-                            Manifest.permission.READ_PHONE_STATE -> R.string.permission_phone
-                            Manifest.permission.READ_CALL_LOG -> R.string.permission_caller
-                            else -> R.string.permission_notifications
-                        }
-                        val granted = remember(permission, permissionRefresh, context) { ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED }
-                        Text(stringResource(R.string.permission_status, stringResource(label), stringResource(if (granted) R.string.ready else R.string.not_granted)))
-                    }
-                    Button(onClick = { launcher.launch(permissions.toTypedArray()) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.allow_permissions)) }
-                    OutlinedButton(onClick = { openSetupSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.enable_detection)) }
-                    OutlinedButton(onClick = {
-                        openSetupSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
-                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_info)) }
-                    Text(stringResource(R.string.accessibility_restricted_help))
-                    Text(stringResource(R.string.permission_denied_help))
-                }
-                2 -> BatteryGuidance()
-                3 -> DesktopPairingCard(settings)
-                4 -> {
-                    Text(stringResource(R.string.shizuku_optional))
-                    OutlinedButton(onClick = { guide = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_guide)) }
-                    Text(stringResource(R.string.recording_limitations))
-                }
-            }
-            if (step > 0) TextButton(onClick = { move(step - 1) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.back)) }
-            Button(onClick = { if (step == 4) onDone() else move(step + 1) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (step == 4) R.string.finish_setup else R.string.continue_setup))
-            }
-            TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setup_later)) }
-            TextButton(onClick = { copyDiagnostics(context) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.copy_diagnostics)) }
+}
+
+@Composable
+private fun SetupActions(step: Int, status: OnboardingStatus, onContinue: () -> Unit, onLater: () -> Unit) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+        val remaining = status.requiredCount - status.grantedRequiredCount
+        val title = if (step == 1 && remaining > 0) stringResource(R.string.continue_remaining, remaining)
+            else stringResource(if (step >= 2) R.string.finish_setup else R.string.continue_setup)
+        PrimaryButton(title, onContinue, enabled = step != 1 || status.canContinue, modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.setup_later), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

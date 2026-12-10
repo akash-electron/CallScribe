@@ -98,6 +98,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
         putBoolean("hasAudio", capture?.hasAudio == true)
         putInt("source", source)
         putInt("peak", capture?.peak ?: 0)
+        putInt("level", capture?.level ?: 0)
         putInt("themPeak", capture?.themPeak ?: 0)
         putBoolean("remoteMeterAvailable", capture?.remoteMeterAvailable == true)
         putLong("elapsedMs", if (startedAt == 0L) 0 else android.os.SystemClock.elapsedRealtime() - startedAt)

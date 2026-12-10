@@ -26,6 +26,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.callscribe.app.ui.theme.AppIcons
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,6 +69,7 @@ fun rememberShizukuController(): ShizukuController {
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
     val actionFailed = stringResource(R.string.shizuku_action_failed)
     val modeLabel = stringResource(R.string.shizuku_mode)
@@ -73,7 +77,13 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
     val status by controller.status.collectAsStateWithLifecycle()
     var enabled by remember { mutableStateOf(settings.shizukuEnabled) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
-    Card(Modifier.fillMaxWidth()) {
+    var details by rememberSaveable { mutableStateOf(false) }
+    Column {
+        SettingsToggle(stringResource(R.string.shizuku_mode), shizukuLabel(status), enabled) { enabled = it; settings.shizukuEnabled = it }
+        SettingsAction(stringResource(R.string.shizuku_setup), AppIcons.GraphicEq) { details = true }
+    }
+    if (details) ModalBottomSheet(onDismissRequest = { details = false }, containerColor = MaterialTheme.colorScheme.surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -88,7 +98,7 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
             Button(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
             OutlinedButton(onClick = { message = controller.openApp()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
-            TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_guide)) }
+            TextButton(onClick = { details = false; onSetup() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_guide)) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
     }
@@ -103,11 +113,19 @@ fun ShizukuSetupScreen(onBack: () -> Unit, onTest: () -> Unit) {
     val controller = rememberShizukuController()
     val status by controller.status.collectAsStateWithLifecycle()
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    ShizukuSetupPage(status, message, onBack, onTest,
+        onInstall = { message = controller.install()?.let { actionFailed } },
+        onOpen = { message = controller.openApp()?.let { actionFailed } },
+        onPermission = { message = controller.requestPermission()?.let { actionFailed } },
+        onDeveloper = { if (!openSetupSettings(context, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) message = settingsHelp })
+}
+
+@Composable
+internal fun ShizukuSetupPage(status: ShizukuStatus, message: String? = null, onBack: () -> Unit = {}, onTest: () -> Unit = {},
+                              onInstall: () -> Unit = {}, onOpen: () -> Unit = {}, onPermission: () -> Unit = {}, onDeveloper: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.shizuku_setup)) }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
-        })
+        AppBar(stringResource(R.string.shizuku_setup), onBack)
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
@@ -117,33 +135,30 @@ fun ShizukuSetupScreen(onBack: () -> Unit, onTest: () -> Unit) {
             }
             item {
                 SetupStep(stringResource(R.string.shizuku_step1), stringResource(R.string.shizuku_step1_help)) {
-                    OutlinedButton(onClick = { message = controller.install()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_install)) }
+                    OutlinedButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_install)) }
                 }
             }
             item { SetupStep(stringResource(R.string.shizuku_step2), stringResource(R.string.shizuku_step2_help)) }
             if (Build.VERSION.SDK_INT >= 30) {
                 item {
                     SetupStep(stringResource(R.string.shizuku_step3), stringResource(R.string.shizuku_step3_help)) {
-                        OutlinedButton(onClick = {
-                            try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-                            catch (_: RuntimeException) { message = settingsHelp }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_developer)) }
+                        OutlinedButton(onClick = onDeveloper, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_developer)) }
                     }
                 }
                 item { SetupStep(stringResource(R.string.shizuku_step4), stringResource(R.string.shizuku_step4_help)) }
                 item { SetupStep(stringResource(R.string.shizuku_step5), stringResource(R.string.shizuku_step5_help)) {
-                    OutlinedButton(onClick = { message = controller.openApp()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
+                    OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
                 } }
             } else {
                 item { SetupStep(stringResource(R.string.shizuku_old3), stringResource(R.string.shizuku_old3_help)) }
                 item { SetupStep(stringResource(R.string.shizuku_old4), stringResource(R.string.shizuku_old4_help)) {
-                    Text("adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.shizuku_adb_command), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.shizuku_old_limit), style = MaterialTheme.typography.bodySmall)
                 } }
             }
             item {
                 SetupStep(stringResource(R.string.shizuku_step6), stringResource(R.string.shizuku_step6_help)) {
-                    Button(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
+                    Button(onClick = onPermission, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
                     if (status == ShizukuStatus.READY) Text(stringResource(R.string.shizuku_permission_ready), color = MaterialTheme.colorScheme.primary)
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
@@ -159,7 +174,7 @@ fun ShizukuSetupScreen(onBack: () -> Unit, onTest: () -> Unit) {
 }
 
 @Composable
-private fun shizukuLabel(status: ShizukuStatus): String = stringResource(when (status) {
+internal fun shizukuLabel(status: ShizukuStatus): String = stringResource(when (status) {
     ShizukuStatus.NOT_INSTALLED -> R.string.shizuku_status_missing
     ShizukuStatus.NOT_RUNNING -> R.string.shizuku_status_stopped
     ShizukuStatus.PERMISSION_NEEDED -> R.string.shizuku_status_permission
@@ -168,7 +183,7 @@ private fun shizukuLabel(status: ShizukuStatus): String = stringResource(when (s
 
 @Composable
 private fun SetupStep(title: String, description: String, actions: @Composable () -> Unit = {}) {
-    Card(Modifier.fillMaxWidth()) {
+    GroupCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(description)

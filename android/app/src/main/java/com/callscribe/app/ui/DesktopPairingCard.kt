@@ -27,7 +27,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 @Composable
-fun DesktopPairingCard(settings: AppSettings) {
+fun DesktopPairingCard(settings: AppSettings, onPaired: () -> Unit = {}) {
     val context = LocalContext.current
     val scanPrompt = stringResource(R.string.scan_prompt)
     var address by remember { mutableStateOf(settings.desktopAddress) }
@@ -37,28 +37,37 @@ fun DesktopPairingCard(settings: AppSettings) {
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { value ->
             runCatching { DesktopPairing.fromQr(value).also(settings::savePairing) }
-                .onSuccess { pairing -> address = pairing.address; token = pairing.token; fingerprint = pairing.sha256; message = R.string.pairing_saved }
+                .onSuccess { pairing -> address = pairing.address; token = pairing.token; fingerprint = pairing.sha256; message = R.string.pairing_saved; onPaired() }
                 .onFailure { message = R.string.pairing_invalid }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.desktop_connection), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.pairing_help))
-        OutlinedButton(onClick = {
+    DesktopPairingContent(address, token, fingerprint, message,
+        onAddress = { address = it }, onToken = { token = it }, onFingerprint = { fingerprint = it },
+        onScan = {
             runCatching { scanner.launch(ScanOptions().apply {
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE); setPrompt(scanPrompt)
                 setBeepEnabled(false); setOrientationLocked(false)
             }) }.onFailure { message = R.string.camera_unavailable }
-        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan_pairing)) }
-        OutlinedTextField(address, { address = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.desktop_address)) },
-            placeholder = { Text(stringResource(R.string.address_placeholder)) }, singleLine = true)
-        OutlinedTextField(token, { token = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.access_token)) },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(fingerprint, { fingerprint = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.certificate_fingerprint)) }, singleLine = true)
-        Button(onClick = {
+        }, onSave = {
             runCatching { settings.savePairing(DesktopPairing.manual(address, token, fingerprint)) }
-                .onSuccess { message = R.string.pairing_saved }.onFailure { message = R.string.pairing_invalid }
-        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.save_connection)) }
+                .onSuccess { message = R.string.pairing_saved; onPaired() }.onFailure { message = R.string.pairing_invalid }
+        })
+}
+
+@Composable
+internal fun DesktopPairingContent(address: String = "", token: String = "", fingerprint: String = "", message: Int? = null,
+                                   onAddress: (String) -> Unit = {}, onToken: (String) -> Unit = {}, onFingerprint: (String) -> Unit = {},
+                                   onScan: () -> Unit = {}, onSave: () -> Unit = {}) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(R.string.desktop_connection), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.pairing_help))
+        OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan_pairing)) }
+        OutlinedTextField(address, onAddress, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.desktop_address)) },
+            placeholder = { Text(stringResource(R.string.address_placeholder)) }, singleLine = true)
+        OutlinedTextField(token, onToken, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.access_token)) },
+            visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(fingerprint, onFingerprint, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.certificate_fingerprint)) }, singleLine = true)
+        PrimaryButton(stringResource(R.string.save_connection), onSave, modifier = Modifier.fillMaxWidth())
         message?.let { Text(stringResource(it), color = if (it == R.string.pairing_saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
     }
 }

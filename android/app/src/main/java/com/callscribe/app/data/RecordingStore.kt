@@ -1,6 +1,7 @@
 package com.callscribe.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.AudioRetention
 import org.json.JSONArray
@@ -23,6 +24,14 @@ class RecordingStore(private val context: Context) {
         saveList(updated)
     }
 
+    fun observe(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_RECORDINGS) onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /** Workers must preserve the latest encrypted path and retention state, not overwrite a stale snapshot. */
     fun update(id: String, transform: (Recording) -> Recording): Recording? = synchronized(LOCK) {
         val current = all().find { it.id == id } ?: return@synchronized null
@@ -33,6 +42,12 @@ class RecordingStore(private val context: Context) {
         val file = fileFrom(recording)
         check(!file.exists() || file.delete()) { "Could not delete recording audio" }
         saveList(all().filterNot { it.id == recording.id })
+    }
+
+    /** Called only after capture stops, for the user's Don't save action. */
+    fun discardCapture(recording: Recording) = synchronized(LOCK) {
+        delete(recording)
+        activePaths.remove(File(recording.filePath).absolutePath)
     }
 
     /** Muxers need a seekable file; this private, non-backed-up staging file exists only during capture. */
@@ -61,14 +76,15 @@ class RecordingStore(private val context: Context) {
         }
     }
 
-    fun exportAudio(recording: Recording, share: Boolean = false): File = synchronized(LOCK) {
+    fun exportAudio(recording: Recording, share: Boolean = false, playback: Boolean = false): File = synchronized(LOCK) {
         check(!recording.audioDeleted) { "Audio was removed by retention; notes are still available" }
         val current = all().find { it.id == recording.id } ?: error("Recording is unavailable")
         check(!current.audioDeleted && current.filePath !in activePaths) { "Audio is unavailable or still recording" }
         val sealed = seal(current)
-        val folder = File(context.cacheDir, if (share) "shared-audio" else "upload-audio").apply { mkdirs() }
+        val folder = File(context.cacheDir, if (share) "shared-audio" else if (playback) "playback-audio" else "upload-audio").apply { mkdirs() }
         val output = File(folder, "${java.util.UUID.randomUUID()}.m4a")
-        SecureStorage.decrypt(context, fileFrom(sealed), output)
+        try { SecureStorage.decrypt(context, fileFrom(sealed), output) }
+        catch (failure: Exception) { output.delete(); throw failure }
         output
     }
 
@@ -121,6 +137,7 @@ class RecordingStore(private val context: Context) {
                 put("callerLabel", item.callerLabel)
                 put("callApp", item.callApp)
                 put("audioDeleted", item.audioDeleted)
+                put("actionChecks", JSONObject(item.actionChecks))
             })
         }
     }.toString()
@@ -150,7 +167,10 @@ class RecordingStore(private val context: Context) {
                         themPeakLevel = item.optInt("themPeakLevel"),
                         callerLabel = item.optString("callerLabel", "Unknown caller"),
                         callApp = item.optString("callApp").takeIf { it.isNotBlank() && it != "null" },
-                        audioDeleted = item.optBoolean("audioDeleted")
+                        audioDeleted = item.optBoolean("audioDeleted"),
+                        actionChecks = item.optJSONObject("actionChecks")?.let { checks ->
+                            checks.keys().asSequence().associateWith { checks.optBoolean(it) }
+                        }.orEmpty()
                     )
                 )
             }

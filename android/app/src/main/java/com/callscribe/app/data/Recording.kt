@@ -22,5 +22,6 @@ data class Recording(
     val themPeakLevel: Int = 0,
     val callerLabel: String = "Unknown caller",
     val callApp: String? = null,
-    val audioDeleted: Boolean = false
+    val audioDeleted: Boolean = false,
+    val actionChecks: Map<String, Boolean> = emptyMap()
 )

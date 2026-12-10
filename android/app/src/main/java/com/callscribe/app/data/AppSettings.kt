@@ -124,9 +124,37 @@ class AppSettings(context: Context) {
         get() = prefs.getInt("setupStep", 0).coerceIn(0, 4)
         set(value) = prefs.edit().putInt("setupStep", value.coerceIn(0, 4)).apply()
 
+    var autostartConfirmed: Boolean
+        get() = prefs.getBoolean("autostartConfirmed", false)
+        set(value) = prefs.edit().putBoolean("autostartConfirmed", value).apply()
+
+    fun permissionRequested(permission: String): Boolean = prefs.getBoolean("permissionRequested.$permission", false)
+
+    fun markPermissionRequested(permission: String) {
+        prefs.edit().putBoolean("permissionRequested.$permission", true).apply()
+    }
+
+    fun observeSetupStatus(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in setOf(KEY_ADDRESS, KEY_TOKEN, "fingerprint", "autostartConfirmed")) onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     var uiLanguage: String
         get() = prefs.getString("uiLanguage", "").orEmpty().takeIf { it in setOf("en", "hi") }.orEmpty()
         set(value) { require(value in setOf("en", "hi")); prefs.edit().putString("uiLanguage", value).apply() }
+
+    var darkTheme: Boolean
+        get() = prefs.getBoolean("darkTheme", true)
+        set(value) = prefs.edit().putBoolean("darkTheme", value).apply()
+
+    fun observeTheme(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "darkTheme") onChanged() }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     companion object {
         private const val KEY_ADDRESS = "desktopAddress"

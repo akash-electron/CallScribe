@@ -11,10 +11,13 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.callscribe.app.MainActivity
+import com.callscribe.app.R
 import com.callscribe.app.accessibility.CallConsentCoordinator
 import com.callscribe.app.core.AudioSources
+import com.callscribe.app.core.ActiveCall
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.ShizukuRecordingDecision
 import com.callscribe.app.core.ShizukuSources
@@ -60,6 +63,9 @@ class RecordingService : Service() {
     private var speakerFallbackRequested = false
     private var testSource: Int? = null
     private var testJob: Job? = null
+    private var meterJob: Job? = null
+    private var discardRequested = false
+    private val callPortions = mutableListOf<String>()
     private var captureJob: Job? = null
     private var latestStartId = 0
     private val operations = Mutex()
@@ -102,8 +108,8 @@ class RecordingService : Service() {
             if (testSource != null || activeRecording == null) stopRecording()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_STOP) {
-            stopRecording()
+        if (intent?.action == ACTION_STOP || intent?.action == ACTION_DISCARD) {
+            stopRecording(discard = intent.action == ACTION_DISCARD)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP_CALL) {
@@ -141,6 +147,7 @@ class RecordingService : Service() {
     private suspend fun startCallRecording(intent: Intent) {
         if (!authorized(intent)) { mutableRecording.value = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
         callIntent = intent
+        mutableLevels.value = emptyList()
         val type = CallType.fromName(intent.getStringExtra(EXTRA_CALL_TYPE))
         val normalSource = settings.normalSource(type)
         autoSpeaker = SpeakerDecision.shouldEnable(
@@ -154,6 +161,7 @@ class RecordingService : Service() {
             callApp = intent.getStringExtra(EXTRA_CALL_APP))
         store.save(activeRecording!!)
         startedAt = System.currentTimeMillis()
+        mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.callerLabel, SystemClock.elapsedRealtime())
 
         showForegroundNotification()
         if (autoSpeaker && !speakerConfirmed) enableSpeakerFallback()
@@ -205,6 +213,7 @@ class RecordingService : Service() {
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
                 val failed = status == null || !status.running || status.error != null
+                if (!failed) publishLevel(status!!.level)
                 if (!failed && !ShizukuRecordingDecision.shouldFallback(status!!.elapsedMs, status.themPeak)) continue
                 operations.withLock {
                     if (shellRecorder !== client) return@withLock
@@ -221,10 +230,12 @@ class RecordingService : Service() {
                     var continuation = output
                     activeRecording?.let { saved ->
                         if (output.length() > 32) {
-                            withContext(Dispatchers.IO) { store.seal(saved.copy(id = "${saved.id}-shizuku", durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
+                            val portionId = "${saved.id}-shizuku"
+                            withContext(Dispatchers.IO) { store.seal(saved.copy(id = portionId, durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
                                 status = if (stopped?.hasAudio == true) RecordingStatus.RECORDED else RecordingStatus.FAILED,
                                 error = if (stopped?.hasAudio == true) null else "Shizuku disconnected before the audio file was finalized.",
-                                 captureNote = "${saved.captureNote}. Shell portion before fallback; continuation saved separately.", fallbackReason = reason)) }
+                                  captureNote = "${saved.captureNote}. Shell portion before fallback; continuation saved separately.", fallbackReason = reason)) }
+                            callPortions += portionId
                         }
                         continuation = store.newFile("${saved.id}-fallback")
                         activeRecording = saved.copy(filePath = continuation.absolutePath)
@@ -253,6 +264,13 @@ class RecordingService : Service() {
             if (withContext(Dispatchers.IO) { capture.start() }) {
                 activeRecording = activeRecording?.copy(source = source, captureNote = "Normal accessibility-assisted audio capture", peakLevel = 0, themPeakLevel = 0)
                 activeRecording?.let(store::save)
+                meterJob?.cancel()
+                meterJob = scope.launch {
+                    while (recorder === capture && mutableRecording.value) {
+                        publishLevel(capture.level)
+                        delay(150)
+                    }
+                }
                 return
             }
             failures += "${AudioSources.name(source)}: ${capture.error ?: "unavailable"}"
@@ -342,7 +360,12 @@ class RecordingService : Service() {
         }
     }
 
-    private fun stopRecording() {
+    private fun publishLevel(level: Int) {
+        mutableLevels.value = (mutableLevels.value + (level / 32768f).coerceIn(0f, 1f)).takeLast(20)
+    }
+
+    private fun stopRecording(discard: Boolean = false) {
+        discardRequested = discardRequested || discard
         val stopId = latestStartId
         captureJob?.cancel()
         testJob?.cancel()
@@ -356,6 +379,8 @@ class RecordingService : Service() {
     }
 
     private suspend fun releaseCapture() {
+        meterJob?.cancel()
+        meterJob = null
         if (testJob !== currentCoroutineContext()[Job]) testJob?.cancel()
         testJob = null
         withContext(NonCancellable) {
@@ -385,9 +410,18 @@ class RecordingService : Service() {
             }
             activeRecording?.let { recording ->
                 val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-                withContext(Dispatchers.IO) { store.seal(recording.copy(durationMs = duration)) }
+                withContext(Dispatchers.IO) {
+                    if (discardRequested) {
+                        store.discardCapture(recording)
+                        store.all().filter { it.id in callPortions }.forEach(store::delete)
+                    } else store.seal(recording.copy(durationMs = duration))
+                }
             }
             activeRecording = null
+            mutableActiveCall.value = null
+            mutableLevels.value = emptyList()
+            discardRequested = false
+            callPortions.clear()
             callIntent?.let { intent ->
                 CallApp.entries.find { it.name == intent.getStringExtra(EXTRA_CALL_APP) }?.let { app ->
                     CallConsentCoordinator.skip(this@RecordingService, app, intent.getStringExtra(EXTRA_CALL_SESSION))
@@ -443,15 +477,15 @@ class RecordingService : Service() {
 
     private fun buildNotification(): Notification {
         val message = if (testSource != null) {
-            "Testing ${AudioSources.name(testSource!!)} for 4 seconds. Keep speaker off."
+            getString(R.string.notification_test, getString(AudioSourceSupport.label(testSource!!)))
         } else if (speakerAllowed() && !speakerConfirmed) {
-            "Recording. Remember to tell the other person. Tap Speaker in WhatsApp to capture both sides."
+            getString(R.string.notification_speaker)
         } else {
-            "Recording. Remember to tell the other person."
+            getString(R.string.notification_recording)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(if (testSource != null) "Testing audio source" else "Recording")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(if (testSource != null) R.string.notification_test_title else R.string.recording))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setOngoing(true)
@@ -463,7 +497,7 @@ class RecordingService : Service() {
             )
             .addAction(
                 android.R.drawable.ic_media_pause,
-                "Stop",
+                getString(R.string.stop),
                 PendingIntent.getService(
                     this, 1, Intent(this, RecordingService::class.java).setAction(ACTION_STOP),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -475,7 +509,7 @@ class RecordingService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, getString(R.string.recording), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -498,8 +532,13 @@ class RecordingService : Service() {
     companion object {
         private val mutableRecording = MutableStateFlow(false)
         val isRecording = mutableRecording.asStateFlow()
+        private val mutableActiveCall = MutableStateFlow<ActiveCall?>(null)
+        val activeCall = mutableActiveCall.asStateFlow()
+        private val mutableLevels = MutableStateFlow<List<Float>>(emptyList())
+        val levels = mutableLevels.asStateFlow()
         const val ACTION_START = "com.callscribe.app.action.START_RECORDING"
         const val ACTION_STOP = "com.callscribe.app.action.STOP_RECORDING"
+        const val ACTION_DISCARD = "com.callscribe.app.action.DISCARD_RECORDING"
         const val ACTION_STOP_CALL = "com.callscribe.app.action.STOP_CALL_RECORDING"
         const val ACTION_SPEAKER_CONFIRMED = "com.callscribe.app.action.SPEAKER_CONFIRMED"
         const val ACTION_PREPARE_AUDIO_TESTS = "com.callscribe.app.action.PREPARE_AUDIO_TESTS"

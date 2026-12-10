@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.callscribe.app.data.AppSettings
 import java.util.Locale
 
@@ -27,5 +28,6 @@ fun AppLanguage(content: @Composable () -> Unit) {
     }
     val localized = remember(context, configuration) { context.createConfigurationContext(configuration) }
     CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides configuration,
+        LocalResources provides localized.resources,
         LocalLanguageChange provides { value -> settings.uiLanguage = value; chosen = value }) { content() }
 }

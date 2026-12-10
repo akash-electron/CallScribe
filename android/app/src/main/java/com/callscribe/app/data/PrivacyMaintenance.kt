@@ -40,6 +40,8 @@ class PrivacyMaintenance(context: Context, params: WorkerParameters) : Coroutine
                 File(context.cacheDir, name).listFiles()?.filter { startup || now - it.lastModified() >= age }?.forEach { it.delete() }
             }
             if (startup) context.cacheDir.listFiles()?.filter { it.name.startsWith("audio-test-") }?.forEach { it.delete() }
+            // Playback files are removed on stop/leave; also recover after process death.
+            if (startup) File(context.cacheDir, "playback-audio").listFiles()?.forEach { it.delete() }
         }
     }
 }

@@ -38,6 +38,9 @@ class PcmAacRecorder(
         private set
     @Volatile var peak = 0
         private set
+    /** Current PCM block, independent of the lifetime peak used by source calibration. */
+    @Volatile var level = 0
+        private set
     @Volatile var themPeak = 0
         private set
     @Volatile var remoteMeterAvailable = false
@@ -127,11 +130,14 @@ class PcmAacRecorder(
                     continue
                 }
                 val independentRemotePeak = pcmInput.remotePeak
+                var blockPeak = 0
                 for (index in 0 until count) {
                     val level = abs(pcm[index].toInt())
+                    blockPeak = maxOf(blockPeak, level)
                     peak = maxOf(peak, level)
                     if (independentRemotePeak == null && (channels == 1 || index % channels == 1)) themPeak = maxOf(themPeak, level)
                 }
+                level = blockPeak
                 independentRemotePeak?.let { themPeak = maxOf(themPeak, it) }
                 var offset = 0
                 while (offset < count && running.get()) {
@@ -166,6 +172,7 @@ class PcmAacRecorder(
             error = "This audio source is unavailable. Check microphone permission and try another audio source."
             hasAudio = false
         } finally {
+            level = 0
             ready.countDown()
             input = null
             runCatching { pcmInput?.close() }

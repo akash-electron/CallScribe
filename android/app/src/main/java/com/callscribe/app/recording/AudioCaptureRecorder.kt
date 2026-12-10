@@ -40,6 +40,7 @@ class AudioCaptureRecorder(
     val hasAudio: Boolean get() = capture.hasAudio && output.length() >= 32
     val error: String? get() = capture.error
     val peak: Int get() = capture.peak
+    val level: Int get() = capture.level
     val isRunning: Boolean get() = capture.isRunning
     val isTerminated: Boolean get() = capture.isTerminated
     fun start(): Boolean = capture.start()

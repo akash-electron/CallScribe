@@ -4,596 +4,215 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.PhoneInTalk
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.callscribe.app.data.AppSettings
-import com.callscribe.app.core.AudioSources
-import com.callscribe.app.core.CallType
-import com.callscribe.app.data.Recording
-import com.callscribe.app.data.RecordingStatus
-import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.PrivacyMaintenance
-import com.callscribe.app.core.CallApp
-import com.callscribe.app.core.ContactRule
-import com.callscribe.app.core.RuleMode
-import com.callscribe.app.core.RuleDecision
-import com.callscribe.app.core.RecordingRules
-import com.callscribe.app.core.DesktopPairing
-import com.callscribe.app.core.PhoneNumbers
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
+import com.callscribe.app.data.Recording
+import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.recording.RecordingService
-import com.callscribe.app.ui.TestAudioScreen
-import com.callscribe.app.ui.ShizukuSettingsCard
-import com.callscribe.app.ui.ShizukuSetupScreen
 import com.callscribe.app.ui.AppLanguage
+import com.callscribe.app.ui.AppTab
+import com.callscribe.app.ui.rememberWaitingForWifi
+import com.callscribe.app.core.CallApp
+import com.callscribe.app.ui.DetailScreen
+import com.callscribe.app.ui.HomeScreen
 import com.callscribe.app.ui.OnboardingScreen
-import com.callscribe.app.ui.DesktopPairingCard
-import com.callscribe.app.ui.BatteryGuidance
-import com.callscribe.app.ui.LanguagePicker
-import com.callscribe.app.ui.copyDiagnostics
-import com.callscribe.app.ui.openSetupSettings
+import com.callscribe.app.ui.SettingsScreen
+import com.callscribe.app.ui.ShizukuSetupScreen
+import com.callscribe.app.ui.TestAudioScreen
 import com.callscribe.app.ui.theme.CallScribeTheme
 import com.callscribe.app.upload.NotePollWorker
 import com.callscribe.app.upload.UploadWorker
-import java.text.DateFormat
-import java.util.Date
-import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            // AppLanguage supplies a configuration-wrapped Context. Provide
-            // the ActivityResultRegistry owner explicitly so launchers remain
-            // valid even when release shrinking changes context lookup.
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides this@MainActivity) {
-                AppLanguage { CallScribeTheme { CallScribeApp() } }
+            val appearance = remember { AppSettings(this@MainActivity) }
+            var dark by remember { mutableStateOf(appearance.darkTheme) }
+            DisposableEffect(appearance) {
+                val observer = appearance.observeTheme { dark = appearance.darkTheme }
+                onDispose { observer.close() }
+            }
+            // Read in this composition scope so theme toggles rerun the window side effect.
+            val darkTheme = dark
+            SideEffect {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val bars = if (darkTheme) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+            }
+            // Keep the onboarding redesign's explicit owners across the localized Context.
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides this@MainActivity, LocalActivity provides this@MainActivity) {
+                AppLanguage { CallScribeTheme(darkTheme = darkTheme) { CallScribeApp() } }
             }
         }
     }
 }
 
-private enum class Screen { HOME, DETAIL, SETTINGS, TEST_AUDIO, SHIZUKU_SETUP }
+private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, TEST_AUDIO, SHIZUKU_SETUP }
 
 @Composable
 private fun CallScribeApp() {
     val context = LocalContext.current
     val settings = remember { AppSettings(context) }
+    val store = remember { RecordingStore(context) }
+    val scope = rememberCoroutineScope()
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    val store = remember { RecordingStore(context) }
-    val recordings = remember(refresh) { store.all() }
+    var recordings by remember { mutableStateOf(emptyList<Recording>()) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
     var onboarding by remember { mutableStateOf(!settings.onboardingComplete) }
     val isRecording by RecordingService.isRecording.collectAsStateWithLifecycle()
-    LaunchedEffect(screen, isRecording) { refresh++ }
-    BackHandler(enabled = screen != Screen.HOME) { screen = if (screen == Screen.DETAIL || screen == Screen.SETTINGS) Screen.HOME else Screen.SETTINGS }
-
+    val activeCall by RecordingService.activeCall.collectAsStateWithLifecycle()
+    val levels by RecordingService.levels.collectAsStateWithLifecycle()
+    val waitingForWifi = rememberWaitingForWifi()
+    var detectedApps by remember { mutableStateOf(emptySet<CallApp>()) }
+    DisposableEffect(store) {
+        val observation = store.observe { refresh++ }
+        onDispose { observation.close() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
+    LaunchedEffect(refresh) {
+        try {
+            recordings = withContext(Dispatchers.IO) { store.all() }
+            detectedApps = withContext(Dispatchers.IO) {
+                settings.selectedApps.filter { app -> app.packages.any { pkg ->
+                    runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
+                } }.toSet()
+            }
+            failed = false
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+        finally { loading = false }
+    }
+    BackHandler(enabled = screen != Screen.HOME) {
+        screen = if (screen == Screen.DETAIL || screen == Screen.SETTINGS || screen == Screen.CALLS) Screen.HOME else Screen.SETTINGS
+    }
     if (onboarding) {
-        OnboardingScreen(
-            settings = settings,
-            onDone = { settings.onboardingComplete = true; onboarding = false },
-            onTest = { settings.onboardingComplete = true; onboarding = false; screen = Screen.TEST_AUDIO }
-        )
+        OnboardingScreen(settings, onDone = { settings.onboardingComplete = true; onboarding = false })
         return
     }
-
     when (screen) {
-        Screen.HOME -> HomeScreen(
-            recordings = recordings,
+        Screen.HOME, Screen.CALLS -> HomeScreen(
+            recordings, isRecording, activeCall, loading, failed,
             onRecord = {
-                val intent = Intent(context, RecordingService::class.java)
-                    .setAction(RecordingService.ACTION_START)
-                    .putExtra(RecordingService.EXTRA_SOURCE, settings.audioSource)
-                    .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
-                    .putExtra(RecordingService.EXTRA_CALL_TYPE, settings.testCallType.name)
-                    .putExtra(RecordingService.EXTRA_CALLER_LABEL, "Manual recording")
-                    .putExtra(RecordingService.EXTRA_CALL_APP, "MANUAL")
-                    .putExtra(RecordingService.EXTRA_MANUAL, true)
-                if (!hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
-                    settings.setupStep = 1
-                    onboarding = true
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    settings.setupStep = 1; onboarding = true
                     Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show()
-                } else runCatching { ContextCompat.startForegroundService(context, intent) }
-                    .onFailure { Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show() }
-                refresh++
+                } else {
+                    val intent = Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
+                        .putExtra(RecordingService.EXTRA_SOURCE, settings.audioSource)
+                        .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
+                        .putExtra(RecordingService.EXTRA_CALL_TYPE, settings.testCallType.name)
+                        .putExtra(RecordingService.EXTRA_CALLER_LABEL, "Manual recording")
+                        .putExtra(RecordingService.EXTRA_CALL_APP, "MANUAL")
+                        .putExtra(RecordingService.EXTRA_MANUAL, true)
+                    runCatching { ContextCompat.startForegroundService(context, intent) }
+                        .onFailure { Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show() }
+                }
             },
             onStop = {
                 runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP)) }
                     .onFailure { Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show() }
-                refresh++
             },
-            onOpen = { id -> selectedId = id; screen = Screen.DETAIL },
-            onSettings = { screen = Screen.SETTINGS },
-            onTestAudio = { screen = Screen.TEST_AUDIO },
-            isRecording = isRecording
+            onOpen = { selectedId = it; screen = Screen.DETAIL }, onSettings = { screen = Screen.SETTINGS },
+            onTestAudio = { screen = Screen.TEST_AUDIO }, onRetry = { loading = true; refresh++ },
+            onDiscard = {
+                runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_DISCARD)) }
+                    .onFailure { Toast.makeText(context, R.string.discard_error, Toast.LENGTH_LONG).show() }
+            }, onHome = { screen = Screen.HOME }, onCalls = { screen = Screen.CALLS }, callsOnly = screen == Screen.CALLS,
+            detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi
         )
         Screen.DETAIL -> DetailScreen(
-            recording = recordings.firstOrNull { it.id == selectedId },
-            onBack = { screen = Screen.HOME },
-            onShare = { recording -> shareRecording(context, recording) },
+            recording = recordings.firstOrNull { it.id == selectedId }, active = isRecording && activeCall?.id == selectedId,
+            onBack = { screen = Screen.HOME }, onShare = { shareRecording(context, it) },
             onSend = { recording ->
-                if (recording.audioDeleted) {
-                    Toast.makeText(context, "Audio expired; the saved notes are still available.", Toast.LENGTH_SHORT).show()
-                } else if (runCatching { settings.pairing() }.isFailure) {
-                    Toast.makeText(context, "Pair the desktop securely in Settings first", Toast.LENGTH_SHORT).show()
-                    screen = Screen.SETTINGS
-                } else {
-                    enqueueSummary(context, recording)
-                    refresh++
+                when {
+                    recording.audioDeleted -> Toast.makeText(context, R.string.audio_retained_notes, Toast.LENGTH_SHORT).show()
+                    runCatching { settings.pairing() }.isFailure -> {
+                        Toast.makeText(context, R.string.pair_before_send, Toast.LENGTH_SHORT).show(); screen = Screen.SETTINGS
+                    }
+                    else -> { enqueueSummary(context, recording); refresh++ }
+                }
+            },
+            onCheck = { key, checked ->
+                val id = selectedId
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) {
+                        if (id != null) store.update(id) { it.copy(actionChecks = it.actionChecks + (key to checked)) }
+                    } }.onFailure { Toast.makeText(context, R.string.action_save_failed, Toast.LENGTH_LONG).show() }
                 }
             }
         )
-        Screen.SETTINGS -> SettingsScreen(
-            settings = settings,
-            onBack = { screen = Screen.HOME },
-            onOpenAudioTest = { screen = Screen.TEST_AUDIO },
-            onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
+        Screen.SETTINGS -> SettingsScreen(settings, onBack = { screen = Screen.HOME },
+            onOpenAudioTest = { screen = Screen.TEST_AUDIO }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
             onSetup = { settings.onboardingComplete = false; onboarding = true },
-            onDone = { refresh++ }
-        )
-        Screen.TEST_AUDIO -> TestAudioScreen(
-            settings = settings,
-            onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
-            onBack = { screen = Screen.SETTINGS }
-        )
+            onTab = { tab -> screen = when (tab) { AppTab.HOME -> Screen.HOME; AppTab.CALLS -> Screen.CALLS; AppTab.SETTINGS -> Screen.SETTINGS } })
+        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = { screen = Screen.SETTINGS }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP })
         Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = { screen = Screen.SETTINGS }, onTest = { screen = Screen.TEST_AUDIO })
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeScreen(
-    recordings: List<Recording>,
-    onRecord: () -> Unit,
-    onStop: () -> Unit,
-    onOpen: (String) -> Unit,
-    onSettings: () -> Unit,
-    onTestAudio: () -> Unit,
-    isRecording: Boolean
-) {
-    Scaffold(
-        topBar = {
-                TopAppBar(
-                title = { Text("CallScribe", fontWeight = FontWeight.Bold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                StatusCard(isRecording, onRecord, onStop)
-            }
-            item {
-                OutlinedButton(onClick = onTestAudio, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
-                    Icon(Icons.Outlined.GraphicEq, null)
-                    Spacer(Modifier.size(10.dp))
-                    Text(stringResource(R.string.test_audio))
-                }
-            }
-            item {
-                Text(stringResource(R.string.recordings), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            if (recordings.isEmpty()) {
-                item { EmptyState() }
-            } else {
-                items(recordings, key = { it.id }) { recording -> RecordingRow(recording, onOpen) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusCard(isRecording: Boolean, onRecord: () -> Unit, onStop: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = MaterialTheme.shapes.medium, color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
-                    Icon(if (isRecording) Icons.Outlined.Stop else Icons.Outlined.Mic, null, Modifier.padding(10.dp), tint = Color.White)
-                }
-                Spacer(Modifier.size(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(if (isRecording) R.string.recording_now else R.string.ready_record), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(stringResource(if (isRecording) R.string.recording_stop_help else R.string.recording_ready_help), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Button(onClick = if (isRecording) onStop else onRecord, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
-                Icon(if (isRecording) Icons.Outlined.Stop else Icons.Outlined.RecordVoiceOver, null)
-                Spacer(Modifier.size(8.dp))
-                Text(stringResource(if (isRecording) R.string.record_stop else R.string.record_start))
-            }
-            if (!isRecording) Text(stringResource(R.string.test_audio_help), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun EmptyState() {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.PhoneInTalk, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.empty_recordings), fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.empty_help), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun RecordingRow(recording: Recording, onOpen: (String) -> Unit) {
-    Card(onClick = { onOpen(recording.id) }, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.padding(9.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.createdAt)), fontWeight = FontWeight.SemiBold)
-                Text(formatDuration(recording.durationMs), style = MaterialTheme.typography.bodySmall)
-            }
-            StatusPill(recording.status)
-            Icon(Icons.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun StatusPill(status: RecordingStatus) {
-    val label = status.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
-    Text(label, style = MaterialTheme.typography.labelSmall, color = when (status) {
-        RecordingStatus.SUMMARIZED -> MaterialTheme.colorScheme.primary
-        RecordingStatus.FAILED -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    })
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailScreen(
-    recording: Recording?,
-    onBack: () -> Unit,
-    onShare: (Recording) -> Unit,
-    onSend: (Recording) -> Unit
-) {
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.recording_details)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, stringResource(R.string.back)) } })
-    }) { padding ->
-        if (recording == null) return@Scaffold
-        Column(Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(Date(recording.createdAt)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("${formatDuration(recording.durationMs)} · ${recording.status.name.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodyMedium)
-                }
-                 IconButton(onClick = { onShare(recording) }, enabled = !recording.audioDeleted) { Icon(Icons.Outlined.Share, stringResource(R.string.share_audio)) }
-            }
-            HorizontalDivider()
-            Text("${recording.callType.label} · ${AudioSources.name(recording.source)}", style = MaterialTheme.typography.bodyMedium)
-            Text(recording.callerLabel, style = MaterialTheme.typography.bodyMedium)
-            if (recording.audioDeleted) Text("Audio deleted by retention. Notes are kept.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            recording.captureNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            recording.fallbackReason?.let { Text(stringResource(R.string.shizuku_capture_error), style = MaterialTheme.typography.bodyMedium) }
-            recording.error?.let { Text(stringResource(if (recording.noteId != null) R.string.upload_error else R.string.record_error), color = MaterialTheme.colorScheme.error) }
-            if (recording.status != RecordingStatus.SUMMARIZED) {
-                Button(
-                    onClick = { onSend(recording) },
-                    enabled = recording.status != RecordingStatus.UPLOADING,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.PlayArrow, null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(stringResource(if (recording.status == RecordingStatus.UPLOADING) R.string.waiting_desktop else R.string.send_summary))
-                }
-            }
-            if (recording.summary != null) {
-                Text(stringResource(R.string.summary), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(recording.summary)
-            }
-            if (recording.transcript != null) {
-                Text(stringResource(R.string.transcript), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(recording.transcript!!)
-            }
-            if (recording.summary == null && recording.transcript == null) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Text(stringResource(R.string.pair_before_send), Modifier.padding(16.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(title: String, subtitle: String, granted: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.Info, null, tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.size(12.dp))
-        Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall) }
-        Text(if (granted) "Ready" else "Needed", style = MaterialTheme.typography.labelMedium, color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: () -> Unit, onShizukuSetup: () -> Unit, onSetup: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val speakerLabel = stringResource(R.string.auto_speaker)
-    var speaker by remember { mutableStateOf(settings.autoSpeaker) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var selectedApps by remember { mutableStateOf(settings.selectedApps) }
-    var rules by remember { mutableStateOf(settings.rules) }
-    var contactName by remember { mutableStateOf("") }
-    var contactNumber by remember { mutableStateOf("") }
-    var retentionDays by remember { mutableStateOf(settings.retentionDays.toString()) }
-    val contactResult = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val name = cursor.getString(0).orEmpty()
-                    val number = cursor.getString(1).orEmpty()
-                    val normalized = PhoneNumbers.normalize(number)
-                    if (name.isNotBlank() || normalized != null) {
-                        rules = rules.copy(entries = rules.entries + ContactRule(UUID.randomUUID().toString(), name.takeIf(String::isNotBlank), normalized))
-                        settings.rules = rules
-                        message = if (normalized != null) "Contact added" else "Added the name for app calls; this contact has no valid phone number."
-                    } else message = "This contact has no usable name or phone number."
-                }
-            }
-        }.onFailure { message = "Could not add this contact" }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) contactResult.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
-        else message = "Contacts permission denied; add a name or number manually."
-    }
-    val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[Manifest.permission.READ_PHONE_STATE] == true || hasPermission(context, Manifest.permission.READ_PHONE_STATE)) {
-            selectedApps = selectedApps + CallApp.PHONE
-            settings.selectedApps = selectedApps
-            message = if (granted[Manifest.permission.READ_CALL_LOG] == true || hasPermission(context, Manifest.permission.READ_CALL_LOG)) "Phone caller matching is enabled" else "Caller ID permission is off; unidentified callers follow your unknown-caller setting."
-        } else message = "Phone-call detection needs phone-state permission."
-    }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.settings)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, stringResource(R.string.back)) } })
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            LanguagePicker()
-            OutlinedButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_setup)) }
-            OutlinedButton(onClick = { copyDiagnostics(context) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.copy_diagnostics)) }
-            DesktopPairingCard(settings)
-            message?.let { Text(it, color = if (it.contains("denied", true) || it.contains("invalid", true) || it.contains("could not", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-            HorizontalDivider()
-            Text(stringResource(R.string.recording), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.auto_apps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            CallApp.entries.forEach { app ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(selectedApps.contains(app), onCheckedChange = { checked ->
-                        if (app == CallApp.PHONE && checked && !hasPermission(context, Manifest.permission.READ_PHONE_STATE)) {
-                            callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)); return@Checkbox
-                        }
-                        if (app == CallApp.PHONE && checked && !hasPermission(context, Manifest.permission.READ_CALL_LOG)) {
-                            callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)); return@Checkbox
-                        }
-                        selectedApps = if (checked) selectedApps + app else selectedApps - app
-                        settings.selectedApps = selectedApps
-                    })
-                    Text(app.label)
-                }
-            }
-            if (CallApp.PHONE in selectedApps && !hasPermission(context, Manifest.permission.READ_CALL_LOG)) {
-                Text(stringResource(R.string.caller_permission_help), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { callPermissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)) }) {
-                    Text(stringResource(R.string.caller_matching))
-                }
-            }
-            Text(stringResource(R.string.rules), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            RuleMode.entries.forEach { mode ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(rules.mode == mode, onClick = { rules = rules.copy(mode = mode); settings.rules = rules })
-                    Text(stringResource(when (mode) {
-                        RuleMode.EVERYONE -> R.string.rule_everyone
-                        RuleMode.BLOCKLIST -> R.string.rule_blocklist
-                        RuleMode.ALLOWLIST -> R.string.rule_allowlist
-                        RuleMode.ASK -> R.string.rule_ask
-                    }))
-                }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(rules.recordUnknown, onCheckedChange = { rules = rules.copy(recordUnknown = it); settings.rules = rules })
-                Text(stringResource(R.string.unknown_callers))
-            }
-            if (rules.mode == RuleMode.ASK) {
-                OutlinedTextField(rules.askSeconds.toString(), { value -> value.toIntOrNull()?.let { rules = rules.copy(askSeconds = it.coerceIn(1, 120)); settings.rules = rules } },
-                    Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.consent_timeout)) }, singleLine = true)
-                Text(stringResource(R.string.consent_default), style = MaterialTheme.typography.labelLarge)
-                listOf(RuleDecision.SKIP to R.string.skip_call, RuleDecision.RECORD to R.string.record_call).forEach { (decision, label) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(rules.askDefault == decision, onClick = { rules = rules.copy(askDefault = decision); settings.rules = rules })
-                        Text(stringResource(label))
-                    }
-                }
-            }
-            if (rules.mode == RuleMode.ALLOWLIST || rules.mode == RuleMode.BLOCKLIST) {
-                rules.entries.forEach { entry ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${entry.name ?: "Number"} · ${entry.number ?: "name match"}", Modifier.weight(1f), maxLines = 2)
-                        TextButton(onClick = { rules = rules.copy(entries = rules.entries - entry); settings.rules = rules }) { Text(stringResource(R.string.remove)) }
-                    }
-                }
-                OutlinedTextField(contactName, { contactName = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.contact_name)) }, singleLine = true)
-                OutlinedTextField(contactNumber, { contactNumber = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.contact_number)) }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val normalized = PhoneNumbers.normalize(contactNumber)
-                        if (contactName.isBlank() && contactNumber.isBlank()) message = "Enter a name or phone number first"
-                        else if (contactNumber.isNotBlank() && normalized == null) message = "Enter a valid phone number (+91 by default)"
-                        else {
-                            rules = rules.copy(entries = rules.entries + ContactRule(UUID.randomUUID().toString(), contactName.trim().takeIf(String::isNotBlank), normalized))
-                            settings.rules = rules; contactName = ""; contactNumber = ""; message = "Rule added"
-                        }
-                    }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.add_rule)) }
-                    OutlinedButton(onClick = {
-                        if (hasPermission(context, Manifest.permission.READ_CONTACTS)) contactResult.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
-                        else permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                    }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.pick_contact)) }
-                }
-                Text("Numbers normalize to E.164 (+91 by default). Contacts permission is requested only when you open the picker.", style = MaterialTheme.typography.bodySmall)
-            }
-            Text(stringResource(R.string.audio_retention), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(retentionDays, { value ->
-                if (value.isEmpty() || value.toIntOrNull() in 0..3650) { retentionDays = value; value.toIntOrNull()?.let { settings.retentionDays = it } }
-            }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.retention_days)) }, singleLine = true,
-                supportingText = { Text(stringResource(R.string.retention_help)) })
-            ShizukuSettingsCard(settings, onShizukuSetup)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(speakerLabel); Text(stringResource(R.string.auto_speaker_help), style = MaterialTheme.typography.bodySmall) }
-                Switch(checked = speaker, onCheckedChange = { speaker = it; settings.autoSpeaker = it }, modifier = Modifier.semantics { contentDescription = speakerLabel })
-            }
-            OutlinedButton(onClick = onOpenAudioTest, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.GraphicEq, null); Spacer(Modifier.size(8.dp)); Text(stringResource(R.string.test_audio)) }
-            OutlinedButton(onClick = { openAccessibilitySettings(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_accessibility)) }
-            BatteryGuidance()
-            Text(stringResource(R.string.call_auto_help), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalSeconds = ms / 1_000
-    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
-}
-
-private fun hasPermission(context: Context, permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-private fun openAccessibilitySettings(context: Context) {
-    openSetupSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-}
-
-private fun requestBatteryExemption(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        val packageUri = Uri.parse("package:${context.packageName}")
-        openSetupSettings(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri))
     }
 }
 
 private fun shareRecording(context: Context, recording: Recording) {
     val file = runCatching { RecordingStore(context).exportAudio(recording, share = true) }.getOrElse {
-        Toast.makeText(context, R.string.audio_unavailable, Toast.LENGTH_SHORT).show()
-        return
+        Toast.makeText(context, R.string.audio_unavailable, Toast.LENGTH_SHORT).show(); return
     }
     runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         PrivacyMaintenance.cleanShareLater(context)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "audio/mp4"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }, "CallScribe").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-        .onFailure { Toast.makeText(context, R.string.share_error, Toast.LENGTH_LONG).show() }
+            type = "audio/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, context.getString(R.string.app_name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { Toast.makeText(context, R.string.share_error, Toast.LENGTH_LONG).show() }
 }
 
 private fun enqueueSummary(context: Context, recording: Recording) {
-    val uploadData = Data.Builder()
-        .putString(UploadWorker.KEY_RECORDING_ID, recording.id)
-        .build()
-    val upload = OneTimeWorkRequestBuilder<UploadWorker>()
-        .setConstraints(UploadWorker.constraints())
-        .setInputData(uploadData)
-        .addTag("callscribe-upload-${recording.id}")
-        .build()
-    val pollData = Data.Builder()
-        .putString(NotePollWorker.KEY_RECORDING_ID, recording.id)
-        .build()
+    val upload = OneTimeWorkRequestBuilder<UploadWorker>().setConstraints(UploadWorker.constraints())
+        .setInputData(Data.Builder().putString(UploadWorker.KEY_RECORDING_ID, recording.id).build())
+        .addTag("callscribe-upload-${recording.id}").build()
     val poll = OneTimeWorkRequestBuilder<NotePollWorker>()
-        .setInputData(pollData)
-        .addTag("callscribe-note-${recording.id}")
-        .build()
+        .setInputData(Data.Builder().putString(NotePollWorker.KEY_RECORDING_ID, recording.id).build())
+        .addTag("callscribe-note-${recording.id}").build()
     WorkManager.getInstance(context).beginWith(upload).then(poll).enqueue()
 }
