@@ -27,7 +27,7 @@ callscribe = "callscribe.cli:main"
 include = ["callscribe*"]
 
 [tool.setuptools.package-data]
-callscribe = ["web/*.html", "web/*.css", "web/*.js"]
+callscribe = ["web/*.html", "web/*.css", "web/*.js", "web/*.png", "web/*.ico", "icons/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -18,6 +18,8 @@ OutputBaseFilename=CallScribe-Windows-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\..\..\assets\CallScribe.ico
+UninstallDisplayIcon={app}\CallScribe.exe
 Uninstallable=yes
 
 [Languages]

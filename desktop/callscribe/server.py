@@ -495,7 +495,9 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/styles.css": ("styles.css", "text/css; charset=utf-8"),
                   "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
-                  "/setup.js": ("setup.js", "text/javascript; charset=utf-8")}
+                  "/setup.js": ("setup.js", "text/javascript; charset=utf-8"),
+                  "/logo.png": ("logo.png", "image/png"),
+                  "/favicon.ico": ("favicon.ico", "image/x-icon")}
         if path in static:
             if self._local():
                 filename, content_type = static[path]

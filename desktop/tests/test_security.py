@@ -259,7 +259,8 @@ def test_tls_pin_persists_and_lan_cannot_serve_desktop_controls(tmp_path):
             pin = ":".join(f"{byte:02X}" for byte in hashlib.sha256(connection.sock.getpeercert(binary_form=True)).digest())
             assert pin == identity.sha256
             for path, headers, expected in [("/health", {}, 200), ("/api/settings", {"X-CallScribe-UI": ui.ui_secret}, 403),
-                                             ("/", {}, 403), ("/sync/rules", {}, 401),
+                                             ("/", {}, 403), ("/logo.png", {}, 403), ("/favicon.ico", {}, 403),
+                                             ("/sync/rules", {}, 401),
                                              ("/sync/rules", {"X-CallScribe-Token": config.upload_token}, 200)]:
                 connection.request("GET", path, headers=headers)
                 response = connection.getresponse()

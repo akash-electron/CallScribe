@@ -38,7 +38,7 @@ small { font-size: 13px; }
 .skip-link:focus { top: 12px; }
 .sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); border-right: 1px solid var(--line); padding: 26px 16px 12px; }
 .brand { display: flex; align-items: center; gap: 11px; font-size: 22px; font-weight: 700; margin: 0 10px 26px; letter-spacing: -.6px; }
-.brand-mark { width: 30px; height: 30px; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; fill: none; }
+.brand-mark { width: 30px; height: 30px; flex: 0 0 30px; object-fit: contain; border-radius: 6px; }
 .nav-button { text-align: left; width: 100%; font-weight: 550; padding-left: 12px; }
 .nav-button.selected { background: var(--selected); color: var(--accent); }
 .search-label { font-size: 13px; font-weight: 600; margin: 22px 8px 7px; }

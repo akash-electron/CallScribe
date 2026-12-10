@@ -25,9 +25,12 @@ def bundle_check() -> None:
     backend = "keyring.backends.macOS" if sys.platform == "darwin" else "keyring.backends.Windows"
     if find_spec(backend) is None:
         raise ImportError(f"Missing native credential backend: {backend}")
-    for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css"):
+    for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css", "logo.png", "favicon.ico"):
         if not files("callscribe").joinpath("web", name).read_bytes():
             raise RuntimeError(f"Empty bundled web asset: {name}")
+    for name in ("tray.png", "tray-template.png"):
+        if not files("callscribe").joinpath("icons", name).read_bytes():
+            raise RuntimeError(f"Empty bundled tray asset: {name}")
 
     root = Path(sys._MEIPASS)
     header = "mediafoundation.py.h" if sys.platform == "win32" else "coreaudio.py.h"

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-256.png" width="128" height="128" alt="E l e c T r o N logo">
+</p>
+
 # CallScribe
 
 Free, private call recorder and AI summaries for Mac, Windows and Android. Transcription runs locally with Whisper (faster-whisper) and summaries run locally with Ollama, so nothing leaves your devices by default.
@@ -38,24 +42,28 @@ recording support varies by phone. Pair with the desktop over the same Wi-Fi usi
 
 ### First launch on Mac or Windows
 
-1. **Language:** choose English or हिन्दी. Change it later in **Settings → UI language**.
+1. **Language:** choose English or हिन्दी for the interface, and Auto / Hindi /
+   English / Hinglish for speech. Change them later in Settings.
 2. **Microphone:** choose **Allow microphone**, then approve the system request.
    If blocked, allow CallScribe in the microphone section of system Privacy settings and retry.
-3. **System audio (Them):** on Mac, choose **Install BlackHole 2ch**, which opens its
-   [official download page](https://existential.audio/blackhole/). Follow the wizard:
-   open **Audio MIDI Setup → + → Create Multi-Output Device**, select your
-   speakers/headphones and **BlackHole 2ch**, enable BlackHole drift correction,
-   and choose this Multi-Output Device in **System Settings → Sound → Output**.
-   Keep your actual microphone selected as input. On Windows, WASAPI loopback
-   works without an extra driver. Choose **Test system audio**: a short quiet tone
+3. **System audio (Them):** on macOS 14.4+, allow **System Audio Recording** for
+   native call-app capture, including Bluetooth earbuds. No BlackHole setup is
+   needed. ScreenCaptureKit is the app-audio fallback on macOS 13+ and needs
+   Screen Recording permission; no screen images are saved. Only older Macs or
+   a failed native fallback need BlackHole and a Multi-Output Device. On Windows,
+   WASAPI process/endpoint loopback works without an extra driver. Choose
+   **Test system audio**: a short quiet tone
    must be detected on Them. If the test fails, review the output device and retry.
 4. **Speech model:** the wizard suggests **small** below 16 GB RAM (including all
    computers under 12 GB), and **large-v3-turbo** at 16 GB or more. You can change
    the model. Choose **Download / Resume** and watch the progress bar. If the
    connection or app is interrupted, reopen setup and choose the same button;
    already cached download data is reused. Downloads require internet and disk space.
-5. **Summaries (optional):** install and open the free [Ollama app](https://ollama.com/download),
-   choose a model, then choose **Pull model**. Its progress appears in the app.
+5. **Summaries (optional):** choose **Ollama (local)**, **Cloud API (OpenAI-compatible)**,
+   or **Transcript only**. Ollama is free and private on this computer; install
+   [Ollama](https://ollama.com/download), choose a model and **Pull model**.
+   Cloud sends transcripts to your chosen server and needs internet and an API key,
+   saved only in OS Keychain/Credential Manager. Test/remove the key in Settings.
    **Skip, transcript only** keeps recording/transcription available and disables
    summary requests. Enable a summary provider later in Settings.
 6. **Test recording:** speak for **10 seconds** and read the transcript shown in
@@ -111,16 +119,18 @@ addresses, tokens, certificate fingerprints and custom device names.
 **Mac / Windows का पहला सेटअप:**
 
 1. **हिन्दी** चुनें। **माइक्रोफ़ोन की अनुमति दें** दबाकर सिस्टम में अनुमति दें।
-2. **Mac:** विज़ार्ड के आधिकारिक लिंक से BlackHole 2ch इंस्टॉल करें। **Audio MIDI
-   Setup → + → Create Multi-Output Device** में अपने स्पीकर/हेडफ़ोन और BlackHole
-   2ch चुनें। BlackHole पर Drift Correction चालू करें और दोनों की सैंपल रेट समान
-   रखें। इसे **System Settings → Sound → Output** में चुनें। इनपुट में असली
-   माइक्रोफ़ोन रखें। **Windows:** WASAPI loopback के लिए अलग ड्राइवर नहीं चाहिए।
+2. **Mac 14.4+:** System Audio Recording की अनुमति दें; Bluetooth ईयरबड्स के
+   लिए BlackHole सेटअप नहीं चाहिए। macOS 13+ पर ScreenCaptureKit वैकल्पिक ऑडियो
+   तरीका है; इसकी Screen Recording अनुमति चाहिए, पर स्क्रीन तस्वीरें सेव नहीं होतीं।
+   पुराने Mac या नेटिव तरीके असफल होने पर ही BlackHole / Multi-Output Device चाहिए।
+   **Windows:** WASAPI loopback के लिए अलग ड्राइवर नहीं चाहिए।
    **सिस्टम ऑडियो टेस्ट करें** दबाएँ; छोटी ध्वनि Them चैनल पर मिलनी चाहिए।
 3. RAM के अनुसार सुझाया Whisper मॉडल चुनकर **डाउनलोड / फिर शुरू करें** दबाएँ।
    16 GB से कम पर small और 16 GB या ज़्यादा पर large-v3-turbo सुझाया जाता है।
    प्रगति ऐप में दिखेगी। डाउनलोड रुकने पर वही मॉडल फिर चुनें; आंशिक डाउनलोड का उपयोग होगा।
-4. सारांश चाहिए तो मुफ़्त Ollama इंस्टॉल करके खोलें और **मॉडल डाउनलोड करें** दबाएँ।
+4. मुफ़्त और निजी सारांश के लिए Ollama चुनें और **मॉडल डाउनलोड करें** दबाएँ।
+   Cloud API वैकल्पिक है; ट्रांसक्रिप्ट चुने सर्वर पर जाता है और इंटरनेट/API कुंजी
+   चाहिए। कुंजी सिर्फ़ OS Keychain / Credential Manager में सेव होती है।
    **छोड़ें, सिर्फ़ ट्रांसक्रिप्ट** चुनने पर सारांश की कोई रिक्वेस्ट नहीं भेजी जाएगी।
 5. **10 सेकंड रिकॉर्ड करें** दबाकर कुछ बोलें और ट्रांसक्रिप्ट देखें। टेस्ट ऑडियो
    अस्थायी है। आवाज़ न मिले तो माइक्रोफ़ोन जाँचकर फिर टेस्ट करें, फिर **पूरा करें** चुनें।

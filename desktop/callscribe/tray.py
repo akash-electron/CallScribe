@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 import platform
 import subprocess
@@ -278,14 +279,26 @@ class TrayApp:
     def create_icon(self) -> Any:
         try:
             import pystray
-            from PIL import Image, ImageDraw
+            from PIL import Image
         except ImportError as exc:
             raise RuntimeError("Install tray dependencies with: pip install 'callscribe[tray]'") from exc
 
-        image = Image.new("RGB", (64, 64), "#202124")
-        draw = ImageDraw.Draw(image)
-        draw.ellipse((12, 12, 52, 52), fill="#37d67a")
-        self._icon = pystray.Icon(
+        icon_type = pystray.Icon
+        mac = platform.system() == "Darwin"
+        if mac:
+            # pystray 0.19 has no public template-image option. Mark every new
+            # NSImage as a template so AppKit supplies the current menu-bar tint.
+            class TemplateIcon(pystray.Icon):
+                def _assert_image(self) -> None:
+                    super()._assert_image()
+                    self._icon_image.setTemplate_(True)
+
+            icon_type = TemplateIcon
+        asset = "tray-template.png" if mac else "tray.png"
+        with files("callscribe").joinpath("icons", asset).open("rb") as source:
+            with Image.open(source) as logo:
+                image = logo.convert("RGBA")
+        self._icon = icon_type(
             "CallScribe",
             image,
             "CallScribe",

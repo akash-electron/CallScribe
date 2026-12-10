@@ -249,7 +249,8 @@ def test_desktop_endpoints_reject_foreign_origins_and_path_traversal(server, tmp
 
 
 def test_local_static_ui_is_served_without_network_assets(server):
-    for path, expected in [("/", "text/html"), ("/app.js", "text/javascript"), ("/styles.css", "text/css")]:
+    for path, expected in [("/", "text/html"), ("/app.js", "text/javascript"), ("/styles.css", "text/css"),
+                           ("/logo.png", "image/png"), ("/favicon.ico", "image/x-icon")]:
         status, data, content_type = request(server.server_port, "GET", path)
         assert status == 200 and data
         assert content_type.startswith(expected)

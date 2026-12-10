@@ -7,7 +7,9 @@ import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 project = Path(SPECPATH).parent
-datas = collect_data_files("callscribe", includes=["web/*"])
+icon = os.environ.get("CALLSCRIBE_ICON") or str(project.parent / "assets" / (
+    "CallScribe.icns" if sys.platform == "darwin" else "CallScribe.ico"))
+datas = collect_data_files("callscribe", includes=["web/*", "icons/*.png"])
 binaries = []
 if sys.platform == "darwin":
     helper = Path(os.environ.get("CALLSCRIBE_AUDIO_HELPER", str(project / "native" / "callscribe-audiotap")))
@@ -47,14 +49,14 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [], exclude_binaries=True, name="CallScribe",
     debug=False, strip=False, upx=False, console=False,
-    icon=os.environ.get("CALLSCRIBE_ICON"),
+    icon=icon,
     target_arch=os.environ.get("CALLSCRIBE_BUILD_ARCH") if sys.platform == "darwin" else None,
     codesign_identity="-" if sys.platform == "darwin" else None,
 )
 collection = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="CallScribe")
 if sys.platform == "darwin":
     app = BUNDLE(
-        collection, name="CallScribe.app", icon=os.environ.get("CALLSCRIBE_ICON"),
+        collection, name="CallScribe.app", icon=icon,
         bundle_identifier="com.callscribe.desktop",
         info_plist={
             "CFBundleDisplayName": "CallScribe",

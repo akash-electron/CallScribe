@@ -115,15 +115,9 @@ def main() -> None:
 
     helper = build_mac_audio_helper(project, arch, work / "callscribe-audiotap") if system == "Darwin" else None
 
-    from PIL import Image, ImageDraw
-
-    image = Image.new("RGB", (1024, 1024), "#202124")
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((160, 110, 864, 914), radius=180, fill="#37d67a")
-    for x, height in ((330, 180), (420, 330), (510, 480), (600, 330), (690, 180)):
-        draw.line((x, 512 - height // 2, x, 512 + height // 2), fill="#202124", width=42)
-    icon = work / ("CallScribe.icns" if system == "Darwin" else "CallScribe.ico")
-    image.save(icon)
+    icon = project.parent / "assets" / ("CallScribe.icns" if system == "Darwin" else "CallScribe.ico")
+    if not icon.is_file():
+        raise RuntimeError("Missing branding assets; run scripts/generate_logo_assets.py from the repository root.")
     env = {**os.environ, "CALLSCRIBE_ICON": str(icon), "CALLSCRIBE_BUILD_ARCH": arch}
     if helper:
         env["CALLSCRIBE_AUDIO_HELPER"] = str(helper)
@@ -146,13 +140,27 @@ def main() -> None:
             stage = Path(scratch) / "stage"
             stage.mkdir()
             shutil.copytree(bundle, stage / bundle.name, symlinks=True)
+            shutil.copyfile(icon, stage / ".VolumeIcon.icns")
+            setfile = shutil.which("SetFile")
             (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
             (stage / "INSTALL.txt").write_text(
                 "Drag CallScribe to Applications. Right-click > Open on first launch.\n"
                 "This free build is ad-hoc signed, not notarized. Installation help:\n"
                 "https://github.com/akash-electron/CallScribe#download\n", encoding="utf-8")
+            writable = Path(scratch) / "CallScribe-writable.dmg"
             run("hdiutil", "create", "-ov", "-volname", "CallScribe", "-srcfolder", str(stage),
-                "-format", "UDZO", str(dmg))
+                "-format", "UDRW", str(writable))
+            if setfile:
+                # APFS image creation drops the source folder's Finder flags.
+                # Set the custom-icon flag on the actual volume before compression.
+                icon_mount = Path(scratch) / "icon-volume"
+                icon_mount.mkdir()
+                run("hdiutil", "attach", "-readwrite", "-nobrowse", "-mountpoint", str(icon_mount), str(writable))
+                try:
+                    run(setfile, "-a", "C", str(icon_mount))
+                finally:
+                    run("hdiutil", "detach", str(icon_mount))
+            run("hdiutil", "convert", str(writable), "-ov", "-format", "UDZO", "-o", str(dmg))
         run("hdiutil", "verify", str(dmg))
         # Test the actual download, on a read-only mounted volume, outside the repo.
         with tempfile.TemporaryDirectory(prefix="callscribe-mount-") as scratch:
