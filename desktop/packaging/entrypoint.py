@@ -1,36 +1,84 @@
 """Frozen launcher: Finder/Explorer opens the app; CLI commands still work."""
 
-import multiprocessing
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import os
 from pathlib import Path
 import sys
 
 
-if __name__ == "__main__":
+def bundle_check() -> None:
+    """Check the payload without initializing native UI/audio or starting services."""
+    import importlib
+    from importlib.resources import files
+    from importlib.util import find_spec
+
+    # Import the inference/data libraries, but never construct a model. Native
+    # UI/audio imports are different: sounddevice initializes PortAudio, soundcard
+    # initializes Windows COM, and pystray selects a platform GUI backend. Verify
+    # their bundled modules through the importer without executing those imports.
+    for name in ("callscribe", "faster_whisper", "ctranslate2", "av", "tokenizers",
+                 "phonenumbers", "cryptography", "qrcode"):
+        importlib.import_module(name)
+    for name in ("webview", "pystray", "sounddevice", "soundcard"):
+        if find_spec(name) is None:
+            raise ImportError(f"Missing bundled module: {name}")
+    for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css"):
+        if not files("callscribe").joinpath("web", name).read_bytes():
+            raise RuntimeError(f"Empty bundled web asset: {name}")
+
+    root = Path(sys._MEIPASS)
+    header = "mediafoundation.py.h" if sys.platform == "win32" else "coreaudio.py.h"
+    data = [root / "soundcard" / header,
+            root / "faster_whisper" / "assets" / "silero_vad_v6.onnx"]
+    for name in ("ffmpeg", "ffprobe"):
+        data.append(root / "bin" / (name + (".exe" if sys.platform == "win32" else "")))
+    for path in data:
+        if not path.is_file() or not path.stat().st_size:
+            raise RuntimeError(f"Missing or empty bundled file: {path.relative_to(root)}")
+    print("CallScribe bundle dependencies, web assets and data OK", flush=True)
+
+
+def launch(args: list[str]) -> int:
+    import multiprocessing
+
     multiprocessing.freeze_support()
     if getattr(sys, "frozen", False):
         # ffmpeg/ffprobe and their libraries travel with the app, including when
         # Finder starts it without Homebrew or a Python installation on PATH.
         bundled_bin = Path(sys._MEIPASS) / "bin"
         os.environ["PATH"] = str(bundled_bin) + os.pathsep + os.environ.get("PATH", "")
-    args = [arg for arg in sys.argv[1:] if not arg.startswith("-psn_")]
-    if args == ["--bundle-check"]:
-        import importlib
-        from importlib.resources import files
-        import subprocess
-
-        for name in ("webview", "pystray", "sounddevice", "soundcard", "faster_whisper",
-                     "ctranslate2", "av", "tokenizers", "phonenumbers", "cryptography", "qrcode"):
-            importlib.import_module(name)
-        for name in ("index.html", "app.js", "i18n.js", "setup.js", "styles.css"):
-            assert files("callscribe").joinpath("web", name).read_bytes(), name
-        for name in ("ffmpeg", "ffprobe"):
-            subprocess.run([str(bundled_bin / (name + (".exe" if sys.platform == "win32" else ""))),
-                            "-version"], check=True, capture_output=True)
-        print("CallScribe bundle dependencies and web assets OK", flush=True)
-        raise SystemExit(0)
     if not args or args[0] not in {"app", "run", "serve", "process", "init"}:
         args.insert(0, "app")
     from callscribe.cli import main
 
-    raise SystemExit(main(args))
+    return main(args)
+
+
+def main() -> int:
+    args = [arg for arg in sys.argv[1:] if not arg.startswith("-psn_")]
+    with ExitStack() as stack:
+        if args == ["--bundle-check"] or "--check" in args:
+            # PyInstaller's Windows windowed bootloader sets these to None even
+            # when its parent redirects OS handles. The smoke runner supplies
+            # explicit files so Python diagnostics survive without a console.
+            for name, redirect in (("stdout", redirect_stdout), ("stderr", redirect_stderr)):
+                if getattr(sys, name) is None:
+                    target = os.environ.get(f"CALLSCRIBE_CHECK_{name.upper()}", os.devnull)
+                    stream = stack.enter_context(open(target, "a", encoding="utf-8", buffering=1))
+                    stack.enter_context(redirect(stream))
+        if args == ["--bundle-check"]:
+            try:
+                bundle_check()
+            except Exception:
+                # An unhandled exception in a windowed exe can display a modal
+                # bootloader error dialog and wait forever on a CI runner.
+                import traceback
+
+                traceback.print_exc()
+                return 1
+            return 0
+        return launch(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

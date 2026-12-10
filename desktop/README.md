@@ -85,8 +85,11 @@ verifies the DMG. The builder mounts it read-only and smoke-tests the app from t
 PyInstaller is GPL with its bootloader exception, allowing packaged applications.
 FFmpeg is open source; the build host's FFmpeg configuration determines its LGPL/GPL license.
 
-`--bundle-check` verifies packaged native dependencies, web assets and the included
-FFmpeg/ffprobe. `app --headless --check` verifies the services; `app --check` additionally
+`--bundle-check` imports the packaged inference/data libraries and verifies native
+UI/audio modules, web assets, data files and the included FFmpeg/ffprobe without
+initializing GUI/audio backends or running those binaries. It exits without windows,
+tray icons, servers, single-instance locks, network requests or model downloads.
+`app --headless --check` verifies the services; `app --check` additionally
 opens the native window, evaluates the loaded UI, then closes that test instance.
 Checks without `--config` always use temporary data, loopback and OS-assigned ports,
 with no folder watcher, auto-detection or recording. They can run alongside your usual app:
@@ -94,6 +97,11 @@ with no folder watcher, auto-detection or recording. They can run alongside your
 ```bash
 ./.venv/bin/python packaging/smoke.py dist/pyinstaller/macOS-arm64/CallScribe.app --window
 ```
+
+The smoke runner captures stdout/stderr in temporary files, including diagnostics
+from the Windows windowed executable. Each check has a 90-second limit; timeouts
+report both files before failing. CI builds and runs the same frozen Windows smoke
+check on `windows-latest` for branch pushes and pull requests, before release tags.
 
 Build natively on each OS/CPU: PyInstaller does not cross-compile. GitHub uses the
 available standard `macos-15` ARM and `macos-15-intel` runners for two Mac downloads;
