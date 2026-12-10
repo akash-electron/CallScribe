@@ -105,11 +105,44 @@ def test_mic_failure_still_fails_and_releases_resources(tmp_path, monkeypatch):
             self.stopped = True
 
     monkeypatch.setattr(audio, "_SoundDeviceCapture", BrokenMic)
-    recorder = AudioRecorder(tmp_path)
+    # An explicit device selects SoundDevice on Windows too.
+    recorder = AudioRecorder(tmp_path, mic_device=0)
     with pytest.raises(OSError, match="permission denied"):
         recorder.start()
     assert not recorder.is_recording
     assert len(captures) == 1 and captures[0].stopped
+    assert recorder._captures == []
+    assert recorder.started_at is None
+    assert all(sink._closed and sink._file.closed for sink in recorder._sinks)
+
+
+def test_windows_mic_failure_still_fails_and_releases_resources(tmp_path, monkeypatch):
+    from callscribe import windows_audio
+
+    captures = []
+    opened = []
+    stop = audio._WindowsCapture.stop
+
+    def stop_capture(capture):
+        stop(capture)
+        captures.append(capture)
+
+    def denied_stream(**kwargs):
+        opened.append(kwargs)
+        raise OSError("microphone permission denied")
+
+    monkeypatch.setattr(audio.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(windows_audio, "WasapiStream", denied_stream)
+    monkeypatch.setattr(audio._WindowsCapture, "stop", stop_capture)
+    recorder = AudioRecorder(tmp_path)
+    with pytest.raises(OSError, match=r"Could not open WASAPI capture\. Check Windows microphone access\."):
+        recorder.start()
+    assert opened == [{"pid": None, "microphone": True}]
+    assert not recorder.is_recording
+    assert recorder._captures == []
+    assert recorder.started_at is None
+    assert captures and all(capture._stop.is_set() and not capture.thread.is_alive() for capture in captures)
+    assert all(sink._closed and sink._file.closed for sink in recorder._sinks)
 
 
 def test_detector_reports_stop_errors_without_losing_retry(caplog):

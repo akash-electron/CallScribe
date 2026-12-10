@@ -770,7 +770,7 @@ class _WindowsCapture:
         self.thread.start()
         if not self._ready.wait(8) or self.error:
             self.stop()
-            raise RuntimeError("Could not open WASAPI capture. Check Windows microphone access.") from None
+            raise OSError("Could not open WASAPI capture. Check Windows microphone access.") from None
 
     def stop(self) -> None:
         self._stop.set()
