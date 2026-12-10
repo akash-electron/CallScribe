@@ -245,7 +245,19 @@ chunk/merge path as Ollama, with bounded timeouts and retry/backoff. The full
 transcript stays saved when a summary fails. Existing notes' **Re-summarise**
 button uses the selected provider without transcribing or changing retained audio.
 
-The interface follows the OS light/dark theme. Selecting **Claude** in Settings
+The interface uses the approved charcoal/teal desktop style, with a white primary
+button in dark mode and an automatic light variant when the OS uses light mode.
+The header shows Ready, Recording with the app and timer, or Processing. Setup's
+five-item checklist counts successful checks, persists them across restarts, and
+invalidates them when the tested device/model/provider changes. Visiting or
+skipping a step never marks a permission or model as working.
+
+Settings groups Recording, Apps, Contacts & rules, Transcription, Summary, Phone
+pairing, Privacy and About/diagnostics. Both English and Hindi cover the wizard,
+settings, recording controls and note-view controls; saved conversation text is
+kept in its original language. Modal controls support Tab/Shift+Tab and Escape.
+
+Selecting **Claude** in Settings
 uses the existing optional `claude` extra and `ANTHROPIC_API_KEY`; this sends
 transcript text to Anthropic. Ollama remains the default local provider.
 
@@ -366,6 +378,24 @@ cleaned by retention.
 ./.venv/bin/python -m pytest
 ./.venv/bin/callscribe app --headless --check
 ```
+
+On macOS, the fixed native UI check also runs inside the packaged executable:
+
+```bash
+/path/to/CallScribe.app/Contents/MacOS/CallScribe app --check --qa-output /absolute/path/to/desktop/qa/packaged-ui
+```
+
+Use a fresh empty HOME when running release QA. `--qa-output` requires a windowed
+`app --check` without `--config`: it always creates temporary notes, binds only
+loopback on available ports, and rejects configuration for an existing instance.
+It walks every wizard page in English/Hindi, exercises settings save/reload,
+renders a synthetic note/WAV, persists action checkboxes, seeks the player,
+checks native theme changes and modal keyboard navigation, then exits. A final
+short microphone capture and simulated device change use that process's own
+macOS permission identity; `microphone-qa.json` records this hardware result
+separately, including a bounded timeout if access is unavailable. It uses
+WebKit snapshots of its own window; it does not capture the desktop. Screenshots
+and runtime evidence under `qa/` are ignored; `qa/QA-REPORT.md` records results.
 
 The test suite uses fake transcription and summary clients. It does not need
 Ollama, Whisper model files, ffmpeg, or audio hardware. Tests use temporary

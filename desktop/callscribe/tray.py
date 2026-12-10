@@ -289,6 +289,34 @@ class TrayApp:
             # pystray 0.19 has no public template-image option. Mark every new
             # NSImage as a template so AppKit supplies the current menu-bar tint.
             class TemplateIcon(pystray.Icon):
+                @staticmethod
+                def _on_main(callback) -> None:
+                    # Settings/recording callbacks run on HTTP/audio threads.
+                    # Newer AppKit aborts on off-main NSStatusItem mutations.
+                    if threading.current_thread() is threading.main_thread():
+                        callback()
+                    else:
+                        from PyObjCTools import AppHelper
+                        AppHelper.callAfter(callback)
+
+                def _update_menu(self) -> None:
+                    self._on_main(super()._update_menu)
+
+                def _update_title(self) -> None:
+                    self._on_main(super()._update_title)
+
+                def _update_icon(self) -> None:
+                    self._on_main(super()._update_icon)
+
+                def _show(self) -> None:
+                    self._on_main(super()._show)
+
+                def _hide(self) -> None:
+                    self._on_main(super()._hide)
+
+                def _stop(self) -> None:
+                    self._on_main(super()._stop)
+
                 def _assert_image(self) -> None:
                     super()._assert_image()
                     self._icon_image.setTemplate_(True)

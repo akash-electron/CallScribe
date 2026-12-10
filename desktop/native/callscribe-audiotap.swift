@@ -122,6 +122,10 @@ final class ProcessTapCapture {
             var pidAddress = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
             guard AudioObjectGetPropertyData(object, &pidAddress, 0, nil, &bytes, &pid) == noErr else { return false }
             if pid == app.processIdentifier { return true }
+            // A source-install setup test runs as Python.app. Matching that
+            // bundle path would include unrelated Python apps. The generated
+            // setup tone belongs only to the requesting parent process.
+            if argumentValue("--app", defaultValue: "") == "CallScribe setup" { return false }
             var path = [CChar](repeating: 0, count: 4096)
             let length = proc_pidpath(pid, &path, UInt32(path.count))
             return length > 0 && !appRoot.isEmpty && String(cString: path).hasPrefix(appRoot + "/")

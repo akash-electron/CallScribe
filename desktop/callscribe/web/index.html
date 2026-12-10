@@ -3,143 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <title>CallScribe</title>
-  <link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/i18n.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/setup.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to call details</a>
+  <a class="skip-link" href="#main" data-i18n="Skip to call details">Skip to call details</a>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">E</span><span>CallScribe</span><span class="desktop-label" data-i18n="Desktop">Desktop</span></div>
+    <span id="header-status" class="status-pill" role="status">Ready</span>
+  </header>
   <aside class="sidebar" aria-label="Call library">
-    <div class="brand">
-      <img class="brand-mark" src="/logo.png" width="30" height="30" alt="" aria-hidden="true">
-      <span>CallScribe</span>
-    </div>
-    <button id="home-button" class="nav-button selected" aria-current="page" data-i18n="Home">Home</button>
+    <button id="home-button" class="nav-button selected" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3Zm6 10v-7h6v7"/></svg><span data-i18n="Home">Home</span></button>
     <label class="search-label" for="search" data-i18n="Search calls">Search calls</label>
     <input id="search" type="search" placeholder="Title, summary or transcript" autocomplete="off">
-    <div class="library-label"><h2 data-i18n="Calls">Calls</h2><span id="call-count">0</span></div>
-    <nav id="calls" class="call-list" aria-label="Saved calls"><p class="list-hint">Loading calls…</p></nav>
+    <div class="library-label"><h2 data-i18n="Recent calls">Recent calls</h2><span id="call-count">0</span></div>
+    <nav id="calls" class="call-list" aria-label="Saved calls"><p class="list-hint" data-i18n="Loading calls…">Loading calls…</p></nav>
     <div class="sidebar-footer">
-      <button id="import-button" class="nav-button" data-i18n="Import audio">Import audio</button>
-      <button id="settings-button" class="nav-button" data-i18n="Settings">Settings</button>
+      <button id="import-button" class="nav-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg><span data-i18n="Import audio">Import audio</span></button>
+      <button id="settings-button" class="nav-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg><span data-i18n="Settings">Settings</span></button>
       <p data-i18n="Saved on your computer">Saved on your computer</p>
     </div>
   </aside>
-
   <div class="workspace">
-    <header class="topbar">
-      <div class="record-controls">
-        <label class="sr-only" for="call-app">Call app</label>
-        <select id="call-app"><option>Call</option><option>WhatsApp</option><option>Meet</option><option>Zoom</option><option>Teams</option><option>FaceTime</option><option>Slack</option><option>Telegram</option><option>Discord</option><option>Other app</option><option>Phone</option><option>Test</option></select>
-        <button id="record-button" class="record-button"><span id="record-dot" class="record-dot" aria-hidden="true"></span><span id="record-label">Start recording</span></button>
-        <time id="timer" aria-label="Recording duration">00:00</time>
-        <label class="toggle-label"><input id="auto-detect" type="checkbox" role="switch">Auto-detect</label>
+    <section class="session-card" aria-labelledby="session-heading">
+      <div class="session-heading"><div><p id="session-status" class="eyebrow">Ready</p><h1 id="session-heading" data-i18n="Your next conversation">Your next conversation</h1></div><time id="timer" aria-label="Recording duration">00:00</time></div>
+      <div class="session-body">
+        <div class="meters"><div class="level"><label for="you-level"><span data-i18n="You">You</span><small data-i18n="Microphone">Microphone</small></label><progress id="you-level" max="1" value="0" aria-label="You microphone level"></progress></div><div class="level them"><label for="them-level"><span data-i18n="Them">Them</span><small data-i18n="System audio">System audio</small></label><progress id="them-level" max="1" value="0" aria-label="Them system audio level"></progress></div></div>
+        <div class="record-controls"><label class="sr-only" for="call-app" data-i18n="Call app">Call app</label><select id="call-app"><option value="Call">Call</option><option>WhatsApp</option><option>Meet</option><option>Zoom</option><option>Teams</option><option>FaceTime</option><option>Slack</option><option>Telegram</option><option>Discord</option><option value="Other app">Other app</option><option value="Phone">Phone</option><option value="Test">Test</option></select><button id="record-button" class="record-button primary" aria-pressed="false"><span id="record-dot" class="record-dot" aria-hidden="true"></span><span id="record-label">Start recording</span></button></div>
       </div>
-      <div class="system-chips" aria-label="Setup status">
-        <button id="ollama-chip" class="chip">Ollama: checking…</button>
-        <button id="loopback-chip" class="chip">Loopback: checking…</button>
-        <span id="model-chip" class="chip">Whisper</span>
-      </div>
-    </header>
-    <div class="session-strip">
-      <p id="session-status" role="status">Idle</p>
-      <div class="level"><label for="you-level">You <span>mic</span></label><progress id="you-level" max="1" value="0" aria-label="You microphone level"></progress></div>
-      <div class="level them"><label for="them-level">Them <span>system</span></label><progress id="them-level" max="1" value="0" aria-label="Them system audio level"></progress></div>
-    </div>
-    <section id="consent-prompt" class="consent-prompt" aria-labelledby="consent-heading" hidden>
-      <div><h2 id="consent-heading">Record this call?</h2><p id="consent-description" role="status"></p><small>Tell the other person before recording.</small></div>
-      <div class="dialog-actions"><button id="consent-record" class="primary">Record</button><button id="consent-skip" class="secondary">Skip</button></div>
+      <div class="session-footer"><label class="toggle-label"><input id="auto-detect" type="checkbox" role="switch"><span data-i18n="Auto-detect calls">Auto-detect calls</span></label><div class="system-chips" aria-label="Setup status"><button id="ollama-chip" class="chip">Ollama: checking…</button><button id="loopback-chip" class="chip">System audio: checking…</button><span id="model-chip" class="chip">Whisper</span></div></div>
     </section>
+    <section id="consent-prompt" class="consent-prompt" aria-labelledby="consent-heading" hidden><div><h2 id="consent-heading">Record this call?</h2><p id="consent-description" role="status"></p><small>Tell the other person before recording.</small></div><div class="dialog-actions"><button id="consent-record" class="primary">Record</button><button id="consent-skip" class="secondary">Skip</button></div></section>
     <div id="whisper-download" class="setup-note" hidden aria-busy="false"><p id="whisper-download-text" role="status"></p><progress id="whisper-download-progress" aria-label="Whisper model download"></progress></div>
     <main id="main" tabindex="-1">
       <section id="home-view" class="view home-view">
-        <div class="home-heading"><h1>A place for every conversation.</h1><p>Record a call or bring in audio. Return to the details whenever you need them.</p></div>
-        <p id="last-event" role="status">Ready for a call</p>
-        <p id="recording-warning" class="notice" role="status" hidden></p>
-        <fieldset><legend>Apps to auto-record</legend><div id="home-apps" class="app-choices"></div><small>Only selected apps can start automatic recording. Browser microphone activity is treated as Google Meet; manual recording is always available.</small><p id="home-rules" class="muted"></p><button id="edit-rules" class="secondary">Edit contact rules</button></fieldset>
-        <section class="recording-guide" aria-labelledby="next-call-heading">
-          <div class="wave-illustration" aria-hidden="true"><svg viewBox="0 0 180 70"><path d="M5 31v8m10-15v22m10-28v34m10-18v10m10-32v46m10-48v60m10-40v20m10-35v50m10-34v18m10-25v32m10-43v54m10-39v24m10-18v12m10-34v56m10-42v28m10-22v16m10-12v8m10-9v10"/></svg></div>
-          <h2 id="next-call-heading">Ready for your next call</h2>
-          <p>Choose your calling app above, then start recording. Tell the other person before you begin.</p>
-          <p class="muted">You and Them stay on separate channels. Live meters show when each side is audible.</p>
-        </section>
-        <section class="import-zone" aria-labelledby="import-heading">
-          <h2 id="import-heading">Already have a recording?</h2>
-          <p>Drop audio anywhere in this window, or choose a file.</p>
-          <button id="home-import" class="secondary">Choose audio file</button>
-          <small>WAV, M4A, MP3, OGG, AAC or AMR</small>
-        </section>
-        <div id="home-setup" class="setup-note" role="status"></div>
+        <div class="home-heading"><h2 data-i18n="Every conversation, remembered.">Every conversation, remembered.</h2><p data-i18n="Record a call or import audio. Your notes, action items and full transcript stay together.">Record a call or import audio. Your notes, action items and full transcript stay together.</p></div>
+        <p id="last-event" class="muted" role="status">Ready for a call</p><p id="recording-warning" class="notice" role="status" hidden></p>
+        <div class="section-label" data-i18n="Recording">Recording</div>
+        <fieldset><legend data-i18n="Apps to auto-record">Apps to auto-record</legend><div id="home-apps" class="app-choices"></div><small>Only selected apps can start automatic recording. Browser microphone activity is treated as Google Meet; manual recording is always available.</small><p id="home-rules" class="muted"></p><button id="edit-rules" class="secondary">Edit contact rules</button></fieldset>
+        <section class="import-zone" aria-labelledby="import-heading"><div><h2 id="import-heading">Already have a recording?</h2><p>Drop audio anywhere in this window, or choose a file.</p><small>WAV, M4A, MP3, OGG, AAC or AMR</small></div><button id="home-import" class="secondary">Choose audio file</button></section>
+        <p class="privacy-caption" data-i18n="Tell the other person before recording. You and Them are saved on separate channels.">Tell the other person before recording. You and Them are saved on separate channels.</p><div id="home-setup" class="setup-note" role="status"></div>
       </section>
       <article id="detail-view" class="view detail-view" hidden></article>
       <section id="settings-view" class="view settings-view" hidden>
-        <div class="page-heading"><div><h1>Settings</h1><p>Recording, summaries and your phone connection.</p></div><button id="settings-close" class="secondary">Back to calls</button></div>
-        <fieldset><legend data-i18n="Set up CallScribe">Set up CallScribe</legend>
-          <label for="ui-language" data-i18n="UI language">UI language</label><select id="ui-language"><option value="en">English</option><option value="hi">हिन्दी</option></select>
-          <div class="setup-actions"><button id="open-setup" class="secondary" type="button" data-i18n="Open setup wizard">Open setup wizard</button><button id="copy-diagnostics" class="secondary" type="button" data-i18n="Copy diagnostics">Copy diagnostics</button></div>
-        </fieldset>
+        <div class="page-heading"><div><h2 data-i18n="Settings">Settings</h2><p>Recording, summaries and your phone connection.</p></div><button id="settings-close" class="secondary">Back to calls</button></div>
+        <nav class="settings-nav" aria-label="Settings sections"><a href="#settings-recording" data-i18n="Recording">Recording</a><a href="#settings-apps-group" data-i18n="Apps">Apps</a><a href="#settings-contacts" data-i18n="Contacts & rules">Contacts &amp; rules</a><a href="#settings-transcription" data-i18n="Transcription">Transcription</a><a href="#settings-summary" data-i18n="Summary">Summary</a><a href="#settings-phone" data-i18n="Phone pairing">Phone pairing</a><a href="#settings-privacy" data-i18n="Privacy">Privacy</a><a href="#settings-about" data-i18n="About & diagnostics">About &amp; diagnostics</a></nav>
+        <form id="rules-form"></form>
         <form id="settings-form" novalidate>
           <p id="settings-error" class="form-error" role="alert" tabindex="-1" hidden></p>
-          <fieldset><legend>Transcription &amp; summaries</legend>
-            <label for="model">Whisper model</label><input id="model" name="model" list="whisper-models" required><datalist id="whisper-models"><option value="large-v3-turbo"><option value="small"><option value="medium"><option value="large-v3"><option value="base"><option value="tiny"></datalist><small>The model downloads on the first transcription.</small><span class="field-error" data-error-for="model"></span>
-            <label for="language">Transcript language</label><select id="language" name="language"><option value="">Auto</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select><small>Auto detects speech; Hindi / Hinglish prevents low-confidence English guesses. Speech is transcribed in its original language.</small><span class="field-error" data-error-for="language"></span>
-            <label for="transcription_provider">Transcription provider</label><select id="transcription_provider" name="transcription_provider"><option value="local">Local Whisper (private)</option><option value="cloud">Cloud API (opt-in)</option></select><span class="field-error" data-error-for="transcription_provider"></span>
-            <label for="openai_transcription_model">Cloud transcription model</label><input id="openai_transcription_model" name="openai_transcription_model" value="whisper-1"><small>Optional: sends audio to the chosen server. Test connection checks whether this model supports transcription using a short synthetic silent clip.</small><span class="field-error" data-error-for="openai_transcription_model"></span>
-            <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="openai_compatible">Cloud API (OpenAI-compatible)</option><option value="claude">Claude</option><option value="none" data-i18n="Transcript only">Transcript only</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
-            <label for="ollama_model">Ollama model</label><input id="ollama_model" name="ollama_model" required><span class="field-error" data-error-for="ollama_model"></span>
-            <label for="openai_base_url">Cloud API base URL</label><input id="openai_base_url" name="openai_base_url" type="url" placeholder="https://api.openai.com/v1" spellcheck="false"><label for="openai_model">Cloud model</label><input id="openai_model" name="openai_model" value="gpt-6.1-sol"><label for="cloud_api_key">Cloud API key</label><input id="cloud_api_key" type="password" autocomplete="new-password" placeholder="Stored only in OS Keychain / Credential Manager"><div class="setup-actions"><button id="test-cloud" type="button" class="secondary">Test connection</button><button id="remove-cloud-key" type="button" class="secondary">Remove key</button></div><p id="cloud-status" role="status"></p><small>Cloud summary/transcription sends your transcript or audio to the chosen server. It needs internet and an API key. Ollama is free and private on this computer.</small><span class="field-error" data-error-for="openai_base_url"></span>
-            <div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Install Ollama</a><p>1. Install the free Ollama app for your OS. 2. Open Ollama (or run <code>ollama serve</code>). 3. Save your model name here, then choose Pull model.</p></div><button id="check-status" type="button" class="secondary">Check again</button></div>
-            <button id="ollama-pull" type="button" class="secondary" disabled>Pull model</button><small>Downloads the saved Ollama model. Large models need several GB of disk space.</small>
-            <div id="ollama-download" hidden aria-busy="false"><p id="ollama-download-text" role="status"></p><progress id="ollama-download-progress" aria-label="Ollama model download"></progress></div>
+          <fieldset id="settings-recording"><legend data-i18n="Recording">Recording</legend>
+            <label for="mic_device">Microphone</label><select id="mic_device" name="mic_device"><option value="null">Automatic (recommended)</option></select><div class="setup-actions"><button id="refresh-mics" type="button" class="secondary">Refresh microphones</button><button id="test-mic" type="button" class="secondary">Test microphone (8 seconds)</button></div><div class="level settings-meter"><label for="mic-level">Live mic level</label><progress id="mic-level" max="1" value="0"></progress></div><p id="mic-test-status" role="status"></p><small id="mic-help" data-i18n="Choose Automatic for the built-in mic, or select your headset. Capture recovers when the audio device changes.">Choose Automatic for the built-in mic, or select your headset. Capture recovers when the audio device changes.</small><span class="field-error" data-error-for="mic_device"></span>
+            <label class="toggle-label settings-toggle"><input id="settings-auto-detect" name="auto_detect" type="checkbox" role="switch"><span data-i18n="Auto-detect calls">Auto-detect calls</span></label><span class="field-error" data-error-for="auto_detect"></span>
             <div class="setup-check"><div><strong id="loopback-status">Checking system audio…</strong><p id="loopback-help"></p><a id="blackhole-link" href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">BlackHole setup</a></div></div>
           </fieldset>
-          <fieldset><legend>Files</legend>
-            <label for="call_notes_dir">Notes folder</label><input id="call_notes_dir" name="call_notes_dir" required spellcheck="false"><small>New calls go here. Existing notes stay in their current folder. The config file keeps its current location.</small><span class="field-error" data-error-for="call_notes_dir"></span>
-            <label for="watch_folders">Watched folders</label><textarea id="watch_folders" name="watch_folders" rows="3" placeholder="One absolute folder path per line" spellcheck="false"></textarea><small>The notes folder's inbox is always watched.</small><span class="field-error" data-error-for="watch_folders"></span>
-            <label for="audio_retention_days">Delete audio after days</label><input id="audio_retention_days" name="audio_retention_days" type="number" min="0" max="36500" value="0"><small>0 keeps audio forever. When enabled, expired audio is permanently removed; notes and transcripts are kept.</small><span class="field-error" data-error-for="audio_retention_days"></span>
+          <fieldset id="settings-apps-group"><legend data-i18n="Apps">Apps</legend><p class="muted" data-i18n="Choose which apps can start automatic recording.">Choose which apps can start automatic recording.</p><div id="settings-apps" class="app-choices"></div></fieldset>
+          <fieldset id="settings-contacts"><legend data-i18n="Contacts & rules">Contacts &amp; rules</legend>
+            <label for="rule-mode">Contact mode</label><select id="rule-mode" form="rules-form"><option value="everyone">Record everyone</option><option value="blocklist">Everyone except a blocklist</option><option value="allowlist">Only an allowlist</option><option value="ask">Ask me each time</option></select><label class="toggle-label settings-toggle"><input id="record-unknown" type="checkbox" form="rules-form" checked><span data-i18n="Allow unknown callers (still follows the selected mode)">Allow unknown callers (still follows the selected mode)</span></label>
+            <label for="rule-entries">Names or phone numbers</label><textarea id="rule-entries" form="rules-form" rows="4" placeholder="One name or number per line"></textarea><small data-i18n="Names match exactly, ignoring case and extra spaces. Use Name | +919876543210 for both.">Names match exactly, ignoring case and extra spaces. Use Name | +919876543210 for both.</small>
+            <label for="country-code">Default country code</label><input id="country-code" form="rules-form" value="+91" maxlength="4"><div class="form-columns"><div><label for="ask-seconds">Wait for your choice (seconds)</label><input id="ask-seconds" form="rules-form" type="number" min="1" max="120" value="10"></div><div><label for="ask-default">After the timeout</label><select id="ask-default" form="rules-form"><option value="skip">Skip</option><option value="record">Record</option></select></div></div>
+            <div id="caller-permission" class="notice" hidden><p data-i18n="Contact rules use calling-app window titles. Allow Screen Recording to read the caller name; no screenshots are captured. Unknown-caller rules apply when a title is unavailable.">Contact rules use calling-app window titles. Allow Screen Recording to read the caller name; no screenshots are captured. Unknown-caller rules apply when a title is unavailable.</p><button id="request-screen-permission" type="button" class="secondary">Allow caller window titles</button><p id="permission-status" role="status"></p></div><p id="rules-error" class="form-error" role="alert" hidden></p><button id="save-rules" class="secondary" type="submit" form="rules-form">Save recording rules</button><p id="rules-save-status" role="status"></p>
           </fieldset>
-          <fieldset><legend>Recording &amp; server</legend>
-            <label for="mic_device">Microphone</label><select id="mic_device" name="mic_device"><option value="null">Automatic (recommended)</option></select><div class="setup-actions"><button id="refresh-mics" type="button" class="secondary">Refresh microphones</button><button id="test-mic" type="button" class="secondary">Test microphone (8 seconds)</button></div><div class="level"><label for="mic-level">Live mic level</label><progress id="mic-level" max="1" value="0"></progress></div><p id="mic-test-status" role="status"></p><small id="mic-help">Bluetooth headset mics may switch format during a call; CallScribe reopens them at their native rate. On Mac, Automatic prefers a built-in mic when the system input is Bluetooth. Choose your headset explicitly to use its mic.</small><span class="field-error" data-error-for="mic_device"></span>
-            <label class="toggle-label settings-toggle"><input id="settings-auto-detect" name="auto_detect" type="checkbox" role="switch">Auto-detect calls</label><span class="field-error" data-error-for="auto_detect"></span>
-            <div class="form-columns"><div><label for="server_port">Server port</label><input id="server_port" name="server_port" type="number" min="1" max="65535" required><span class="field-error" data-error-for="server_port"></span></div><div><label for="upload_token">Phone upload token</label><input id="upload_token" name="upload_token" type="text" autocomplete="off" spellcheck="false"><span class="field-error" data-error-for="upload_token"></span></div></div>
-            <button id="regenerate-token" type="button" class="secondary">Regenerate phone token</button><small>A token is always required. Regenerating it disconnects the paired phone until you scan the new QR. Port changes take effect after restarting CallScribe.</small>
-            <label for="upload_max_mb">Maximum upload size (MB)</label><input id="upload_max_mb" name="upload_max_mb" type="number" min="1" max="2048" value="200"><span class="field-error" data-error-for="upload_max_mb"></span>
-            <label for="upload_rate_per_minute">Uploads per minute per address</label><input id="upload_rate_per_minute" name="upload_rate_per_minute" type="number" min="1" max="1000" value="10"><span class="field-error" data-error-for="upload_rate_per_minute"></span>
+          <fieldset id="settings-transcription"><legend data-i18n="Transcription">Transcription</legend>
+            <label for="model">Whisper model</label><input id="model" name="model" list="whisper-models" required><datalist id="whisper-models"><option value="large-v3-turbo"><option value="small"><option value="medium"><option value="large-v3"><option value="base"><option value="tiny"></datalist><small>The model downloads on the first transcription.</small><span class="field-error" data-error-for="model"></span>
+            <label for="language">Transcript language</label><select id="language" name="language"><option value="">Auto</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select><small data-i18n="Auto detects the language. Hindi and Hinglish keep speech in its original language.">Auto detects the language. Hindi and Hinglish keep speech in its original language.</small><span class="field-error" data-error-for="language"></span>
+            <label for="transcription_provider" data-i18n="Transcription provider">Transcription provider</label><select id="transcription_provider" name="transcription_provider"><option value="local">Local Whisper (private)</option><option value="cloud">Cloud API (opt-in)</option></select><span class="field-error" data-error-for="transcription_provider"></span><label for="openai_transcription_model" data-i18n="Cloud transcription model">Cloud transcription model</label><input id="openai_transcription_model" name="openai_transcription_model" value="whisper-1"><small data-i18n="Cloud transcription sends audio to your chosen server. Local Whisper keeps audio on this computer.">Cloud transcription sends audio to your chosen server. Local Whisper keeps audio on this computer.</small><span class="field-error" data-error-for="openai_transcription_model"></span>
           </fieldset>
+          <fieldset id="settings-summary"><legend data-i18n="Summary">Summary</legend>
+            <label for="summary_provider">Summary provider</label><select id="summary_provider" name="summary_provider"><option value="ollama">Ollama (local)</option><option value="openai_compatible">Cloud API (OpenAI-compatible)</option><option value="claude">Claude</option><option value="none">Transcript only</option></select><small id="provider-hint">Ollama keeps your summaries on this computer.</small><span class="field-error" data-error-for="summary_provider"></span>
+            <div id="local-provider-fields"><label for="ollama_model">Ollama model</label><input id="ollama_model" name="ollama_model" required><span class="field-error" data-error-for="ollama_model"></span><div class="setup-check"><div><strong id="ollama-status">Checking Ollama…</strong><p id="ollama-help"></p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Install Ollama</a><p data-i18n="Install and open the free Ollama app, save a model name, then choose Pull model.">Install and open the free Ollama app, save a model name, then choose Pull model.</p></div><button id="check-status" type="button" class="secondary">Check again</button></div><button id="ollama-pull" type="button" class="secondary" disabled>Pull model</button><small data-i18n="Downloads the saved model. Large models need several GB of free space.">Downloads the saved model. Large models need several GB of free space.</small><div id="ollama-download" hidden aria-busy="false"><p id="ollama-download-text" role="status"></p><progress id="ollama-download-progress" aria-label="Ollama model download"></progress></div></div>
+            <div id="cloud-provider-fields" hidden><label for="openai_base_url">Cloud API base URL</label><input id="openai_base_url" name="openai_base_url" type="url" placeholder="https://api.openai.com/v1" spellcheck="false"><label for="openai_model">Cloud model</label><input id="openai_model" name="openai_model" value="gpt-6.1-sol"><label for="cloud_api_key">Cloud API key</label><input id="cloud_api_key" type="password" autocomplete="new-password" placeholder="Stored only in OS Keychain / Credential Manager"><small data-i18n="Stored only in OS Keychain / Credential Manager">Stored only in OS Keychain / Credential Manager</small><div class="setup-actions"><button id="test-cloud" type="button" class="secondary">Test connection</button><button id="remove-cloud-key" type="button" class="secondary">Remove key</button></div><p id="cloud-status" role="status"></p><small data-i18n="Cloud summaries send transcripts to your chosen server. An API key and internet are required.">Cloud summaries send transcripts to your chosen server. An API key and internet are required.</small><span class="field-error" data-error-for="openai_base_url"></span></div>
+          </fieldset>
+          <fieldset id="settings-phone"><legend data-i18n="Phone pairing">Phone pairing</legend><p id="pairing-help">Use the same Wi-Fi on both devices.</p><div class="pairing"><div><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt data-i18n="HTTPS port">HTTPS port</dt><dd id="pairing-port">Checking…</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd><dt>Certificate SHA-256</dt><dd id="pairing-fingerprint"></dd></dl></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's HTTPS address, token and certificate fingerprint" width="160" height="160"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.</p></div></div><div class="form-columns"><div><label for="server_port">Server port</label><input id="server_port" name="server_port" type="number" min="1" max="65535" required><span class="field-error" data-error-for="server_port"></span></div><div><label for="upload_token">Phone upload token</label><input id="upload_token" name="upload_token" type="password" autocomplete="off" spellcheck="false"><span class="field-error" data-error-for="upload_token"></span></div></div><button id="regenerate-token" type="button" class="secondary">Regenerate phone token</button><small>A token is always required. Regenerating it disconnects the paired phone until you scan the new QR. Port changes take effect after restarting CallScribe.</small></fieldset>
+          <fieldset id="settings-privacy"><legend data-i18n="Privacy">Privacy</legend><p class="muted" data-i18n="Audio and transcripts stay on this computer by default. Cloud features are optional.">Audio and transcripts stay on this computer by default. Cloud features are optional.</p>
+            <label for="call_notes_dir">Notes folder</label><input id="call_notes_dir" name="call_notes_dir" required spellcheck="false"><small>New calls go here. Existing notes stay in their current folder. The config file keeps its current location.</small><span class="field-error" data-error-for="call_notes_dir"></span><label for="watch_folders">Watched folders</label><textarea id="watch_folders" name="watch_folders" rows="3" placeholder="One absolute folder path per line" spellcheck="false"></textarea><small>The notes folder's inbox is always watched.</small><span class="field-error" data-error-for="watch_folders"></span>
+            <label for="audio_retention_days">Delete audio after days</label><input id="audio_retention_days" name="audio_retention_days" type="number" min="0" max="36500" value="0"><small>0 keeps audio forever. When enabled, expired audio is permanently removed; notes and transcripts are kept.</small><span class="field-error" data-error-for="audio_retention_days"></span><div class="form-columns"><div><label for="upload_max_mb">Maximum upload size (MB)</label><input id="upload_max_mb" name="upload_max_mb" type="number" min="1" max="2048" value="200"><span class="field-error" data-error-for="upload_max_mb"></span></div><div><label for="upload_rate_per_minute">Uploads per minute per address</label><input id="upload_rate_per_minute" name="upload_rate_per_minute" type="number" min="1" max="1000" value="10"><span class="field-error" data-error-for="upload_rate_per_minute"></span></div></div>
+          </fieldset>
+          <fieldset id="settings-about"><legend data-i18n="About & diagnostics">About &amp; diagnostics</legend><p>CallScribe <span id="app-version">0.1.0</span></p><label for="ui-language">UI language</label><select id="ui-language"><option value="en">English</option><option value="hi">हिन्दी</option></select><div class="setup-actions"><button id="open-setup" class="secondary" type="button">Open setup wizard</button><button id="copy-diagnostics" class="secondary" type="button">Copy diagnostics</button></div><small data-i18n="Diagnostics exclude notes, transcripts, tokens, API keys and device names.">Diagnostics exclude notes, transcripts, tokens, API keys and device names.</small></fieldset>
           <div class="save-row"><button id="save-settings" class="primary" type="submit">Save settings</button><p id="save-status" role="status"></p></div>
         </form>
-        <form id="rules-form">
-          <fieldset><legend>Apps and contacts to record</legend>
-            <div id="settings-apps" class="app-choices"></div>
-            <label for="rule-mode">Contact mode</label><select id="rule-mode"><option value="everyone">Record everyone</option><option value="blocklist">Everyone except a blocklist</option><option value="allowlist">Only an allowlist</option><option value="ask">Ask me each time</option></select>
-            <label class="toggle-label settings-toggle"><input id="record-unknown" type="checkbox" checked>Allow unknown callers (still follows the selected mode)</label>
-            <label for="rule-entries">Names or phone numbers</label><textarea id="rule-entries" rows="4" placeholder="One name or number per line"></textarea><small>Exact names ignore case and extra spaces. Numbers normalize to E.164. For both, use Name | +919876543210.</small>
-            <label for="country-code">Default country code</label><input id="country-code" value="+91" maxlength="4">
-            <label for="ask-seconds">Wait for your choice (seconds)</label><input id="ask-seconds" type="number" min="1" max="120" value="10">
-            <label for="ask-default">After the timeout</label><select id="ask-default"><option value="skip">Skip</option><option value="record">Record</option></select>
-            <div id="caller-permission" class="notice" hidden><p>On macOS, contact rules read calling-app window titles to identify a caller. This needs Screen Recording permission; CallScribe does not capture screenshots. If a title is unavailable, the call is labelled Unknown caller and your mode still applies.</p><button id="request-screen-permission" type="button" class="secondary">Allow caller window titles</button><p id="permission-status" role="status"></p></div>
-            <p id="rules-error" class="form-error" role="alert" hidden></p>
-            <button id="save-rules" class="primary" type="submit">Save recording rules</button><p id="rules-save-status" role="status"></p>
-          </fieldset>
-        </form>
-        <section class="pairing" aria-labelledby="pairing-heading"><div><h2 id="pairing-heading">Connect your Android phone</h2><p id="pairing-help">Use the same Wi-Fi on both devices.</p><dl><dt>LAN IP</dt><dd id="pairing-ip">Checking…</dd><dt>HTTPS port</dt><dd id="pairing-port">Checking…</dd><dt>Desktop address</dt><dd id="pairing-address"></dd><dt>Token</dt><dd id="pairing-token"></dd><dt>Certificate SHA-256</dt><dd id="pairing-fingerprint"></dd></dl><small>The QR contains the HTTPS address, token and certificate fingerprint, generated on this computer. Enter all three manually if needed.</small></div><div class="qr-wrap"><img id="pairing-qr" alt="QR code containing this computer's HTTPS address, token and certificate fingerprint" width="180" height="180"><p id="qr-error" hidden>QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.</p></div></section>
       </section>
     </main>
   </div>
-
   <input id="audio-file" class="sr-only" type="file" accept=".wav,.m4a,.mp3,.ogg,.aac,.amr,audio/*" multiple tabindex="-1" aria-label="Choose audio files">
   <div id="drop-overlay" class="drop-overlay" hidden><div><h2>Drop your recording</h2><p>We'll save the transcript and create call notes.</p></div></div>
   <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description"><h2 id="delete-heading">Move this call to Trash?</h2><p id="delete-description">The note and its audio will move to the .trash folder inside your notes folder.</p><form method="dialog" class="dialog-actions"><button class="secondary" value="cancel" autofocus>Cancel</button><button id="confirm-delete" class="danger" value="delete">Move to Trash</button></form></dialog>
   <dialog id="setup-dialog" aria-labelledby="setup-heading" aria-describedby="setup-step">
-    <header class="page-heading"><h1 id="setup-heading">Set up CallScribe</h1><button id="setup-close" type="button" class="secondary">Close</button></header>
-    <p id="setup-step" role="status"></p><progress id="setup-progress" aria-label="Setup steps" max="6" value="1"></progress>
-    <div id="setup-content"></div>
-    <p id="setup-result" role="status" aria-live="polite"></p>
-    <p id="setup-download-text" role="status"></p><progress id="setup-download-progress" aria-label="Model download" hidden></progress>
+    <header class="page-heading"><div><span class="section-label" data-i18n="Welcome to CallScribe">Welcome to CallScribe</span><h2 id="setup-heading">Let's get you ready</h2></div><button id="setup-close" type="button" class="secondary">Close</button></header>
+    <div class="setup-layout"><aside class="setup-overview" aria-label="Setup checklist"><p id="setup-count" role="status"></p><progress id="setup-progress" aria-label="Setup checks completed" max="5" value="0"></progress><ol id="setup-checklist" class="setup-checklist"></ol></aside><section class="setup-current" aria-labelledby="setup-step"><h3 id="setup-step" tabindex="-1"></h3><div id="setup-content"></div><p id="setup-result" role="status" aria-live="polite"></p><p id="setup-download-text" role="status"></p><progress id="setup-download-progress" aria-label="Model download" hidden></progress></section></div>
     <footer class="dialog-actions"><button id="setup-back" class="secondary" type="button">Back</button><button id="setup-skip" class="secondary" type="button">Set up later</button><button id="setup-next" class="primary" type="button">Continue</button></footer>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>

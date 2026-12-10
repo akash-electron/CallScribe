@@ -115,6 +115,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self._active_job: str | None = None
         self.ollama_pull = OllamaPull()
         self.setup_wizard = SetupWizard(config)
+        self._tested_cloud: tuple[str, str] | None = None
         if service is None and isinstance(self.processor, CallProcessor):
             self.processor.on_stage = self._stage_changed
         super().__init__(server_address, CallScribeRequestHandler)
@@ -310,13 +311,20 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         result = client.test_connection(transcription_model=str(values.get("transcription_model") or self.config.openai_transcription_model))
         if supplied_key:
             save_key(base_url, supplied_key)
+        self._tested_cloud = (base_url, model)
         return {"ok": True, "models": result.get("models", []), "saved": bool(supplied_key),
                 "transcription_supported": result.get("transcription_supported", False)}
 
     def cloud_remove_key(self, values: dict[str, Any]) -> dict[str, Any]:
         from .credentials import remove_key, validate_base_url
 
-        remove_key(validate_base_url(str(values.get("base_url") or self.config.openai_base_url)))
+        base_url = validate_base_url(str(values.get("base_url") or self.config.openai_base_url))
+        remove_key(base_url)
+        with self.mutation_lock:
+            if self._tested_cloud and self._tested_cloud[0] == base_url:
+                self._tested_cloud = None
+            if self.config.summary_provider == "openai_compatible" and self.config.openai_base_url == base_url:
+                self.setup_wizard.verify("ollama", False)
         return {"removed": True}
 
     def setup_action(self, values: dict[str, Any]) -> dict[str, Any]:
@@ -333,6 +341,14 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 return self.setup_wizard.snapshot()
             if action == "summary":
                 self.save_settings({key: values[key] for key in ("summary_provider", "openai_base_url", "openai_model", "ollama_model") if key in values})
+                if self.config.summary_provider == "none":
+                    self.setup_wizard.verify("ollama")
+                elif self.config.summary_provider == "openai_compatible" and self._tested_cloud == (self.config.openai_base_url, self.config.openai_model):
+                    self.setup_wizard.verify("ollama")
+                elif self.config.summary_provider == "ollama":
+                    check = diagnostics.ollama_status(self.config)
+                    if check.get("status") == "running" and check.get("model_available"):
+                        self.setup_wizard.verify("ollama")
                 return self.setup_wizard.snapshot()
             if action == "speech":
                 self.save_settings({"language": values.get("speech_language", "")})

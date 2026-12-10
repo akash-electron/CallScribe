@@ -97,7 +97,81 @@ const hindiStrings = {
   "The note and its audio will move to the .trash folder inside your notes folder.": "नोट और ऑडियो आपके नोट्स फ़ोल्डर के .trash में जाएँगे।",
   "Drop your recording": "अपनी रिकॉर्डिंग यहाँ डालें", "We'll save the transcript and create call notes.": "ट्रांसक्रिप्ट सेव होगा और कॉल के नोट्स बनेंगे।",
   "Re-summarise": "सारांश फिर बनाएँ", "Copy summary": "सारांश कॉपी करें", "Full transcript": "पूरा ट्रांसक्रिप्ट", "Summary pending": "सारांश बाकी है",
-  "Processing": "प्रोसेस हो रहा है", "Needs attention": "जाँच ज़रूरी है", "Allow caller window titles": "कॉलर की विंडो पढ़ने की अनुमति दें"
+  "Processing": "प्रोसेस हो रहा है", "Needs attention": "जाँच ज़रूरी है", "Allow caller window titles": "कॉलर की विंडो पढ़ने की अनुमति दें",
+  "Desktop": "डेस्कटॉप", "Recent calls": "हाल की कॉल", "Loading calls…": "कॉल लोड हो रही हैं…",
+  "Call library": "कॉल की लाइब्रेरी", "Saved calls": "सेव की गई कॉल", "Call app": "कॉल ऐप",
+  "Call": "कॉल", "Phone": "फ़ोन", "Test": "टेस्ट", "Other app": "दूसरा ऐप", "Other app (manual only)": "दूसरा ऐप (खुद रिकॉर्ड करें)",
+  "Recording": "रिकॉर्डिंग", "You": "आप", "Them": "दूसरी तरफ़", "Speaker": "वक्ता", "Stop": "रोकें",
+  "Recording · {app}": "रिकॉर्डिंग · {app}", "Recording duration": "रिकॉर्डिंग का समय",
+  "Your next conversation": "आपकी अगली बातचीत", "Creating your call notes": "आपकी कॉल के नोट्स बन रहे हैं",
+  "Every conversation, remembered.": "हर बातचीत याद रहे।",
+  "Record a call or import audio. Your notes, action items and full transcript stay together.": "कॉल रिकॉर्ड करें या ऑडियो जोड़ें। नोट्स, काम की सूची और पूरा ट्रांसक्रिप्ट एक जगह रखें।",
+  "Tell the other person before recording. You and Them are saved on separate channels.": "रिकॉर्डिंग से पहले दूसरे व्यक्ति को बताएँ। आपकी और उनकी आवाज़ अलग चैनल में सेव होती है।",
+  "Apps": "ऐप", "Contacts & rules": "कॉलर और नियम", "Transcription": "ट्रांसक्रिप्ट", "Summary": "सारांश",
+  "Phone pairing": "फ़ोन जोड़ें", "Privacy": "गोपनीयता", "About & diagnostics": "जानकारी और डायग्नोस्टिक्स",
+  "Settings sections": "सेटिंग्स के भाग", "Setup status": "सेटअप की स्थिति", "Setup checklist": "सेटअप की सूची",
+  "Setup checks completed": "पूरी हुई सेटअप जाँच", "You microphone level": "आपके माइक्रोफ़ोन का लेवल", "Them system audio level": "दूसरी तरफ़ के ऑडियो का लेवल",
+  "Whisper model download": "Whisper मॉडल डाउनलोड", "Ollama model download": "Ollama मॉडल डाउनलोड", "Model download": "मॉडल डाउनलोड",
+  "Choose audio files": "ऑडियो फ़ाइलें चुनें", "Choose which apps can start automatic recording.": "चुनें कि कौन से ऐप अपने आप रिकॉर्डिंग शुरू कर सकते हैं।",
+  "Choose Automatic for the built-in mic, or select your headset. Capture recovers when the audio device changes.": "बिल्ट-इन माइक के लिए अपने आप चुनें या अपना हेडसेट चुनें। ऑडियो डिवाइस बदलने पर रिकॉर्डिंग फिर जुड़ती है।",
+  "Refresh microphones": "माइक्रोफ़ोन फिर खोजें", "BlackHole setup": "BlackHole सेटअप", "Checking system audio…": "सिस्टम ऑडियो जाँच रहे हैं…",
+  "Names match exactly, ignoring case and extra spaces. Use Name | +919876543210 for both.": "बड़े-छोटे अक्षर और अतिरिक्त स्पेस छोड़कर नाम पूरा मिलना चाहिए। दोनों के लिए Name | +919876543210 लिखें।",
+  "Contact rules use calling-app window titles. Allow Screen Recording to read the caller name; no screenshots are captured. Unknown-caller rules apply when a title is unavailable.": "कॉलर के नियम कॉल ऐप की विंडो का शीर्षक पढ़ते हैं। नाम पढ़ने के लिए Screen Recording की अनुमति दें; स्क्रीनशॉट नहीं लिए जाते। शीर्षक न मिले तो अनजान कॉलर के नियम लागू होंगे।",
+  "Transcription provider": "ट्रांसक्रिप्ट प्रोवाइडर", "Local Whisper (private)": "लोकल Whisper (निजी)", "Cloud API (opt-in)": "Cloud API (आपकी अनुमति से)", "Cloud API (OpenAI-compatible)": "Cloud API (OpenAI के अनुरूप)",
+  "Cloud transcription model": "क्लाउड ट्रांसक्रिप्ट मॉडल", "Auto": "अपने आप", "Hindi": "हिंदी", "English": "अंग्रेज़ी", "Hinglish": "हिंग्लिश",
+  "Auto detects the language. Hindi and Hinglish keep speech in its original language.": "अपने आप भाषा पहचानें। हिंदी और हिंग्लिश में आवाज़ उसी भाषा में लिखी जाती है।",
+  "Cloud transcription sends audio to your chosen server. Local Whisper keeps audio on this computer.": "क्लाउड ट्रांसक्रिप्ट में ऑडियो आपके चुने सर्वर को जाता है। लोकल Whisper में ऑडियो इसी कंप्यूटर पर रहता है।",
+  "Install and open the free Ollama app, save a model name, then choose Pull model.": "मुफ़्त Ollama ऐप इंस्टॉल करके खोलें, मॉडल का नाम सेव करें और मॉडल डाउनलोड करें चुनें।",
+  "Downloads the saved model. Large models need several GB of free space.": "सेव किया मॉडल डाउनलोड होता है। बड़े मॉडल के लिए कई GB खाली जगह चाहिए।",
+  "Cloud summaries send transcripts to your chosen server. An API key and internet are required.": "क्लाउड सारांश में ट्रांसक्रिप्ट आपके चुने सर्वर को जाता है। API कुंजी और इंटरनेट चाहिए।",
+  "Ollama keeps your summaries on this computer.": "Ollama आपके सारांश इसी कंप्यूटर पर रखता है।",
+  "Cloud API sends transcript text to the server you choose. API keys stay in the OS credential store.": "Cloud API ट्रांसक्रिप्ट आपके चुने सर्वर को भेजता है। API कुंजी OS के सुरक्षित स्टोर में रहती है।",
+  "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment.": "Claude ट्रांसक्रिप्ट Anthropic को भेजता है। claude पैकेज और ANTHROPIC_API_KEY चाहिए।",
+  "Audio and transcripts stay on this computer by default. Cloud features are optional.": "ऑडियो और ट्रांसक्रिप्ट डिफ़ॉल्ट रूप से इसी कंप्यूटर पर रहते हैं। क्लाउड सुविधाएँ वैकल्पिक हैं।",
+  "Diagnostics exclude notes, transcripts, tokens, API keys and device names.": "डायग्नोस्टिक्स में नोट्स, ट्रांसक्रिप्ट, टोकन, API कुंजी और डिवाइस के नाम नहीं होते।",
+  "Welcome to CallScribe": "CallScribe में आपका स्वागत है", "Let's get you ready": "चलिए, सेटअप पूरा करें",
+  "Test call": "टेस्ट कॉल", "Done": "पूरा", "Not checked": "जाँच बाकी है", "{n} of {total} done": "{total} में से {n} पूरे",
+  "System default": "सिस्टम का डिफ़ॉल्ट", "No summary yet": "सारांश अभी नहीं बना", "Loading call…": "कॉल लोड हो रही है…",
+  "No matching calls. Try another word.": "कॉल नहीं मिली। कोई और शब्द खोजें।",
+  "Your calls will appear here. Start recording or import audio.": "आपकी कॉल यहाँ दिखेंगी। रिकॉर्डिंग शुरू करें या ऑडियो जोड़ें।",
+  "Reprocess summary": "सारांश फिर बनाएँ", "Open in Finder": "Finder में खोलें", "Open in Explorer": "Explorer में खोलें",
+  "Your full transcript is saved. Check your summary provider in Settings, then choose Reprocess summary.": "पूरा ट्रांसक्रिप्ट सेव है। सेटिंग्स में सारांश प्रोवाइडर जाँचें, फिर सारांश फिर बनाएँ चुनें।",
+  "Summarizing your transcript…": "आपके ट्रांसक्रिप्ट का सारांश बन रहा है…", "Transcribing your audio…": "आपके ऑडियो का ट्रांसक्रिप्ट बन रहा है…", "This call will update when it is ready.": "तैयार होने पर यह कॉल अपडेट होगी।",
+  "Saved recording": "सेव की गई रिकॉर्डिंग", "Saved recording. Click any transcript line to jump to that moment.": "सेव की गई रिकॉर्डिंग। उस समय पर जाने के लिए ट्रांसक्रिप्ट की लाइन चुनें।",
+  "Select a line to play from its timestamp.": "उस समय से सुनने के लिए लाइन चुनें।", "The saved audio for this older note could not be found.": "इस पुराने नोट का ऑडियो नहीं मिला।",
+  "Short summary": "छोटा सारांश", "What I was asked to do": "मुझे क्या करने को कहा गया", "Action items with owner and deadline": "काम, ज़िम्मेदार व्यक्ति और समय-सीमा", "Decisions": "फ़ैसले", "Important names, numbers, dates, amounts": "ज़रूरी नाम, नंबर, तारीख़ और रकम", "Open questions and follow-ups": "बाकी सवाल और आगे के काम",
+  "Saving…": "सेव हो रहा है…", "Settings saved.": "सेटिंग्स सेव हो गईं।", "Recording rules saved.": "रिकॉर्डिंग के नियम सेव हो गए।",
+  "Restart CallScribe to use the saved port. Currently listening on {port}.": "सेव किए पोर्ट के लिए CallScribe फिर खोलें। अभी पोर्ट {port} चालू है।",
+  "Saved. Restart CallScribe to use port {port}. Current port: {active}.": "सेव हो गया। पोर्ट {port} के लिए CallScribe फिर खोलें। अभी पोर्ट {active} चालू है।",
+  "API key saved in the OS credential store.": "API कुंजी OS के सुरक्षित स्टोर में सेव है।", "No API key saved for this server.": "इस सर्वर के लिए API कुंजी सेव नहीं है।",
+  "Testing connection and optional transcription support…": "कनेक्शन और वैकल्पिक ट्रांसक्रिप्ट सुविधा जाँच रहे हैं…", "Connected.": "कनेक्शन हो गया।",
+  "Cloud transcription is available for the tested model.": "जाँचे मॉडल के लिए क्लाउड ट्रांसक्रिप्ट उपलब्ध है।", "Cloud transcription was not verified; use Local Whisper or try another transcription model.": "क्लाउड ट्रांसक्रिप्ट की जाँच पूरी नहीं हुई। लोकल Whisper या कोई और मॉडल चुनें।",
+  "Cloud API key removed from the OS credential store.": "Cloud API कुंजी OS के सुरक्षित स्टोर से हट गई।",
+  "Speak now. The meter is live for 8 seconds; no audio is saved.": "अब बोलें। मीटर 8 सेकंड चालू रहेगा; ऑडियो सेव नहीं होगा।",
+  "Contact mode: {mode}. Unknown callers: {unknown}.": "कॉलर मोड: {mode}। अनजान कॉलर: {unknown}।", "allowed by mode": "मोड के अनुसार अनुमति", "skipped": "छोड़े जाएँगे",
+  "{caller} · {app}. {decision} in {n}s.": "{caller} · {app}। {n} सेकंड में {decision}।",
+  "found": "उपलब्ध", "running": "चालू", "not running": "बंद", "not installed": "इंस्टॉल नहीं है", "Checking…": "जाँच रहे हैं…", "Checking Ollama…": "Ollama जाँच रहे हैं…", "Connection lost": "कनेक्शन टूट गया", "Setup check unavailable": "सेटअप जाँच उपलब्ध नहीं",
+  "Native app audio": "नेटिव ऐप ऑडियो", "Native capture / BlackHole fallback": "नेटिव ऑडियो / BlackHole विकल्प",
+  "Ready for summaries.": "सारांश के लिए तैयार।", "Choose Pull model to download the selected summary model.": "चुना सारांश मॉडल पाने के लिए मॉडल डाउनलोड करें चुनें।",
+  "Install Ollama from https://ollama.com/download, open it, then choose Pull model here.": "https://ollama.com/download से Ollama इंस्टॉल करके खोलें, फिर यहाँ मॉडल डाउनलोड करें चुनें।",
+  "Allow System Audio Recording for CallScribe. Native app audio works with speakers, wired earphones and Bluetooth; no routing driver is needed. Screen Recording is requested only for the app-audio fallback.": "CallScribe को System Audio Recording की अनुमति दें। नेटिव ऑडियो स्पीकर, ईयरफ़ोन और Bluetooth के साथ काम करता है; रूटिंग ड्राइवर नहीं चाहिए। Screen Recording सिर्फ़ ऑडियो के वैकल्पिक तरीके के लिए चाहिए।",
+  "Local summaries need Ollama and the selected model. Your transcript is saved even when summaries are pending.": "लोकल सारांश के लिए Ollama और चुना मॉडल चाहिए। सारांश बाकी रहने पर भी ट्रांसक्रिप्ट सेव रहता है।",
+  "Set up system audio in Settings to capture the other person's voice.": "दूसरे व्यक्ति की आवाज़ रिकॉर्ड करने के लिए सेटिंग्स में सिस्टम ऑडियो सेट अप करें।",
+  "Keep the phone on the same Wi-Fi. Scan this QR in Android, or enter the HTTPS address, token and SHA-256 fingerprint.": "फ़ोन को इसी Wi-Fi पर रखें। Android में QR स्कैन करें या HTTPS पता, टोकन और SHA-256 फ़िंगरप्रिंट भरें।",
+  "LAN access is unavailable. Connect to Wi-Fi and set [server] host to 0.0.0.0 in config.toml, then restart.": "LAN उपलब्ध नहीं है। Wi-Fi जोड़ें, config.toml में [server] host को 0.0.0.0 करें और ऐप फिर खोलें।",
+  "QR code containing this computer's HTTPS address, token and certificate fingerprint": "इस कंप्यूटर के HTTPS पते, टोकन और सर्टिफ़िकेट फ़िंगरप्रिंट का QR कोड",
+  "QR unavailable. Install the UI extra, or use the address, token and fingerprint shown here.": "QR उपलब्ध नहीं है। UI पैकेज इंस्टॉल करें या दिखाया पता, टोकन और फ़िंगरप्रिंट इस्तेमाल करें।",
+  "HTTPS port": "HTTPS पोर्ट", "Summary copied": "सारांश कॉपी हो गया", "Recording. Remember to tell the other person.": "रिकॉर्डिंग शुरू है। दूसरे व्यक्ति को ज़रूर बताएँ।",
+  "Selected calling apps saved": "चुने कॉल ऐप सेव हो गए", "Auto-detect enabled": "अपने आप पहचानना चालू है", "Auto-detect disabled": "अपने आप पहचानना बंद है",
+  "Check the highlighted settings.": "चिह्नित सेटिंग्स जाँचें।", "Enter a non-empty value.": "खाली न छोड़ें।", "Choose a supported option.": "उपलब्ध विकल्प चुनें।", "Enter a whole number between 1 and 65535.": "1 से 65535 तक पूर्ण संख्या लिखें।",
+  "Cloud API rejected the request. Check the base URL, model and API key.": "Cloud API ने अनुरोध स्वीकार नहीं किया। सर्वर का पता, मॉडल और API कुंजी जाँचें।",
+  "Cloud API is unavailable or timed out. The transcript remains saved locally.": "Cloud API उपलब्ध नहीं है या समय पूरा हो गया। ट्रांसक्रिप्ट इसी कंप्यूटर पर सेव है।",
+  "Add an API key in Settings before using the Cloud API.": "Cloud API इस्तेमाल करने से पहले सेटिंग्स में API कुंजी जोड़ें।",
+  "Could not read the cloud API key from the OS credential store.": "OS के सुरक्षित स्टोर से Cloud API कुंजी नहीं पढ़ी जा सकी।",
+  "Could not save the API key in the OS credential store. No file fallback was used.": "API कुंजी OS के सुरक्षित स्टोर में सेव नहीं हुई। किसी फ़ाइल में सेव नहीं किया गया।",
+  "Could not remove the API key from the OS credential store.": "API कुंजी OS के सुरक्षित स्टोर से नहीं हट सकी।",
+  "The recording could not play. Open it in Finder or Explorer to use your audio player.": "रिकॉर्डिंग नहीं चल सकी। Finder या Explorer से अपने ऑडियो प्लेयर में खोलें।",
+  "Phone token regenerated. Scan the new QR to reconnect your phone.": "नया फ़ोन टोकन बन गया। फ़ोन फिर जोड़ने के लिए नया QR स्कैन करें।"
 };
 let uiLanguage = "en";
 // Capture only bundled UI text before app.js inserts any notes/transcripts.
@@ -110,14 +184,15 @@ while (uiWalker.nextNode()) {
   if (source in hindiStrings && !node.parentElement.closest("script, style, [data-i18n]") &&
       !(node.parentElement.tagName === "OPTION" && !node.parentElement.hasAttribute("value"))) staticText.push({ node, source });
 }
-const staticAttributes = [...document.querySelectorAll("[placeholder], [aria-label]")].flatMap((node) =>
-  ["placeholder", "aria-label"].filter((attr) => node.getAttribute(attr) in hindiStrings).map((attr) => ({ node, attr, source: node.getAttribute(attr) })));
+const staticAttributes = [...document.querySelectorAll("[placeholder], [aria-label], [alt]")].flatMap((node) =>
+  ["placeholder", "aria-label", "alt"].filter((attr) => node.getAttribute(attr) in hindiStrings).map((attr) => ({ node, attr, source: node.getAttribute(attr) })));
 function t(source, values = {}) {
   let text = uiLanguage === "hi" ? (hindiStrings[source] || source) : source;
   for (const [key, value] of Object.entries(values)) text = text.replaceAll(`{${key}}`, String(value));
   return text;
 }
 function setLanguage(language) {
+  const previous = uiLanguage;
   uiLanguage = language === "hi" ? "hi" : "en";
   document.documentElement.lang = uiLanguage;
   document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
@@ -125,4 +200,5 @@ function setLanguage(language) {
   for (const { node, attr, source } of staticAttributes) if (node.isConnected) node.setAttribute(attr, t(source));
   const choice = document.getElementById("ui-language");
   if (choice) choice.value = uiLanguage;
+  if (previous !== uiLanguage) window.dispatchEvent(new Event("callscribe-language"));
 }

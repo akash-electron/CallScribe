@@ -61,6 +61,7 @@ class Config:
     setup_step: str = "language"
     setup_complete: bool = False
     setup_skipped: list[str] = field(default_factory=list)
+    setup_verified: list[str] = field(default_factory=list)
     _source_path: Path | None = field(default=None, repr=False, compare=False)
     _secured_directory: Path | None = field(default=None, repr=False, compare=False)
 
@@ -158,6 +159,7 @@ class Config:
             setup_step=str(setup.get("step", "language")),
             setup_complete=setup.get("complete") is True,
             setup_skipped=[step for step in setup.get("skipped", []) if step in {"microphone", "system", "whisper", "ollama", "test"}],
+            setup_verified=[step for step in setup.get("verified", []) if step in {"microphone", "system", "whisper", "ollama", "test"}],
             _source_path=path,
         )
         config.ensure_dirs()
@@ -331,6 +333,19 @@ sample_rate = 16000
             errors["openai_base_url"] = "Enter the Cloud API base URL before choosing cloud transcription."
         if errors:
             raise SettingsValidationError(errors)
+        # A successful check describes the settings it actually tested. Changing
+        # a device, model or provider must not leave a stale green check behind.
+        invalidated = set()
+        for key, steps in {
+            "mic_device": {"microphone", "test"}, "model": {"whisper", "test"},
+            "language": {"test"}, "transcription_provider": {"whisper", "test"},
+            "summary_provider": {"ollama"}, "ollama_model": {"ollama"},
+            "openai_base_url": {"ollama", "test"}, "openai_model": {"ollama"},
+            "openai_transcription_model": {"test"},
+        }.items():
+            if key in changes and changes[key] != getattr(self, key):
+                invalidated.update(steps)
+        changes["setup_verified"] = [step for step in self.setup_verified if step not in invalidated]
         # Keep the original config location even when the notes folder changes.
         return replace(self, **changes, _source_path=self.config_path)
 
@@ -371,7 +386,8 @@ sample_rate = 16000
             if value is not None:
                 lines.append(f"{key} = {quote(value)}")
         lines += ["", "[setup]", f"language = {quote(self.ui_language)}", f"step = {quote(self.setup_step)}",
-                  f"complete = {str(self.setup_complete).lower()}", f"skipped = {quote(self.setup_skipped)}",
+                   f"complete = {str(self.setup_complete).lower()}", f"skipped = {quote(self.setup_skipped)}",
+                   f"verified = {quote(self.setup_verified)}",
                   "", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
         for key, value in self.rules.as_dict().items():
             if key != "entries":

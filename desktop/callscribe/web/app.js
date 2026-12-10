@@ -13,6 +13,12 @@ const callURL = (id) => `/api/calls/${encodeURIComponent(id)}`;
 const statusLabel = (status) => t({ summary_pending: "Summary pending", processing: "Processing", ready: "Ready", error: "Needs attention" }[status] || status);
 const duration = (seconds) => { const n = Math.max(0, Math.floor(seconds || 0)); return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; };
 const badge = (call) => `<span class="badge ${escapeHTML(call.status)}">${escapeHTML(statusLabel(call.status))}</span>`;
+function appIcon(name) {
+  const video = /meet|zoom|teams|facetime/i.test(name);
+  const path = video ? '<rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 6-4v12l-6-4"/>' : '<path d="m7 3 3 5-3 3c2 3 3 4 6 6l3-3 5 3-2 4C11 22 2 13 3 5Z"/>';
+  return `<span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${path}</svg></span>`;
+}
+const uiText = (source, values) => escapeHTML(t(source, values));
 
 async function api(path, options = {}) {
   let response, result;
@@ -45,6 +51,7 @@ function showView(view) {
     else $(`${name}-button`).removeAttribute("aria-current");
   }
   updateSelection();
+  $("main").scrollTop = 0;
 }
 function updateSelection() {
   document.querySelectorAll(".call-row").forEach((row) => {
@@ -64,10 +71,10 @@ async function loadCalls() {
   $("call-count").textContent = result.calls.length;
   $("calls").innerHTML = result.calls.length ? result.calls.map((call) => `
     <button class="call-row" data-id="${escapeHTML(call.id)}" title="${escapeHTML(call.title + '\n' + call.summary_preview)}">
-      <span class="call-row-top"><span class="call-row-title">${escapeHTML(call.title)}</span><time>${escapeHTML(call.time)}</time></span>
-      <span class="call-preview">${escapeHTML(call.summary_preview || "No summary yet")}</span>
-      <span class="call-row-meta"><span>${escapeHTML(call.date)} · ${escapeHTML(call.app_name)} · ${duration(call.duration)}</span>${badge(call)}</span>
-    </button>`).join("") : `<p class="list-hint">${$("search").value ? "No matching calls. Try another word." : "Your calls will appear here. Start recording or import audio."}</p>`;
+      ${appIcon(call.app_name)}<span class="call-row-content"><span class="call-row-top"><span class="call-row-title">${escapeHTML(call.title)}</span><time>${escapeHTML(call.time)}</time></span>
+      <span class="call-preview">${escapeHTML(call.app_name)} · ${escapeHTML(call.summary_preview || t("No summary yet"))}</span>
+      <span class="call-row-meta"><span>${escapeHTML(call.date)} · ${duration(call.duration)}</span>${badge(call)}</span></span>
+    </button>`).join("") : `<p class="list-hint">${uiText($("search").value ? "No matching calls. Try another word." : "Your calls will appear here. Start recording or import audio.")}</p>`;
   updateSelection();
   if (focused) [...document.querySelectorAll(".call-row")].find((row) => row.dataset.id === focused)?.focus();
 }
@@ -90,7 +97,7 @@ async function selectCall(id, focus = true) {
   state.selected = id;
   state.detailVersion = "";
   showView("detail");
-  $("detail-view").innerHTML = '<p class="muted">Loading call…</p>';
+  $("detail-view").innerHTML = `<p class="muted">${uiText("Loading call…")}</p>`;
   await refreshDetail();
   if (focus) $("main").focus({ preventScroll: true });
 }
@@ -110,16 +117,16 @@ async function refreshDetail() {
   const blocked = call.status === "processing";
   const hasNote = Boolean(call.markdown);
   $("detail-view").innerHTML = `
-    <header class="detail-heading"><h1>${escapeHTML(call.title)}</h1><div class="call-meta"><span>${escapeHTML(call.app_name)}</span><time>${escapeHTML(call.date)} at ${escapeHTML(call.time)}</time><span>${duration(call.duration)}</span>${badge(call)}</div>
-      <div class="detail-actions"><button class="secondary" data-action="resummarize" ${blocked || !hasNote ? "disabled" : ""}>Re-summarise</button><button class="secondary" data-action="reveal" ${!hasNote ? "disabled" : ""}>Open in ${navigator.userAgent.includes("Mac") ? "Finder" : "Explorer"}</button><button class="secondary" data-action="copy" ${!call.summary ? "disabled" : ""}>Copy summary</button><button class="danger" data-action="delete" ${blocked || !hasNote ? "disabled" : ""}>Delete</button></div>
+    <header class="detail-heading"><div class="detail-title">${appIcon(call.app_name)}<h2>${escapeHTML(call.title)}</h2></div><div class="call-meta"><span>${escapeHTML(call.app_name)}</span><time>${escapeHTML(call.date)} · ${escapeHTML(call.time)}</time><span>${duration(call.duration)}</span>${badge(call)}</div>
+      <div class="detail-actions"><button class="secondary" data-action="resummarize" ${blocked || !hasNote ? "disabled" : ""}>${uiText("Reprocess summary")}</button><button class="secondary" data-action="reveal" ${!hasNote ? "disabled" : ""}>${uiText(navigator.userAgent.includes("Mac") ? "Open in Finder" : "Open in Explorer")}</button><button class="secondary" data-action="copy" ${!call.summary ? "disabled" : ""}>${uiText("Copy summary")}</button><button class="danger" data-action="delete" ${blocked || !hasNote ? "disabled" : ""}>${uiText("Delete")}</button></div>
     </header>
-    ${call.status === "summary_pending" ? '<div class="notice"><p>Your full transcript is saved. Start Ollama or check your summary provider in Settings, then choose Re-summarise.</p></div>' : ""}
-    ${blocked ? `<div class="notice"><p>${call.stage === "summarizing" ? "Summarizing your transcript…" : "Transcribing your audio…"} This call will update when it is ready.</p></div>` : ""}
+    ${call.status === "summary_pending" ? `<div class="notice"><p>${uiText("Your full transcript is saved. Check your summary provider in Settings, then choose Reprocess summary.")}</p></div>` : ""}
+    ${blocked ? `<div class="notice"><p>${uiText(call.stage === "summarizing" ? "Summarizing your transcript…" : "Transcribing your audio…")} ${uiText("This call will update when it is ready.")}</p></div>` : ""}
     ${call.error ? `<div class="notice"><p>${escapeHTML(call.error)}</p></div>` : ""}
     ${call.recording_warning ? `<div class="notice"><p>${escapeHTML(call.recording_warning)}</p></div>` : ""}
-    ${call.audio_url ? `<div class="audio-block"><audio id="call-audio" controls preload="metadata"></audio><p class="audio-caption">Saved recording. Click any transcript line to jump to that moment.</p></div>` : ""}
-    <div class="summary-content">${call.sections.map((section) => `<section class="summary-section"><h2>${escapeHTML(section.title)}</h2>${section.kind === "actions" && section.items.length ? `<ul class="action-list">${section.items.map((item) => `<li><label><input type="checkbox" data-action-index="${item.index}" ${item.checked ? "checked" : ""} ${blocked ? "disabled" : ""}><span>${inlineMarkdown(item.text)}</span></label></li>`).join("")}</ul>` : markdown(section.body)}</section>`).join("")}</div>
-    ${call.transcript ? `<section class="transcript-section"><h2>Full transcript</h2><p>${call.audio_url ? "Select a line to play from its timestamp." : "The saved audio for this older note could not be found."}</p><div id="transcript-lines">${call.segments.map((segment) => `<button class="transcript-line ${segment.speaker.toLowerCase()}" data-seek="${segment.start}" ${!call.audio_url ? 'aria-disabled="true"' : ""}><time>${escapeHTML(segment.timestamp)}</time><span class="speaker">${escapeHTML(segment.speaker)}</span><span class="words">${escapeHTML(segment.text)}</span></button>`).join("")}</div></section>` : ""}`;
+    ${call.audio_url ? `<div class="audio-block"><audio id="call-audio" controls preload="metadata" aria-label="${uiText("Saved recording")}"></audio><p class="audio-caption">${uiText("Saved recording. Click any transcript line to jump to that moment.")}</p></div>` : ""}
+    <div class="summary-content">${call.sections.map((section) => `<section class="summary-section ${section.kind === "actions" ? "actions" : ""}"><h3>${uiText(section.title)}</h3>${section.kind === "actions" && section.items.length ? `<ul class="action-list">${section.items.map((item) => `<li><label><input type="checkbox" data-action-index="${item.index}" ${item.checked ? "checked" : ""} ${blocked ? "disabled" : ""}><span>${inlineMarkdown(item.text)}</span></label></li>`).join("")}</ul>` : markdown(section.body)}</section>`).join("")}</div>
+    ${call.transcript ? `<section class="transcript-section"><h3>${uiText("Full transcript")}</h3><p>${uiText(call.audio_url ? "Select a line to play from its timestamp." : "The saved audio for this older note could not be found.")}</p><div id="transcript-lines">${call.segments.map((segment) => `<button class="transcript-line ${["You", "Them"].includes(segment.speaker) ? segment.speaker.toLowerCase() : "speaker"}" data-seek="${Number(segment.start) || 0}" ${!call.audio_url ? 'disabled' : ""}><time>${escapeHTML(segment.timestamp)}</time><span class="speaker">${uiText(segment.speaker)}</span><span class="words">${escapeHTML(segment.text)}</span></button>`).join("")}</div></section>` : ""}`;
   const audio = $("call-audio");
   if (audio) {
     audio.addEventListener("loadedmetadata", () => { if (oldPosition) audio.currentTime = oldPosition; if (wasPlaying) audio.play().catch(() => {}); }, { once: true });
@@ -149,7 +156,7 @@ $("detail-view").addEventListener("click", async (event) => {
   const line = event.target.closest("[data-seek]");
   if (line && $("call-audio")) {
     const audio = $("call-audio");
-    const seek = () => { audio.currentTime = Number(line.dataset.seek); audio.play().catch((error) => toast(error.message, true)); };
+    const seek = () => { audio.currentTime = Number(line.dataset.seek); audio.play().catch((error) => { if (error.name !== "AbortError" && audio.isConnected) toast(error.message, true); }); };
     if (audio.readyState) seek(); else { audio.addEventListener("loadedmetadata", seek, { once: true }); audio.load(); }
     return;
   }
@@ -192,14 +199,20 @@ async function refreshStatus() {
   const status = await api("/api/status");
   state.status = status;
   for (const name of ["whisper", "ollama"]) renderDownload(name, status.downloads?.[name]);
-  $("session-status").textContent = t(status.text);
-  $("last-event").textContent = status.last_event || "Ready for a call";
+  const label = status.recording ? t("Recording · {app}", { app: status.app_name }) : status.processing_count ? t("Processing") : t("Ready");
+  $("session-status").textContent = label;
+  $("header-status").textContent = label + (status.recording ? " " + duration(status.elapsed) : "");
+  $("header-status").classList.toggle("recording", status.recording);
+  $("header-status").classList.toggle("processing", !status.recording && status.processing_count > 0);
+  document.querySelector(".session-card").classList.toggle("is-recording", status.recording);
+  $("session-heading").textContent = status.recording ? status.app_name : t(status.processing_count ? "Creating your call notes" : "Your next conversation");
+  $("last-event").textContent = t(status.last_event || "Ready for a call");
   $("recording-warning").textContent = status.warning || status.error || "";
   $("recording-warning").hidden = !status.warning && !status.error;
   if (status.warning) $("session-status").textContent += " · " + status.warning;
   $("session-status").classList.toggle("recording", status.recording);
   $("record-button").classList.toggle("recording", status.recording);
-  $("record-label").textContent = t(status.recording ? "Stop recording" : "Start recording");
+  $("record-label").textContent = t(status.recording ? "Stop" : "Start recording");
   $("record-button").setAttribute("aria-pressed", String(status.recording));
   $("timer").textContent = duration(status.elapsed);
   $("you-level").value = status.levels.you;
@@ -210,7 +223,7 @@ async function refreshStatus() {
   $("model-chip").textContent = "Whisper: " + status.whisper_model;
   const pending = status.consent;
   $("consent-prompt").hidden = !pending;
-  if (pending) $("consent-description").textContent = `${pending.caller} · ${pending.app_id}. ${pending.default === "record" ? "Record" : "Skip"} in ${Math.ceil(pending.remaining)}s.`;
+  if (pending) $("consent-description").textContent = t("{caller} · {app}. {decision} in {n}s.", { caller: pending.caller, app: pending.app_id, decision: t(pending.default === "record" ? "Record" : "Skip"), n: Math.ceil(pending.remaining) });
   document.querySelectorAll("#home-apps input").forEach((field) => { field.disabled = status.recording; });
   if (status.error && status.error !== refreshStatus.lastError) { toast(status.error, true); refreshStatus.lastError = status.error; }
 }
@@ -223,7 +236,8 @@ function renderDownload(name, download) {
     const completed = Math.max(0, download.completed || 0);
     const total = download.total;
     const amount = total ? (download.unit === "bytes" ? `${(completed / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${completed} / ${total} files`) : "";
-    $(`${name}-download-text`).textContent = download.message + (amount && busy ? ` (${amount})` : "");
+    const message = uiLanguage === "hi" ? t(download.status === "error" ? "Could not complete this step. Check permissions, your connection and free disk space, then try again." : download.status === "ready" ? "Ready" : "Working…") : download.message;
+    $(`${name}-download-text`).textContent = message + (amount && busy ? ` (${amount})` : "");
     const bar = $(`${name}-download-progress`);
     bar.hidden = !busy;
     bar.max = total || 1;
@@ -252,25 +266,28 @@ $("auto-detect").addEventListener("change", async () => {
 
 async function diagnostics() {
   const data = await api("/api/diagnostics");
-  $("ollama-chip").textContent = "Ollama: " + data.ollama.status;
+  state.diagnostics = data;
+  $("ollama-chip").textContent = "Ollama: " + t(data.ollama.status);
   $("ollama-chip").classList.toggle("available", data.ollama.status === "running");
-  $("loopback-chip").textContent = data.loopback.name + ": " + data.loopback.status;
+  $("loopback-chip").textContent = t("System audio") + ": " + t(data.loopback.status === "found" ? "Available" : "Missing");
   $("loopback-chip").classList.toggle("available", data.loopback.status === "found");
-  $("ollama-status").textContent = "Ollama: " + data.ollama.status;
-  $("ollama-help").textContent = data.ollama.hint;
+  $("ollama-status").textContent = "Ollama: " + t(data.ollama.status);
+  $("ollama-help").textContent = t(data.ollama.hint);
   diagnostics.ollamaRunning = data.ollama.status === "running";
   renderDownload("ollama", state.status?.downloads?.ollama);
-  $("loopback-status").textContent = data.loopback.name + ": " + data.loopback.status;
-  $("loopback-help").textContent = data.loopback.hint;
+  $("loopback-status").textContent = t(data.loopback.name) + ": " + t(data.loopback.status === "found" ? "Available" : "Missing");
+  $("loopback-help").textContent = t(data.loopback.hint);
   $("blackhole-link").hidden = data.loopback.blackhole_required === false || !navigator.userAgent.includes("Mac");
   const hints = [];
   if (state.summaryProvider === "ollama" && (data.ollama.status !== "running" || !data.ollama.model_available)) hints.push("Local summaries need Ollama and the selected model. Your transcript is saved even when summaries are pending.");
   if (data.loopback.status === "missing") hints.push("Set up system audio in Settings to capture the other person's voice.");
-  $("home-setup").textContent = hints.join(" ");
+  $("home-setup").textContent = hints.map((hint) => t(hint)).join(" ");
 }
 function providerHint() {
   const provider = $("summary_provider").value;
-  $("provider-hint").textContent = provider === "none" ? t("You can add summaries later in Settings. Skipping never sends transcript text to a provider.") : provider === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : provider === "openai_compatible" ? "Cloud API sends transcript text to the server you choose. API keys stay in the OS credential store." : "Ollama keeps your summaries on this computer.";
+  $("provider-hint").textContent = t(provider === "none" ? "You can add summaries later in Settings. Skipping never sends transcript text to a provider." : provider === "claude" ? "Claude sends transcripts to Anthropic. Requires the claude extra and ANTHROPIC_API_KEY in your environment." : provider === "openai_compatible" ? "Cloud API sends transcript text to the server you choose. API keys stay in the OS credential store." : "Ollama keeps your summaries on this computer.");
+  $("local-provider-fields").hidden = provider !== "ollama";
+  $("cloud-provider-fields").hidden = provider !== "openai_compatible" && $("transcription_provider").value !== "cloud";
 }
 async function refreshPairing() {
   const pairing = await api("/api/pairing");
@@ -279,7 +296,7 @@ async function refreshPairing() {
   $("pairing-address").textContent = pairing.address;
   $("pairing-token").textContent = pairing.token || "No token set";
   $("pairing-fingerprint").textContent = pairing.sha256;
-  $("pairing-help").textContent = pairing.lan_enabled ? pairing.hint : "LAN access is unavailable. Connect to Wi-Fi and set [server] host to 0.0.0.0 in config.toml, then restart.";
+  $("pairing-help").textContent = t(pairing.lan_enabled ? pairing.hint : "LAN access is unavailable. Connect to Wi-Fi and set [server] host to 0.0.0.0 in config.toml, then restart.");
   $("qr-error").hidden = true; $("pairing-qr").hidden = false;
   try {
     const qr = await mediaBlob("/api/pairing/qr?t=" + Date.now());
@@ -303,7 +320,8 @@ async function openSettings() {
   providerHint();
   state.uploadMaxMB = result.settings.upload_max_mb;
   $("settings-error").hidden = true;
-  $("save-status").textContent = result.restart_required ? `Restart CallScribe to use the saved port. Currently listening on ${result.active_port}.` : "";
+  $("save-status").textContent = result.restart_required ? t("Restart CallScribe to use the saved port. Currently listening on {port}.", { port: result.active_port }) : "";
+  $("cloud-status").textContent = t(result.settings.api_key_present ? "API key saved in the OS credential store." : "No API key saved for this server.");
   await Promise.all([diagnostics(), refreshPairing(), loadRules(), loadAudioDevices()]);
 }
 function encodeDevice(value) { return value === null || value === undefined ? "null" : JSON.stringify(value); }
@@ -312,7 +330,7 @@ async function loadAudioDevices() {
   const data = await api("/api/audio/devices");
   const select = $("mic_device");
   if (!select) return;
-  select.innerHTML = `<option value="null">Automatic (recommended)</option>` + data.devices.map((device) => `<option value="${escapeHTML(encodeDevice(device.id))}">${escapeHTML(device.name)}${device.bluetooth ? " · Bluetooth" : ""}</option>`).join("");
+  select.innerHTML = `<option value="null">${uiText("Automatic (recommended)")}</option>` + data.devices.map((device) => `<option value="${escapeHTML(encodeDevice(device.id))}">${escapeHTML(device.name)}${device.bluetooth ? " · Bluetooth" : ""}</option>`).join("");
   select.value = encodeDevice(data.selected);
   if (![...select.options].some((option) => option.value === select.value)) select.value = "null";
 }
@@ -322,7 +340,7 @@ $("settings-form").addEventListener("submit", async (event) => {
   $("settings-error").hidden = true;
   document.querySelectorAll("[data-error-for]").forEach((node) => { node.textContent = ""; });
   [...form.elements].forEach((field) => field.removeAttribute("aria-invalid"));
-  $("save-settings").disabled = true; $("save-status").textContent = "Saving…";
+  $("save-settings").disabled = true; $("save-status").textContent = t("Saving…");
   const values = {};
   for (const key of ["model", "ollama_model", "summary_provider", "openai_base_url", "openai_model", "openai_transcription_model", "transcription_provider", "language", "call_notes_dir", "upload_token"]) values[key] = form.elements.namedItem(key).value;
   values.mic_device = decodeDevice(form.elements.namedItem("mic_device").value);
@@ -334,16 +352,16 @@ $("settings-form").addEventListener("submit", async (event) => {
     if ($("cloud_api_key").value) await testCloudConnection();
     const result = await api("/api/settings", { method: "PUT", body: JSON.stringify(values) });
     state.summaryProvider = result.settings.summary_provider;
-    $("save-status").textContent = result.restart_required ? `Saved. Restart CallScribe to use port ${values.server_port}. Current port: ${result.active_port}.` : "Settings saved.";
+    $("save-status").textContent = result.restart_required ? t("Saved. Restart CallScribe to use port {port}. Current port: {active}.", { port: values.server_port, active: result.active_port }) : t("Settings saved.");
     $("cloud_api_key").value = "";
     await Promise.all([refreshStatus(), loadCalls(), diagnostics(), refreshPairing(), loadAudioDevices()]);
   } catch (error) {
     $("save-status").textContent = "";
-    $("settings-error").textContent = error.message;
+    $("settings-error").textContent = t(error.message);
     $("settings-error").hidden = false;
     for (const [key, message] of Object.entries(error.fields || {})) {
       const field = form.elements.namedItem(key); if (field) field.setAttribute("aria-invalid", "true");
-      const hint = document.querySelector(`[data-error-for="${CSS.escape(key)}"]`); if (hint) { hint.textContent = message; hint.id = `error-${key}`; field?.setAttribute("aria-describedby", hint.id); }
+      const hint = document.querySelector(`[data-error-for="${CSS.escape(key)}"]`); if (hint) { hint.textContent = t(message); hint.id = `error-${key}`; field?.setAttribute("aria-describedby", hint.id); }
     }
     $("settings-error").focus();
   } finally { $("save-settings").disabled = false; }
@@ -379,19 +397,21 @@ $("refresh-mics").addEventListener("click", () => loadAudioDevices().catch((erro
 $("test-mic").addEventListener("click", async () => {
   try {
     await api("/api/setup", { method: "POST", body: JSON.stringify({ action: "task", kind: "microphone", mic_device: decodeDevice($("mic_device").value) }) });
-    $("mic-test-status").textContent = "Speak now. The meter is live for 8 seconds; no audio is saved.";
-  } catch (error) { $("mic-test-status").textContent = error.message; }
+    $("mic-test-status").textContent = t("Speak now. The meter is live for 8 seconds; no audio is saved.");
+  } catch (error) { $("mic-test-status").textContent = t(error.message); }
 });
 async function testCloudConnection(prefix = "") {
   const field = (name) => $(prefix + name);
   const status = field("cloud-status");
   const key = field("cloud_api_key");
-  status.textContent = "Testing connection and optional transcription support…";
+  status.textContent = t("Testing connection and optional transcription support…");
   try {
     const result = await api("/api/cloud/test", { method: "POST", body: JSON.stringify({ base_url: field("openai_base_url").value, model: field("openai_model").value, transcription_model: field("openai_transcription_model")?.value || "whisper-1", api_key: key.value }) });
-    status.textContent = "Connected. " + (result.saved ? "API key saved in the OS credential store. " : "") + (result.transcription_supported ? "Cloud transcription is available for the tested model." : "Cloud transcription was not verified; use Local Whisper or try another transcription model.");
+    state.cloudVerified = field("openai_base_url").value.trim().replace(/\/$/, "") + "|" + field("openai_model").value.trim();
+    if (prefix && typeof renderSetupChecklist === "function") renderSetupChecklist();
+    status.textContent = t("Connected.") + " " + (result.saved ? t("API key saved in the OS credential store.") + " " : "") + t(result.transcription_supported ? "Cloud transcription is available for the tested model." : "Cloud transcription was not verified; use Local Whisper or try another transcription model.");
     return result;
-  } catch (error) { status.textContent = error.message; throw error; }
+  } catch (error) { status.textContent = t(error.message); throw error; }
   finally { key.value = ""; }
 }
 $("test-cloud").addEventListener("click", async () => {
@@ -402,8 +422,8 @@ $("test-cloud").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 $("remove-cloud-key").addEventListener("click", async () => {
-  try { await api("/api/cloud/key", { method: "DELETE", body: JSON.stringify({ base_url: $("openai_base_url").value }) }); $("cloud_api_key").value = ""; $("cloud-status").textContent = "Cloud API key removed from the OS credential store."; }
-  catch (error) { $("cloud-status").textContent = error.message; }
+  try { await api("/api/cloud/key", { method: "DELETE", body: JSON.stringify({ base_url: $("openai_base_url").value }) }); state.cloudVerified = null; $("cloud_api_key").value = ""; $("cloud-status").textContent = t("Cloud API key removed from the OS credential store."); }
+  catch (error) { $("cloud-status").textContent = t(error.message); }
 });
 $("check-status").addEventListener("click", async () => { $("check-status").disabled = true; try { await diagnostics(); } catch (error) { toast(error.message, true); } finally { $("check-status").disabled = false; } });
 $("ollama-pull").addEventListener("click", async () => {
@@ -431,7 +451,7 @@ function permissionHint() {
 function renderRules() {
   const rules = state.rules;
   for (const container of ["home-apps", "settings-apps"]) {
-    $(container).innerHTML = state.apps.map((app) => `<label><input type="checkbox" value="${escapeHTML(app.id)}" ${rules.apps.includes(app.id) ? "checked" : ""}>${escapeHTML(app.label)}</label>`).join("");
+    $(container).innerHTML = state.apps.map((app) => `<label><input type="checkbox" ${container === "settings-apps" ? 'form="rules-form"' : ""} value="${escapeHTML(app.id)}" ${rules.apps.includes(app.id) ? "checked" : ""}>${escapeHTML(t(app.label))}</label>`).join("");
   }
   $("rule-mode").value = rules.mode;
   $("record-unknown").checked = rules.record_unknown;
@@ -439,7 +459,7 @@ function renderRules() {
   $("country-code").value = rules.default_country_code;
   $("ask-seconds").value = rules.ask_seconds;
   $("ask-default").value = rules.ask_default;
-  $("home-rules").textContent = `Contact mode: ${$("rule-mode").selectedOptions[0].textContent}. Unknown callers: ${rules.record_unknown ? "allowed by mode" : "skipped"}.`;
+  $("home-rules").textContent = t("Contact mode: {mode}. Unknown callers: {unknown}.", { mode: $("rule-mode").selectedOptions[0].textContent, unknown: t(rules.record_unknown ? "allowed by mode" : "skipped") });
   permissionHint();
 }
 async function loadRules() {
@@ -455,15 +475,15 @@ $("home-apps").addEventListener("change", async () => {
 });
 $("rules-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  $("save-rules").disabled = true; $("rules-error").hidden = true; $("rules-save-status").textContent = "Saving…";
+  $("save-rules").disabled = true; $("rules-error").hidden = true; $("rules-save-status").textContent = t("Saving…");
   const entries = $("rule-entries").value.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
     if (line.includes("|")) { const [name, number] = line.split("|").map((value) => value.trim()); return { name, number }; }
     return /^[+\d\s()./\-]+$/.test(line) ? { number: line } : { name: line };
   });
   const rules = { apps: [...$("settings-apps").querySelectorAll("input:checked")].map((field) => field.value), mode: $("rule-mode").value, record_unknown: $("record-unknown").checked, entries,
     default_country_code: $("country-code").value, ask_seconds: Number($("ask-seconds").value), ask_default: $("ask-default").value };
-  try { const data = await api("/api/rules", { method: "PUT", body: JSON.stringify(rules) }); state.rules = data.rules; renderRules(); $("rules-save-status").textContent = "Recording rules saved."; }
-  catch (error) { $("rules-error").textContent = error.message; $("rules-error").hidden = false; $("rules-save-status").textContent = ""; }
+  try { const data = await api("/api/rules", { method: "PUT", body: JSON.stringify(rules) }); state.rules = data.rules; renderRules(); $("rules-save-status").textContent = t("Recording rules saved."); }
+  catch (error) { $("rules-error").textContent = t(error.message); $("rules-error").hidden = false; $("rules-save-status").textContent = ""; }
   finally { $("save-rules").disabled = false; }
 });
 for (const id of ["rule-mode", "record-unknown"]) $(id).addEventListener("change", permissionHint);
@@ -479,9 +499,23 @@ for (const decision of ["record", "skip"]) $("consent-" + decision).addEventList
   catch (error) { toast(error.message, true); }
 });
 document.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") { event.preventDefault(); $("search").focus(); } });
+// Keep the native host's Tab loop from taking focus out of a modal on WebKit.
+// Native <dialog> still provides inert background content and Escape handling.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab") return;
+  const dialog = document.querySelector("dialog[open]");
+  if (!dialog) return;
+  const fields = [...dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+    .filter((field) => !field.disabled && field.tabIndex >= 0 && field.getClientRects().length);
+  if (!fields.length) { event.preventDefault(); dialog.focus(); return; }
+  const index = fields.indexOf(document.activeElement);
+  if (event.shiftKey ? index <= 0 : index < 0 || index === fields.length - 1) {
+    event.preventDefault(); fields[event.shiftKey ? fields.length - 1 : 0].focus();
+  }
+});
 
 async function pollStatus() {
-  try { await refreshStatus(); } catch (_) { $("session-status").textContent = "Connection lost. Restart CallScribe to reconnect."; }
+  try { await refreshStatus(); } catch (_) { $("session-status").textContent = t("Connection lost. Restart CallScribe to reconnect."); $("header-status").textContent = t("Connection lost"); }
   setTimeout(pollStatus, document.hidden ? 2000 : 300);
 }
 async function pollLibrary() {
@@ -489,9 +523,18 @@ async function pollLibrary() {
   setTimeout(pollLibrary, document.hidden ? 5000 : 2000);
 }
 async function pollDiagnostics() {
-  try { await diagnostics(); } catch (_) { $("ollama-chip").textContent = "Setup check unavailable"; }
+  try { await diagnostics(); } catch (_) { $("ollama-chip").textContent = t("Setup check unavailable"); }
   setTimeout(pollDiagnostics, 15000);
 }
 loadRules().catch((error) => toast(error.message, true));
 api("/api/settings").then((data) => { state.uploadMaxMB = data.settings.upload_max_mb; state.summaryProvider = data.settings.summary_provider; }).catch(() => {});
 pollStatus(); pollLibrary(); pollDiagnostics();
+window.addEventListener("callscribe-language", () => {
+  state.callsVersion = "";
+  state.detailVersion = "";
+  loadCalls().then(() => refreshDetail()).catch(() => {});
+  if (state.rules) renderRules();
+  if (state.view === "settings") providerHint();
+  refreshStatus().catch(() => {});
+  diagnostics().catch(() => {});
+});

@@ -37,7 +37,8 @@ class SetupWizard:
             if task.get("status") == "recording":
                 task["remaining"] = max(0, 10 - (time.monotonic() - task.get("started", time.monotonic())))
             return {"step": step, "index": STEPS.index(step), "steps": STEPS, "complete": self.config.setup_complete,
-                    "language": self.config.ui_language, "skipped": list(self.config.setup_skipped),
+                     "language": self.config.ui_language, "skipped": list(self.config.setup_skipped),
+                    "verified": list(self.config.setup_verified),
                     "system": platform.system(), "ram_gb": round(memory_gb(), 1), "recommended_model": recommended_model(),
                      "model": self.config.model, "ollama_model": self.config.ollama_model,
                     "speech_language": self.config.language or "", "summary_provider": self.config.summary_provider,
@@ -83,12 +84,25 @@ class SetupWizard:
                 setattr(self.config, key, getattr(updated, key))
             return self.snapshot()
 
+    def verify(self, kind: str, ready: bool = True) -> None:
+        """Persist successful checks; navigation alone never verifies a device."""
+        with self._lock:
+            verified = [step for step in self.config.setup_verified if step != kind]
+            if ready:
+                verified.append(kind)
+            if verified == self.config.setup_verified:
+                return
+            updated = replace(self.config, setup_verified=verified)
+            updated.save()
+            self.config.setup_verified = verified
+
     def start(self, kind: str, server: Any) -> dict[str, Any]:
         if kind not in {"microphone", "system", "whisper", "test"}:
             raise ValueError("Choose a setup test.")
         with self._lock:
             if self.busy:
                 raise RuntimeError("A setup task is already running.")
+            self.verify(kind, False)
             self.cancel.clear()
             self.task = {"kind": kind, "status": "running", "message": "", "transcript": ""}
             config = replace(self.config)
@@ -145,6 +159,11 @@ class SetupWizard:
         except Exception as exc:
             result = {"status": "error", "message": friendly_error(exc, "recording" if kind == "microphone" else kind)}
         with self._lock:
+            try:
+                if result["status"] == "ready":
+                    self.verify(kind)
+            except OSError as exc:
+                result = {"status": "error", "message": friendly_error(exc, kind)}
             self.task.update(result)
 
     def close(self) -> None:

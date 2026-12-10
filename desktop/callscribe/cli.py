@@ -23,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     app.add_argument("--no-auto-detect", action="store_true", help="do not enable configured auto-detection")
     app.add_argument("--headless", action="store_true", help="run app services without a native window")
     app.add_argument("--check", action="store_true", help="check startup and exit; uses temporary data and available ports unless --config is supplied")
+    app.add_argument("--qa-output", type=Path, help="with --check only: exercise the native UI with fixtures and save screenshots (macOS)")
     process = sub.add_parser("process", help="process one audio file")
     process.add_argument("file", type=Path)
     process.add_argument("--app-name")
@@ -37,11 +38,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     if not args.command:
         build_parser().print_help()
         return 0
     config_path = getattr(args, "subcommand_config", None) or args.config
+    if getattr(args, "qa_output", None) and (not args.check or args.headless or config_path is not None or sys.platform != "darwin"):
+        parser.error("--qa-output requires macOS app --check, without --config or --headless; it always uses isolated data.")
     if getattr(args, "check", False) and config_path is None:
         with tempfile.TemporaryDirectory(prefix="callscribe-check-") as scratch:
             config = Config(call_notes_dir=Path(scratch), server_host="127.0.0.1", server_port=0,
@@ -73,7 +77,8 @@ def _execute(args: argparse.Namespace, config: Config) -> int:
         if args.no_auto_detect:
             config.auto_detect = False
         try:
-            run_app(config, show=args.command == "app", headless=getattr(args, "headless", False), check=getattr(args, "check", False))
+            options = {"qa_output": args.qa_output} if getattr(args, "qa_output", None) else {}
+            run_app(config, show=args.command == "app", headless=getattr(args, "headless", False), check=getattr(args, "check", False), **options)
         except KeyboardInterrupt:
             return 0
         except (RuntimeError, OSError) as exc:
