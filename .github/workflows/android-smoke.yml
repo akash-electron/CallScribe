@@ -65,9 +65,5 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
             adb logcat -c
-            python3 android/scripts/smoke_release.py \
-              android/app/build/outputs/apk/release/app-release.apk \
-              --serial "${ANDROID_SERIAL:-emulator-5554}" \
-              --output-dir "$RUNNER_TEMP/callscribe-release-smoke"
+            python3 android/scripts/smoke_release.py android/app/build/outputs/apk/release/app-release.apk --serial "${ANDROID_SERIAL:-emulator-5554}" --output-dir "$RUNNER_TEMP/callscribe-release-smoke"
