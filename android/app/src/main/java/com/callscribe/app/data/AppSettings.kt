@@ -29,7 +29,9 @@ class AppSettings(context: Context) {
     }
 
     var selectedApps: Set<CallApp>
-        get() = prefs.getStringSet("selectedApps", null)?.mapNotNull { name -> CallApp.entries.find { it.name == name } }?.toSet() ?: CallApp.defaults
+        // EncryptedSharedPreferences reads an explicitly saved empty string-set as null.
+        get() = if (!prefs.contains("selectedApps")) CallApp.defaults else
+            prefs.getStringSet("selectedApps", emptySet()).orEmpty().mapNotNull { name -> CallApp.entries.find { it.name == name } }.toSet()
         set(value) = prefs.edit().putStringSet("selectedApps", value.map { it.name }.toSet()).apply()
 
     var rules: RecordingRules
@@ -82,6 +84,10 @@ class AppSettings(context: Context) {
     var autoSpeaker: Boolean
         get() = prefs.getBoolean(KEY_SPEAKER, false)
         set(value) = prefs.edit().putBoolean(KEY_SPEAKER, value).apply()
+
+    var builtInImportEnabledAt: Long
+        get() = prefs.getLong("builtInImportEnabledAt", 0L)
+        set(value) { check(prefs.edit().putLong("builtInImportEnabledAt", value).commit()) }
 
     var shizukuEnabled: Boolean
         get() = prefs.getBoolean(KEY_SHIZUKU, false)
@@ -145,7 +151,7 @@ class AppSettings(context: Context) {
 
     fun observeSetupStatus(onChanged: () -> Unit): AutoCloseable {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in setOf(KEY_ADDRESS, KEY_TOKEN, "fingerprint", "autostartConfirmed")) onChanged()
+            if (key in setOf(KEY_ADDRESS, KEY_TOKEN, "fingerprint", "autostartConfirmed", "builtInImportEnabledAt")) onChanged()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }

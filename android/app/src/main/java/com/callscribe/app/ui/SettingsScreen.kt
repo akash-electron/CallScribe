@@ -137,7 +137,8 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
             }
         },
         onDiagnostics = { copyDiagnostics(context) }, pairing = { DesktopPairingCard(settings) },
-        background = { BatteryGuidance() }, onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording
+        background = { BatteryGuidance() }, builtInRecorder = { BuiltInRecorderCard(settings) },
+        onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording
     )
 }
 
@@ -146,7 +147,7 @@ internal fun SettingsPage(
     state: SettingsUiState, onChange: (SettingsUiState) -> Unit = {}, onBack: () -> Unit = {},
     onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
     onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDiagnostics: () -> Unit = {},
-    pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {},
+    pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {}, builtInRecorder: @Composable () -> Unit = {},
     onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -165,6 +166,7 @@ internal fun SettingsPage(
     Scaffold(topBar = { AppBar(actions = { SetupOverflowMenu() }) }, bottomBar = { AppBottomBar(AppTab.SETTINGS, onTab) }) { padding ->
         AppList(padding) {
             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
+            item { builtInRecorder() }
             item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
             item { AppCard {
                 SettingsAction(stringResource(R.string.whatsapp_recording_advanced), AppIcons.Accessibility, onWhatsAppRecording)

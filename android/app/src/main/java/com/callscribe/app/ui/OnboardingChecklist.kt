@@ -162,6 +162,7 @@ fun LazyListScope.setupChecklist(
     onRefresh: () -> Unit,
     onDesktop: () -> Unit
 ) {
+    item(key = "built-in recorder") { BuiltInRecorderCard(settings) }
     setupChecklistGroups(status) { item ->
         SetupChecklistCard(item, settings, onRefresh, onDesktop)
     }

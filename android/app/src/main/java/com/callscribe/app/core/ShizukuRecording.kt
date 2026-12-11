@@ -49,9 +49,14 @@ object ShizukuSources {
         else -> ""
     }
 
-    fun fallbackOrder(type: CallType, preferred: Int?, sdk: Int): List<Int> {
+    /** vivo's direct WhatsApp VoIP route exposes no call output to shell playback capture. */
+    fun availableFor(type: CallType, sdk: Int, manufacturer: String): List<Int> =
+        if (type == CallType.WHATSAPP && manufacturer.lowercase(java.util.Locale.ROOT) in setOf("vivo", "iqoo")) emptyList()
+        else all.filter { supported(it, sdk) }
+
+    fun fallbackOrder(type: CallType, preferred: Int?, sdk: Int, manufacturer: String = ""): List<Int> {
         val defaults = if (type == CallType.WHATSAPP) listOf(VOICE_CALL, REMOTE_SUBMIX, PLAYBACK, UPLINK_DOWNLINK) else all
-        return (listOfNotNull(preferred) + defaults).filter { supported(it, sdk) }.distinct()
+        return (listOfNotNull(preferred) + defaults).filter { it in availableFor(type, sdk, manufacturer) }.distinct()
     }
 }
 

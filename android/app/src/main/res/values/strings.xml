@@ -4,7 +4,7 @@
     <string name="accessibility_service_description">Detects calls and caller labels only in the call apps you select. Applies your recording rules and starts or stops recording with a consent reminder.</string>
     <string name="setup_title">Set up CallScribe</string>
     <string name="setup_step">Step %1$d of %2$d</string>
-    <string name="setup_intro">Start in Normal mode with microphone and notifications. Phone-call detection is optional. WhatsApp recording is an advanced option in Settings. You can reopen setup at any time.</string>
+    <string name="setup_intro">For automatic SIM calls, enable your phone’s built-in recorder and allow recording import. Microphone and notifications support manual recording. WhatsApp recording is optional under Advanced in Settings. You can reopen setup at any time.</string>
     <string name="ui_language">App language</string>
     <string name="permissions">Permissions</string>
     <string name="permissions_help">The microphone records your voice. Notifications show when recording is active. Phone state is optional for phone-call detection. Caller ID optionally matches numbers to your rules. Normal mode needs no Accessibility, Developer options or Shizuku.</string>
@@ -204,7 +204,7 @@
     <string name="auto_speaker">Auto-enable speaker mode</string>
     <string name="auto_speaker_help">Off by default. Others nearby can hear the call</string>
     <string name="open_accessibility">Open Accessibility settings</string>
-    <string name="call_auto_help">Phone state is optional for phone-call detection. Android may restrict call audio. Normal mode cannot record WhatsApp calls. Audio is saved as AAC .m4a in app storage.</string>
+    <string name="call_auto_help">SIM calls use your phone’s built-in automatic recorder and recording import. Configure which calls your phone records in its Phone app. CallScribe’s caller rules apply to live app capture. WhatsApp needs the optional Accessibility backup in Advanced. Imported copies are encrypted in app storage.</string>
     <string name="recording_stop_help">Tap stop when the call is over</string>
     <string name="recording_ready_help">Record audio on this phone.</string>
     <string name="test_audio_help">Test audio sources to check whether this phone captures both sides with speaker off.</string>
@@ -396,7 +396,7 @@
     <string name="detection_active">Detection: Active</string>
     <string name="detection_off">Detection: Off</string>
     <string name="normal_mode">Normal mode · Phone calls &amp; imports</string>
-    <string name="normal_mode_help">Normal mode cannot record WhatsApp calls. Phone-call audio support depends on Android and your phone. Accessibility, Developer options and Shizuku can stay off.</string>
+    <string name="normal_mode_help">For SIM calls, use your phone’s built-in automatic recorder and enable import in CallScribe. Accessibility, Developer options and Shizuku can stay off.</string>
     <string name="whatsapp_recording_advanced">WhatsApp call recording (advanced)</string>
     <string name="whatsapp_recording_optional">Optional · all advanced recording options are off by default</string>
     <string name="whatsapp_accessibility_explanation">Android only lets Accessibility apps record during WhatsApp calls. Some banking apps refuse to run while an unknown Accessibility app is on. Turn this on only if you need WhatsApp call recording.</string>
@@ -412,7 +412,7 @@
     <string name="call_notification_access">Call notifications (optional)</string>
     <string name="better_call_audio">Better call audio (built-in)</string>
     <string name="adb_recommended">Optional · Android 11+ · needs Developer options</string>
-    <string name="adb_description">Try both sides with Speaker off. Built into CallScribe; no root or other app needed.</string>
+    <string name="adb_description">Optional shell helper. On vivo/iQOO WhatsApp, only microphone audio is available; the other voice depends on what the mic hears.</string>
     <string name="adb_connected">Connected</string>
     <string name="adb_needs_wifi">Needs Wi-Fi</string>
     <string name="adb_needs_pair">Needs pairing</string>
@@ -439,4 +439,26 @@
     <string name="adb_reconnect_help">Keep Wi-Fi and Wireless debugging on. After reboot, unlock the phone once; CallScribe will try reconnecting automatically. If Android forgot the pairing, pair again. Turning Wireless debugging off stops built-in audio until it is available again.</string>
     <string name="adb_capture_error">Built-in audio disconnected. Using the accessibility-assisted microphone.</string>
     <string name="setup_self_adb_reason">Optional · needs Developer options</string>
+    <string name="builtin_title">Phone calls (built-in recorder)</string>
+    <string name="builtin_recommended">Recommended for SIM calls · automatic import</string>
+    <string name="builtin_phone_recorded">Phone calls: recorded by your phone ✓</string>
+    <string name="builtin_phone_instructions">Phone app → Settings → Call recording → Auto record all calls</string>
+    <string name="builtin_import_help">Allow audio access to copy new phone recordings into Calls automatically. Existing recordings stay untouched; older calls are imported only when you choose. Google Phone’s private recordings cannot be imported.</string>
+    <string name="builtin_enable">Enable automatic import</string>
+    <string name="builtin_enabling">Enabling import…</string>
+    <string name="builtin_enabled">New recordings import automatically</string>
+    <string name="builtin_import_older">Import older recordings (%1$d)</string>
+    <string name="builtin_import_failed">Import could not finish. Check audio access and retry. Your phone’s original files are untouched.</string>
+    <string name="builtin_capture_note">Imported from your phone’s built-in call recorder</string>
+    <string name="auto_record_on">Auto-record: ON</string>
+    <string name="auto_record_off">Auto-record OFF</string>
+    <string name="auto_record_phone_chip">Phone calls · built-in recorder</string>
+    <string name="auto_record_whatsapp_chip">WhatsApp · Accessibility</string>
+    <string name="auto_record_no_apps">Select Phone calls or WhatsApp in Settings.</string>
+    <string name="auto_record_import_disabled">Enable built-in recorder import for automatic phone calls.</string>
+    <string name="auto_record_audio_permission">Audio access is off. Allow Phone calls (built-in recorder) in setup.</string>
+    <string name="auto_record_accessibility">WhatsApp Accessibility is off or disconnected. Reconnect it in Advanced.</string>
+    <string name="auto_record_call_rules">Caller rules require a choice or skip calls. Review recording rules in Settings.</string>
+    <string name="auto_record_fix">Fix</string>
+    <string name="whatsapp_mic_honesty">Your voice is clear. The other person is recorded only as loud as your microphone hears the earpiece, unless you turn on the optional speaker fallback.</string>
 </resources>

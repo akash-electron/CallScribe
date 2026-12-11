@@ -77,7 +77,8 @@ fun HomeScreen(
     onRecord: () -> Unit, onStop: () -> Unit, onOpen: (String) -> Unit,
     onSettings: () -> Unit, onTestAudio: () -> Unit, onRetry: () -> Unit,
     onDiscard: () -> Unit = {}, onHome: () -> Unit = {}, onCalls: () -> Unit = {}, callsOnly: Boolean = false,
-    detectedApps: Set<CallApp> = emptySet(), levels: List<Float> = emptyList(), waitingForWifi: Set<String> = emptySet()
+    detectedApps: Set<CallApp> = emptySet(), levels: List<Float> = emptyList(), waitingForWifi: Set<String> = emptySet(),
+    autoRecordStatus: @Composable () -> Unit = {}
 ) {
     var elapsed by remember(activeCall) { mutableLongStateOf(activeCall?.elapsedAt(SystemClock.elapsedRealtime()) ?: 0) }
     LaunchedEffect(isRecording, activeCall) {
@@ -97,8 +98,8 @@ fun HomeScreen(
         }
     }) { padding ->
         AppList(padding, spacing = 0.dp) {
+            if (!callsOnly) item { Column(Modifier.padding(bottom = AppSpacing.medium)) { autoRecordStatus() } }
             if (!callsOnly) item { RecordingStatusCard(isRecording, activeCall, elapsed, onRecord, onStop, onDiscard, detectedApps, levels) }
-            if (!callsOnly) item { Column(Modifier.padding(top = AppSpacing.medium)) { DetectionHealthRow() } }
             item {
                 Column(Modifier.padding(top = if (callsOnly) AppSpacing.small else AppSpacing.large, bottom = AppSpacing.small)) {
                     if (callsOnly) Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)

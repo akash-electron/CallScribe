@@ -12,5 +12,6 @@ class CallScribeApplication : Application() {
         PrivacyMaintenance.schedule(this)
         com.callscribe.app.accessibility.DetectionDiagnostics.initialize(this)
         com.callscribe.app.selfadb.SelfAdbController.initialize(this)
+        com.callscribe.app.importing.BuiltInRecorderImport.initialize(this)
     }
 }

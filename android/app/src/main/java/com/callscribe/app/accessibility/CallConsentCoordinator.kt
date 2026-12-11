@@ -46,6 +46,7 @@ object CallConsentCoordinator {
                 beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null): CallRecordingGate.Session? {
         observeSettings(context)
         val settings = AppSettings(context)
+        if (app == CallApp.PHONE && settings.builtInImportEnabledAt > 0) return null
         if (app !in settings.selectedApps || AudioTestSession.isActive) return null
         val previous = gate.current(app)
         val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())

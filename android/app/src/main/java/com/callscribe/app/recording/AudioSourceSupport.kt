@@ -8,6 +8,7 @@ import com.callscribe.app.R
 
 object AudioSourceSupport {
     fun label(source: Int): Int = when (source) {
+        com.callscribe.app.importing.BuiltInRecorderImport.BUILT_IN_SOURCE -> R.string.builtin_title
         AudioSources.MIC -> R.string.permission_microphone
         AudioSources.VOICE_RECOGNITION -> R.string.source_voice_recognition
         AudioSources.VOICE_COMMUNICATION -> R.string.source_voice_communication

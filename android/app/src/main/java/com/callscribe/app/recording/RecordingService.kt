@@ -175,16 +175,19 @@ class RecordingService : Service() {
         val status = ShizukuController.status(this)
         val savedSource = settings.savedSource(type)
         val builtIn = settings.selfAdbEnabled && SelfAdbController.status.value.state == SelfAdbState.CONNECTED
+        val shellSources = ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT, Build.MANUFACTURER)
         val candidates = buildList<ShellRecorderClient> {
-            if (builtIn) add(SelfAdbRecorderClient())
-            if (ShizukuRecordingDecision.useShizuku(settings.shizukuEnabled, status, savedSource)) add(ShizukuRecorderClient(this@RecordingService))
+            if (shellSources.isNotEmpty()) {
+                if (builtIn) add(SelfAdbRecorderClient())
+                if (ShizukuRecordingDecision.useShizuku(settings.shizukuEnabled, status, savedSource)) add(ShizukuRecorderClient(this@RecordingService))
+            }
         }
         for (client in candidates) {
             shellRecorder = client
             try {
                 client.bind()
                 if (!authorized(intent)) { releaseCapture(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
-                val shell = client.start(ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT), output)
+                val shell = client.start(shellSources, output)
                 if (shell.started && shell.running && shell.error == null) {
                     DetectionDiagnostics.record(DetectionEvent.RECORDING_STARTED)
                     updateShellMetadata(shell)
@@ -321,7 +324,7 @@ class RecordingService : Service() {
     private suspend fun startAudioTest(intent: Intent) {
         val source = intent.getIntExtra(EXTRA_SOURCE, -1)
         if (!AudioTestSession.isActive || !intent.getBooleanExtra(EXTRA_SPEAKER_OFF_CONFIRMED, false) ||
-            (source !in AudioSourceSupport.available(this) && !ShizukuSources.isShizuku(source))
+            (source !in AudioSourceSupport.available(this) && source !in ShizukuSources.availableFor(settings.testCallType, Build.VERSION.SDK_INT, Build.MANUFACTURER))
         ) {
             if (recorder == null && shellRecorder == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
             return
@@ -440,7 +443,13 @@ class RecordingService : Service() {
                     if (discardRequested) {
                         store.discardCapture(recording)
                         store.all().filter { it.id in callPortions }.forEach(store::delete)
-                    } else store.seal(recording.copy(durationMs = duration))
+                    } else {
+                        val finished = store.seal(recording.copy(durationMs = duration))
+                        com.callscribe.app.upload.RecordingProcessing.enqueueIfConfigured(this@RecordingService, finished)
+                        store.all().filter { it.id in callPortions }.forEach {
+                            com.callscribe.app.upload.RecordingProcessing.enqueueIfConfigured(this@RecordingService, it)
+                        }
+                    }
                 }
             }
             activeRecording = null

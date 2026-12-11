@@ -32,9 +32,6 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.PrivacyMaintenance
 import com.callscribe.app.data.Recording
@@ -51,8 +48,7 @@ import com.callscribe.app.ui.SettingsScreen
 import com.callscribe.app.ui.ShizukuSetupScreen
 import com.callscribe.app.ui.TestAudioScreen
 import com.callscribe.app.ui.theme.CallScribeTheme
-import com.callscribe.app.upload.NotePollWorker
-import com.callscribe.app.upload.UploadWorker
+import com.callscribe.app.upload.RecordingProcessing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,7 +108,7 @@ private fun CallScribeApp() {
         val observation = store.observe { refresh++ }
         onDispose { observation.close() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++; com.callscribe.app.importing.BuiltInRecorderImport.refresh() }
     LaunchedEffect(refresh) {
         try {
             recordings = withContext(Dispatchers.IO) { store.all() }
@@ -162,7 +158,10 @@ private fun CallScribeApp() {
                 runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_DISCARD)) }
                     .onFailure { Toast.makeText(context, R.string.discard_error, Toast.LENGTH_LONG).show() }
             }, onHome = { screen = Screen.HOME }, onCalls = { screen = Screen.CALLS }, callsOnly = screen == Screen.CALLS,
-            detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi
+            detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi,
+            autoRecordStatus = { com.callscribe.app.ui.AutoRecordStatusCard(settings,
+                onFixSetup = { settings.setupStep = 1; onboarding = true },
+                onFixAdvanced = { screen = Screen.WHATSAPP_RECORDING }, onFixSettings = { screen = Screen.SETTINGS }) }
         )
         Screen.DETAIL -> DetailScreen(
             recording = recordings.firstOrNull { it.id == selectedId }, active = isRecording && activeCall?.id == selectedId,
@@ -173,7 +172,7 @@ private fun CallScribeApp() {
                     runCatching { settings.pairing() }.isFailure -> {
                         Toast.makeText(context, R.string.pair_before_send, Toast.LENGTH_SHORT).show(); screen = Screen.SETTINGS
                     }
-                    else -> { enqueueSummary(context, recording); refresh++ }
+                    else -> { RecordingProcessing.enqueue(context, recording); refresh++ }
                 }
             },
             onCheck = { key, checked ->
@@ -211,14 +210,4 @@ private fun shareRecording(context: Context, recording: Recording) {
             type = "audio/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }, context.getString(R.string.app_name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { Toast.makeText(context, R.string.share_error, Toast.LENGTH_LONG).show() }
-}
-
-private fun enqueueSummary(context: Context, recording: Recording) {
-    val upload = OneTimeWorkRequestBuilder<UploadWorker>().setConstraints(UploadWorker.constraints())
-        .setInputData(Data.Builder().putString(UploadWorker.KEY_RECORDING_ID, recording.id).build())
-        .addTag("callscribe-upload-${recording.id}").build()
-    val poll = OneTimeWorkRequestBuilder<NotePollWorker>()
-        .setInputData(Data.Builder().putString(NotePollWorker.KEY_RECORDING_ID, recording.id).build())
-        .addTag("callscribe-note-${recording.id}").build()
-    WorkManager.getInstance(context).beginWith(upload).then(poll).enqueue()
 }

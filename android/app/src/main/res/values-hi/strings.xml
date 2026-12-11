@@ -4,7 +4,7 @@
     <string name="accessibility_service_description">सिर्फ़ आपके चुने हुए कॉल ऐप में कॉल और कॉलर का नाम पहचानता है। आपके रिकॉर्डिंग नियम लागू करता है और सहमति की याद दिलाकर रिकॉर्डिंग शुरू या बंद करता है।</string>
     <string name="setup_title">CallScribe सेट अप करें</string>
     <string name="setup_step">चरण %1$d / %2$d</string>
-    <string name="setup_intro">माइक्रोफ़ोन और नोटिफ़िकेशन के साथ सामान्य मोड में शुरू करें। फ़ोन कॉल पहचान वैकल्पिक है। WhatsApp रिकॉर्डिंग सेटिंग्स में एक उन्नत विकल्प है। सेटअप कभी भी फिर खोल सकते हैं।</string>
+    <string name="setup_intro">SIM कॉल अपने-आप रिकॉर्ड करने के लिए फ़ोन का रिकॉर्डर और रिकॉर्डिंग इम्पोर्ट चालू करें। माइक्रोफ़ोन और नोटिफ़िकेशन मैन्युअल रिकॉर्डिंग में काम आते हैं। WhatsApp रिकॉर्डिंग सेटिंग्स के उन्नत विकल्पों में है। सेटअप कभी भी फिर खोल सकते हैं।</string>
     <string name="ui_language">ऐप की भाषा</string>
     <string name="permissions">अनुमतियाँ</string>
     <string name="permissions_help">माइक्रोफ़ोन आपकी आवाज़ रिकॉर्ड करता है। नोटिफ़िकेशन रिकॉर्डिंग की स्थिति दिखाता है। फ़ोन कॉल पहचानने के लिए फ़ोन की स्थिति वैकल्पिक है। कॉलर ID वैकल्पिक रूप से नंबर को नियम से मिलाती है। सामान्य मोड में Accessibility, Developer options या Shizuku नहीं चाहिए।</string>
@@ -204,7 +204,7 @@
     <string name="auto_speaker">स्पीकर अपने आप चालू करें</string>
     <string name="auto_speaker_help">शुरू में बंद है। आसपास के लोग कॉल सुन सकते हैं</string>
     <string name="open_accessibility">Accessibility सेटिंग्स खोलें</string>
-    <string name="call_auto_help">फ़ोन कॉल पहचानने के लिए फ़ोन की स्थिति वैकल्पिक है। Android कॉल ऑडियो रोक सकता है। सामान्य मोड WhatsApp कॉल रिकॉर्ड नहीं कर सकता। ऑडियो ऐप के निजी स्टोरेज में AAC .m4a में सेव होता है।</string>
+    <string name="call_auto_help">SIM कॉल फ़ोन के अपने-आप रिकॉर्ड करने वाले रिकॉर्डर से इम्पोर्ट होती हैं। कौन-सी कॉल रिकॉर्ड होंगी, यह फ़ोन ऐप में चुनें। CallScribe के कॉलर नियम ऐप की लाइव रिकॉर्डिंग पर लागू होते हैं। WhatsApp के लिए उन्नत सेटिंग्स में वैकल्पिक सुलभता बैकअप चाहिए। इम्पोर्ट की गई कॉपी एन्क्रिप्ट रहती है।</string>
     <string name="recording_stop_help">कॉल खत्म होने पर रिकॉर्डिंग रोकें</string>
     <string name="recording_ready_help">इस फ़ोन पर ऑडियो रिकॉर्ड करें।</string>
     <string name="test_audio_help">स्पीकर बंद रखकर जाँचें कि फ़ोन दोनों तरफ़ की आवाज़ रिकॉर्ड करता है या नहीं।</string>
@@ -396,7 +396,7 @@
     <string name="detection_active">कॉल पहचान: सक्रिय</string>
     <string name="detection_off">कॉल पहचान: बंद</string>
     <string name="normal_mode">सामान्य मोड · फ़ोन कॉल और इम्पोर्ट</string>
-    <string name="normal_mode_help">सामान्य मोड WhatsApp कॉल रिकॉर्ड नहीं कर सकता। फ़ोन कॉल के ऑडियो का समर्थन Android और आपके फ़ोन पर निर्भर है। Accessibility, Developer options और Shizuku बंद रख सकते हैं।</string>
+    <string name="normal_mode_help">SIM कॉल के लिए फ़ोन का अपना ऑटोमैटिक रिकॉर्डर इस्तेमाल करें और CallScribe में इम्पोर्ट चालू करें। Accessibility, Developer options और Shizuku बंद रख सकते हैं।</string>
     <string name="whatsapp_recording_advanced">WhatsApp कॉल रिकॉर्डिंग (उन्नत)</string>
     <string name="whatsapp_recording_optional">वैकल्पिक · रिकॉर्डिंग के सभी उन्नत विकल्प शुरू में बंद हैं</string>
     <string name="whatsapp_accessibility_explanation">Android सिर्फ़ Accessibility ऐप को WhatsApp कॉल के दौरान रिकॉर्ड करने देता है। किसी अनजान ऐप की Accessibility चालू हो तो कुछ बैंकिंग ऐप खुलने से इनकार करते हैं। WhatsApp कॉल रिकॉर्डिंग चाहिए तभी इसे चालू करें।</string>
@@ -412,7 +412,7 @@
     <string name="call_notification_access">कॉल नोटिफिकेशन (वैकल्पिक)</string>
     <string name="better_call_audio">बेहतर कॉल ऑडियो (ऐप में)</string>
     <string name="adb_recommended">वैकल्पिक · Android 11+ · Developer options ज़रूरी</string>
-    <string name="adb_description">स्पीकर बंद रखकर दोनों तरफ़ की आवाज़ जाँचें। CallScribe में शामिल; रूट या दूसरे ऐप की ज़रूरत नहीं।</string>
+    <string name="adb_description">वैकल्पिक शेल सहायक। vivo/iQOO पर WhatsApp में केवल माइक्रोफ़ोन ऑडियो मिलता है; दूसरे व्यक्ति की आवाज़ माइक्रोफ़ोन को जितनी सुनाई दे उतनी मिलती है।</string>
     <string name="adb_connected">कनेक्ट है</string>
     <string name="adb_needs_wifi">वाई-फ़ाई चाहिए</string>
     <string name="adb_needs_pair">पेयरिंग चाहिए</string>
@@ -439,4 +439,26 @@
     <string name="adb_reconnect_help">वाई-फ़ाई और Wireless debugging चालू रखें। रीबूट के बाद फ़ोन एक बार अनलॉक करें; CallScribe अपने आप कनेक्ट करने की कोशिश करेगा। Android पेयरिंग भूल जाए तो दोबारा पेयर करें। Wireless debugging बंद होने पर ऐप वाला ऑडियो रुक जाएगा।</string>
     <string name="adb_capture_error">ऐप वाला ऑडियो डिस्कनेक्ट हुआ। Accessibility के साथ माइक्रोफ़ोन इस्तेमाल होगा।</string>
     <string name="setup_self_adb_reason">वैकल्पिक · Developer options ज़रूरी</string>
+    <string name="builtin_title">फ़ोन कॉल (फ़ोन का रिकॉर्डर)</string>
+    <string name="builtin_recommended">SIM कॉल के लिए सुझाया गया · अपने-आप इम्पोर्ट</string>
+    <string name="builtin_phone_recorded">फ़ोन कॉल: आपका फ़ोन रिकॉर्ड कर रहा है ✓</string>
+    <string name="builtin_phone_instructions">फ़ोन ऐप → सेटिंग्स → कॉल रिकॉर्डिंग → सभी कॉल अपने-आप रिकॉर्ड करें</string>
+    <string name="builtin_import_help">नई फ़ोन रिकॉर्डिंग को अपने-आप कॉल सूची में कॉपी करने के लिए ऑडियो की अनुमति दें। पुरानी रिकॉर्डिंग केवल आपके चुनने पर इम्पोर्ट होंगी। मूल फ़ाइलें नहीं बदलेंगी। Google Phone की निजी रिकॉर्डिंग इम्पोर्ट नहीं हो सकतीं।</string>
+    <string name="builtin_enable">अपने-आप इम्पोर्ट चालू करें</string>
+    <string name="builtin_enabling">इम्पोर्ट चालू हो रहा है…</string>
+    <string name="builtin_enabled">नई रिकॉर्डिंग अपने-आप इम्पोर्ट होंगी</string>
+    <string name="builtin_import_older">पुरानी रिकॉर्डिंग इम्पोर्ट करें (%1$d)</string>
+    <string name="builtin_import_failed">इम्पोर्ट पूरा नहीं हुआ। ऑडियो की अनुमति जाँचें और फिर कोशिश करें। फ़ोन की मूल फ़ाइलें सुरक्षित हैं।</string>
+    <string name="builtin_capture_note">फ़ोन के कॉल रिकॉर्डर से इम्पोर्ट की गई</string>
+    <string name="auto_record_on">ऑटो-रिकॉर्ड: चालू</string>
+    <string name="auto_record_off">ऑटो-रिकॉर्ड बंद</string>
+    <string name="auto_record_phone_chip">फ़ोन कॉल · फ़ोन का रिकॉर्डर</string>
+    <string name="auto_record_whatsapp_chip">WhatsApp · सुलभता</string>
+    <string name="auto_record_no_apps">सेटिंग्स में फ़ोन कॉल या WhatsApp चुनें।</string>
+    <string name="auto_record_import_disabled">फ़ोन कॉल के लिए फ़ोन रिकॉर्डर का अपने-आप इम्पोर्ट चालू करें।</string>
+    <string name="auto_record_audio_permission">ऑडियो की अनुमति बंद है। सेटअप में फ़ोन कॉल (फ़ोन का रिकॉर्डर) की अनुमति दें।</string>
+    <string name="auto_record_accessibility">WhatsApp सुलभता बंद है या जुड़ी नहीं है। उन्नत सेटिंग्स में फिर जोड़ें।</string>
+    <string name="auto_record_call_rules">कॉलर के नियम चुनाव माँगते हैं या कॉल छोड़ते हैं। सेटिंग्स में रिकॉर्डिंग के नियम जाँचें।</string>
+    <string name="auto_record_fix">ठीक करें</string>
+    <string name="whatsapp_mic_honesty">आपकी आवाज़ साफ़ है। दूसरे व्यक्ति की आवाज़ उतनी ही रिकॉर्ड होती है जितनी आपके माइक्रोफ़ोन को ईयरपीस से सुनाई देती है, जब तक आप वैकल्पिक स्पीकर फ़ॉलबैक चालू नहीं करते।</string>
 </resources>

@@ -34,6 +34,7 @@ fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdb
             item { AppCard {
                 Text(stringResource(R.string.whatsapp_recording_optional), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.whatsapp_accessibility_explanation))
+                Text(stringResource(R.string.whatsapp_mic_honesty))
                 Text(stringResource(R.string.whatsapp_developer_explanation))
                 Text(stringResource(R.string.normal_mode_help), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

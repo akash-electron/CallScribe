@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShizukuRecordingTest {
+    @Test fun vivoWhatsAppNeverAttemptsSilentOutputCaptureEvenWithASavedShellPreference() {
+        for (manufacturer in listOf("vivo", "VIVO", "iQOO")) {
+            assertTrue(ShizukuSources.availableFor(CallType.WHATSAPP, 36, manufacturer).isEmpty())
+            assertTrue(ShizukuSources.fallbackOrder(CallType.WHATSAPP, ShizukuSources.PLAYBACK, 36, manufacturer).isEmpty())
+            assertFalse(ShizukuSources.availableFor(CallType.PHONE, 36, manufacturer).isEmpty())
+        }
+        assertFalse(ShizukuSources.availableFor(CallType.WHATSAPP, 36, "samsung").isEmpty())
+    }
     @Test fun installationAndBinderAndPermissionMapToActionableStatus() {
         assertEquals(ShizukuStatus.NOT_INSTALLED, ShizukuStatus.from(false, false, false))
         assertEquals(ShizukuStatus.NOT_RUNNING, ShizukuStatus.from(true, false, true))

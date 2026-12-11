@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Signed Android test build for the owner's phone; publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +16,7 @@ concurrency:
 jobs:
   desktop:
     name: Package ${{ matrix.platform }}
+    if: github.event_name == 'push'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -127,7 +130,7 @@ jobs:
           CALLSCRIBE_KEY_PASSWORD: ${{ secrets.CALLSCRIBE_KEY_PASSWORD }}
           CALLSCRIBE_REQUIRE_SIGNING: 'true'
           CALLSCRIBE_VERSION_CODE: ${{ github.run_number }}
-          CALLSCRIBE_VERSION_NAME: ${{ github.ref_name }}
+          CALLSCRIBE_VERSION_NAME: ${{ github.event_name == 'push' && github.ref_name || format('test-{0}', github.run_number) }}
         run: ./gradlew --no-daemon packageReleaseApk
       - name: Verify release signature
         run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/releases/CallScribe-Android.apk'
@@ -139,6 +142,7 @@ jobs:
           compression-level: 0
 
   publish:
+    if: github.event_name == 'push'
     needs: [desktop, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10

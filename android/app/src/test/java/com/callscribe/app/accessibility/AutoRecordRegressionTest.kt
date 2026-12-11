@@ -85,6 +85,15 @@ class AutoRecordRegressionTest {
         CallConsentCoordinator.endAll(context)
     }
 
+    @Test fun enabledPhoneImportDoesNotStartACompetingMicrophoneRecording() {
+        val settings = AppSettings(context)
+        settings.builtInImportEnabledAt = 1L
+        try {
+            assertNull(CallConsentCoordinator.observe(context, CallApp.PHONE, CallerIdentity(number = "+919876543210"), connected = true))
+            assertNull(shadowOf(context as android.app.Application).nextStartedService)
+        } finally { settings.builtInImportEnabledAt = 0L }
+    }
+
     @Suppress("DEPRECATION")
     @Test fun whatsAppCommunicationModeStartsImmediatelyWithoutDetectedCallScreen() {
         val audio = context.getSystemService(AudioManager::class.java)

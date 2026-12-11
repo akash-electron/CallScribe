@@ -97,12 +97,12 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
     val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val normalSources = remember(context) { AudioSourceSupport.available(context) }
-    val sources = normalSources + ShizukuSources.all
     val shizuku = rememberShizukuController()
     val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
     val builtInStatus by com.callscribe.app.selfadb.SelfAdbController.status.collectAsStateWithLifecycle()
     val effectiveShellStatus = if (settings.selfAdbEnabled && builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED) ShizukuStatus.READY else shizukuStatus
     var callType by rememberSaveable { mutableStateOf(settings.testCallType) }
+    val sources = normalSources + ShizukuSources.availableFor(callType, android.os.Build.VERSION.SDK_INT, android.os.Build.MANUFACTURER)
     val samples by AudioTestSession.samples.collectAsStateWithLifecycle()
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
     var selectedSource by rememberSaveable { mutableIntStateOf(settings.preferredSource(callType)) }
@@ -115,7 +115,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
     var playbackErrors by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micGranted = it }
     val recording = pendingSource != null || samples.values.any { it.result.outcome == AudioTestOutcome.RECORDING }
-    val availableSources = normalSources + ShizukuSources.all.filter { effectiveShellStatus == ShizukuStatus.READY && ShizukuSources.supported(it, android.os.Build.VERSION.SDK_INT) }
+    val availableSources = sources.filter { !ShizukuSources.isShizuku(it) || effectiveShellStatus == ShizukuStatus.READY }
     val reviewedSources = (availableSources + samples.values.filter { it.result.outcome == AudioTestOutcome.OTHER_SIDE_AUDIBLE }.map { it.result.source }).distinct()
     val recommendation = AudioTestDecision.recommend(reviewedSources, samples.values.map { it.result }, selectedSource)
 

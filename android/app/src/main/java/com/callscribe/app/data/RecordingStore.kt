@@ -12,6 +12,7 @@ class RecordingStore(private val context: Context) {
     private val prefs = SecureStorage.preferences(context.applicationContext, "recordings")
     private val root = File(context.noBackupFilesDir, "recordings").apply { mkdirs() }
     private val captureRoot = File(context.noBackupFilesDir, "capture").apply { mkdirs() }
+    private val importRoot = File(context.noBackupFilesDir, "import-staging").apply { mkdirs() }
 
     fun all(): List<Recording> = synchronized(LOCK) { decode(prefs.getString(KEY_RECORDINGS, "[]") ?: "[]")
         .sortedByDescending { it.createdAt }
@@ -54,6 +55,18 @@ class RecordingStore(private val context: Context) {
     fun newFile(id: String): File {
         require(id.matches(Regex("[A-Za-z0-9-]+")))
         return File(captureRoot, "$id.m4a").also { synchronized(LOCK) { activePaths.add(it.absolutePath) } }
+    }
+
+    fun newImportFile(id: String): File {
+        require(id.matches(Regex("[A-Za-z0-9-]+")))
+        return File(importRoot, "$id.m4a").also { synchronized(LOCK) { activePaths.add(it.absolutePath) } }
+    }
+
+    /** Import attempts may fail before metadata is saved; never recover their partial copies as calls. */
+    fun finishImportStaging(file: File) = synchronized(LOCK) {
+        check(file.canonicalFile.parentFile == importRoot.canonicalFile)
+        activePaths.remove(file.absolutePath)
+        if (all().none { it.filePath == file.absolutePath }) check(!file.exists() || file.delete())
     }
 
     fun seal(recording: Recording): Recording = synchronized(LOCK) {
@@ -107,7 +120,7 @@ class RecordingStore(private val context: Context) {
 
     private fun fileFrom(recording: Recording): File {
         val file = File(recording.filePath).canonicalFile
-        val allowed = listOf(root, captureRoot, File(context.filesDir, "recordings")).map { it.canonicalFile }
+        val allowed = listOf(root, captureRoot, importRoot, File(context.filesDir, "recordings")).map { it.canonicalFile }
         check(allowed.any { file.path.startsWith(it.path + File.separator) }) { "Invalid audio location" }
         return file
     }
