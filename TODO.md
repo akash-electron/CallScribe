@@ -16,7 +16,7 @@ Last updated: 11 December 2026. Everything below is still open. Finished work is
 
 ## 1. Before releasing v0.1.4
 
-- [ ] "Unknown caller" fix for incoming calls: OpenCode run in progress. Brief: `android/FIX-V014-CALLER.md`.
+- [x] "Unknown caller" fix for incoming calls.
 - [ ] Build the signed test APK and install it on the owner's phone. The phone is disconnected right now.
 - [ ] The owner tests on the phone:
   - [ ] SIM call: appears in Calls automatically; the owner listens.
