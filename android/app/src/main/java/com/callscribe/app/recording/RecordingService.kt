@@ -168,7 +168,8 @@ class RecordingService : Service() {
         val output = store.newFile(id)
         activeRecording = Recording(id, output.absolutePath, System.currentTimeMillis(), source = normalSource, callType = type,
             callerLabel = intent.getStringExtra(EXTRA_CALLER_LABEL) ?: "Unknown caller",
-            callApp = intent.getStringExtra(EXTRA_CALL_APP))
+            callApp = intent.getStringExtra(EXTRA_CALL_APP),
+            earbudsNote = ActiveAudioRoute.earbudsNote(type, getSystemService(AudioManager::class.java)))
         store.save(activeRecording!!)
         startedAt = System.currentTimeMillis()
         mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.callerLabel, SystemClock.elapsedRealtime())

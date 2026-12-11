@@ -17,6 +17,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,8 @@ import com.callscribe.app.core.TranscriptTurn
 import com.callscribe.app.core.formatCallDuration
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStatus
+import com.callscribe.app.data.EnhancementStatus
+import com.callscribe.app.enhance.EnhanceWorker
 import com.callscribe.app.recording.AudioSourceSupport
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
@@ -62,18 +66,22 @@ fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording)
                  onSend: (Recording) -> Unit, onCheck: (String, Boolean) -> Unit, active: Boolean = false) {
     val context = LocalContext.current
     val player = remember(recording?.id) { RecordingPlayer(context) }
+    var original by rememberSaveable(recording?.id) { mutableStateOf(false) }
     val playback by player.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.release() }
     DisposableEffect(player) { onDispose { player.close() } }
     DetailPage(recording, playback, active, onBack, onShare, onSend, onCheck,
-        onPlay = { recording?.let(player::toggle) }, onSeek = player::seek, onSpeed = player::speed)
+        onPlay = { recording?.let { player.toggle(it, original) } }, onSeek = player::seek, onSpeed = player::speed,
+        original = original, onOriginal = { if (original != it) { player.release(); original = it } },
+        onRetryEnhance = { recording?.let { EnhanceWorker.enqueue(context, it) } })
 }
 
 @Composable
 internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: Boolean = false,
                         onBack: () -> Unit = {}, onShare: (Recording) -> Unit = {}, onSend: (Recording) -> Unit = {},
                         onCheck: (String, Boolean) -> Unit = { _, _ -> }, onPlay: () -> Unit = {},
-                        onSeek: (Long) -> Unit = {}, onSpeed: (Float) -> Unit = {}) {
+                        onSeek: (Long) -> Unit = {}, onSpeed: (Float) -> Unit = {},
+                        original: Boolean = false, onOriginal: (Boolean) -> Unit = {}, onRetryEnhance: () -> Unit = {}) {
     val notes = remember(recording?.summary, recording?.transcript) { CallNotesPresentation.parse(recording?.summary, recording?.transcript) }
     Scaffold(topBar = { AppBar(stringResource(R.string.recording_details), onBack) }) { padding ->
         AppList(padding) {
@@ -98,8 +106,11 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     Text(stringResource(R.string.capture_source, callTypeLabel(recording.callType), stringResource(AudioSourceSupport.label(recording.source))),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     recording.captureNote?.let { Text(captureLabel(it), style = MaterialTheme.typography.bodySmall) }
+                    if (recording.earbudsNote != null) Text(stringResource(R.string.earbuds_note), style = MaterialTheme.typography.bodyMedium)
                     if (recording.fallbackReason != null) Text(stringResource(R.string.capture_fallback), style = MaterialTheme.typography.bodySmall)
-                    if (!recording.audioDeleted && !active) TextButton(onClick = { onShare(recording) }, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) {
+                    if (!recording.audioDeleted && !active) TextButton(onClick = { onShare(recording) },
+                        enabled = recording.enhancementStatus !in setOf(EnhancementStatus.PENDING, EnhancementStatus.FAILED),
+                        modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) {
                         Icon(AppIcons.Upload, null)
                         Spacer(Modifier.size(AppSpacing.small))
                         Text(stringResource(R.string.share_audio))
@@ -110,7 +121,9 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                 when {
                     active -> AppCard { Text(stringResource(R.string.finish_before_playback)) }
                     recording.audioDeleted -> AppCard { SectionTitle(stringResource(R.string.audio), AppIcons.GraphicEq); Text(stringResource(R.string.audio_retained_notes)) }
-                    else -> AudioPlayerCard(playback.copy(durationMs = playback.durationMs.takeIf { it > 0 } ?: recording.durationMs), onPlay, onSeek, onSpeed)
+                    else -> AudioPlayerCard(playback.copy(durationMs = playback.durationMs.takeIf { it > 0 } ?: recording.durationMs), onPlay, onSeek, onSpeed,
+                        hasEnhancement = recording.enhancementStatus != EnhancementStatus.NONE || recording.enhancedFilePath != null,
+                        enhancementStatus = recording.enhancementStatus, original = original, onOriginal = onOriginal, onRetryEnhance = onRetryEnhance)
                 }
             }
             if (recording.status == RecordingStatus.FAILED || recording.error != null) item {
@@ -154,13 +167,32 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
 }
 
 @Composable
-internal fun AudioPlayerCard(state: PlaybackState, onPlay: () -> Unit, onSeek: (Long) -> Unit, onSpeed: (Float) -> Unit) {
+internal fun AudioPlayerCard(state: PlaybackState, onPlay: () -> Unit, onSeek: (Long) -> Unit, onSpeed: (Float) -> Unit,
+                             hasEnhancement: Boolean = false, enhancementStatus: EnhancementStatus = EnhancementStatus.NONE,
+                             original: Boolean = false, onOriginal: (Boolean) -> Unit = {}, onRetryEnhance: () -> Unit = {}) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     var expanded by remember { mutableStateOf(false) }
     val seekLabel = stringResource(R.string.seek_audio)
     val speedText = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(state.speed)
+    val playable = !hasEnhancement || original || enhancementStatus == EnhancementStatus.READY
     AppCard {
         SectionTitle(stringResource(R.string.audio), AppIcons.GraphicEq)
+        if (hasEnhancement) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                FilterChip(selected = !original, onClick = { onOriginal(false) }, label = { Text(stringResource(R.string.audio_enhanced)) },
+                    leadingIcon = if (!original) ({ Icon(AppIcons.CheckCircle, null, Modifier.size(AppSpacing.icon)) }) else null,
+                    modifier = Modifier.heightIn(min = AppSpacing.touchTarget))
+                FilterChip(selected = original, onClick = { onOriginal(true) }, label = { Text(stringResource(R.string.audio_original)) },
+                    leadingIcon = if (original) ({ Icon(AppIcons.CheckCircle, null, Modifier.size(AppSpacing.icon)) }) else null,
+                    modifier = Modifier.heightIn(min = AppSpacing.touchTarget))
+            }
+            if (enhancementStatus == EnhancementStatus.PENDING) Text(stringResource(R.string.enhance_pending),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (enhancementStatus == EnhancementStatus.FAILED) {
+                Text(stringResource(R.string.enhance_failed), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetryEnhance, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.retry)) }
+            }
+        }
         Slider(value = dragging ?: state.positionMs.toFloat().coerceIn(0f, state.durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { dragging = it }, onValueChangeFinished = { dragging?.let { onSeek(it.toLong()) }; dragging = null },
             valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f), enabled = !state.loading && state.durationMs > 0,
@@ -173,7 +205,7 @@ internal fun AudioPlayerCard(state: PlaybackState, onPlay: () -> Unit, onSeek: (
             IconButton(onClick = { onSeek(state.positionMs - 10_000) }, enabled = !state.loading, modifier = Modifier.size(AppSpacing.touchTarget)) {
                 Icon(AppIcons.Replay10, stringResource(R.string.rewind_audio))
             }
-            Button(onClick = onPlay, enabled = !state.loading, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) {
+            Button(onClick = onPlay, enabled = !state.loading && playable, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) {
                 if (state.loading) CircularProgressIndicator(Modifier.size(AppSpacing.icon)) else {
                     Icon(if (state.playing) AppIcons.Pause else AppIcons.Play, null)
                     Spacer(Modifier.size(AppSpacing.small))

@@ -28,6 +28,7 @@ fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdb
     val context = LocalContext.current
     val navigation = LocalActivity.current ?: context
     var speaker by remember { mutableStateOf(settings.autoSpeaker) }
+    var smartEnhance by remember { mutableStateOf(settings.smartEnhance) }
     BackHandler(onBack = onBack)
     Scaffold(topBar = { AppBar(stringResource(R.string.whatsapp_recording_advanced), onBack) }) { padding ->
         AppList(padding) {
@@ -35,6 +36,7 @@ fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdb
                 Text(stringResource(R.string.whatsapp_recording_optional), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.whatsapp_accessibility_explanation))
                 Text(stringResource(R.string.whatsapp_mic_honesty))
+                Text(stringResource(R.string.earbuds_hint), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.whatsapp_developer_explanation))
                 Text(stringResource(R.string.normal_mode_help), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -53,6 +55,10 @@ fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdb
                 }
             } }
             item { AppCard {
+                SettingsToggle(stringResource(R.string.smart_enhance), stringResource(R.string.smart_enhance_help), smartEnhance) {
+                    smartEnhance = it
+                    settings.smartEnhance = it
+                }
                 SettingsAction(stringResource(R.string.better_call_audio), AppIcons.GraphicEq, onSelfAdbSetup)
                 Text(stringResource(R.string.adb_recommended), style = MaterialTheme.typography.bodySmall)
                 ShizukuSettingsCard(settings, onShizukuSetup)

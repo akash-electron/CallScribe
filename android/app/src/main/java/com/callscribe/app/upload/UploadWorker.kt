@@ -31,7 +31,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 try {
                     connection.requestMethod = "POST"
                     connection.doOutput = true
-                    val partHeader = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n"
+                    val mime = if (plain.extension == "wav") "audio/wav" else "audio/mp4"
+                    val partHeader = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.${plain.extension}\"\r\nContent-Type: $mime\r\n\r\n"
                     val ending = "\r\n--$boundary--\r\n"
                     connection.setFixedLengthStreamingMode(partHeader.toByteArray(Charsets.UTF_8).size.toLong() + plain.length() + ending.toByteArray(Charsets.UTF_8).size)
                     connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")

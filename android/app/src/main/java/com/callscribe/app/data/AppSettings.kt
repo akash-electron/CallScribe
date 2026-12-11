@@ -87,6 +87,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_SPEAKER, false)
         set(value) = prefs.edit().putBoolean(KEY_SPEAKER, value).apply()
 
+    var smartEnhance: Boolean
+        get() = prefs.getBoolean("smartEnhance", true)
+        set(value) = prefs.edit().putBoolean("smartEnhance", value).apply()
+
     var builtInImportEnabledAt: Long
         get() = prefs.getLong("builtInImportEnabledAt", 0L)
         set(value) { check(prefs.edit().putLong("builtInImportEnabledAt", value).commit()) }

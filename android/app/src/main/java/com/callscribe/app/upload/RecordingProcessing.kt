@@ -8,13 +8,14 @@ import androidx.work.WorkManager
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStatus
+import com.callscribe.app.enhance.EnhanceWorker
 
 /** All finalized recordings use the same paired desktop / configured desktop-cloud pipeline. */
 object RecordingProcessing {
     fun enqueueIfConfigured(context: Context, recording: Recording): androidx.work.Operation? {
-        if (recording.status != RecordingStatus.RECORDED || recording.audioDeleted ||
-            runCatching { AppSettings(context).pairing() }.isFailure) return null
-        return enqueue(context, recording)
+        if (recording.status != RecordingStatus.RECORDED || recording.audioDeleted) return null
+        return if (runCatching { AppSettings(context).pairing() }.isSuccess) enqueue(context, recording)
+            else EnhanceWorker.enqueue(context, recording)
     }
 
     fun enqueue(context: Context, recording: Recording): androidx.work.Operation {
@@ -24,7 +25,10 @@ object RecordingProcessing {
         val poll = OneTimeWorkRequestBuilder<NotePollWorker>()
             .setInputData(Data.Builder().putString(NotePollWorker.KEY_RECORDING_ID, recording.id).build())
             .addTag("callscribe-note-${recording.id}").build()
-        return WorkManager.getInstance(context).beginUniqueWork("recording-processing-${recording.id}", ExistingWorkPolicy.KEEP, upload)
-            .then(poll).enqueue()
+        val manager = WorkManager.getInstance(context)
+        val enhance = EnhanceWorker.request(context, recording)
+        val chain = if (enhance != null) manager.beginUniqueWork("recording-processing-${recording.id}", ExistingWorkPolicy.KEEP, enhance).then(upload)
+            else manager.beginUniqueWork("recording-processing-${recording.id}", ExistingWorkPolicy.KEEP, upload)
+        return chain.then(poll).enqueue()
     }
 }

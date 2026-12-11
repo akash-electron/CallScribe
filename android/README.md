@@ -58,6 +58,58 @@ For an emulator-only import check, build `:app:assembleDebugAndroidTest`, then r
 
 ## Apps and caller rules
 
+### Smart enhance for WhatsApp and VoIP (v0.1.4)
+
+**Settings → WhatsApp call recording (advanced) → Smart enhance** defaults ON.
+After a WhatsApp, WhatsApp Business, Telegram, Meet or Signal call ends, an offline
+WorkManager job enhances its microphone recording, even without desktop pairing.
+Built-in SIM recordings and other `PHONE` recordings keep their original audio.
+Call detail has one player with **Enhanced / Original**, default Enhanced. The
+original remains separately encrypted. Share and transcription/upload use the
+enhanced WAV, regardless of the player's selected version. Upload waits for
+enhancement; while it runs, the original can still be played. Failed enhancement
+offers Retry and original playback. Turning the setting off skips future jobs;
+previously enhanced recordings retain both versions. Retention/deletion covers both.
+
+The DSP is Kotlin only: second-order Butterworth high-pass at 120 Hz and low-pass
+at 4 kHz, conservative adaptive downward expansion, 150 ms peak normalisation
+toward 0.9 with at most 30× gain, a 15-frame Gaussian gain envelope with interpolation,
+and a linked-channel 5 ms look-ahead limiter at 0.9 with 50 ms release. At an 8 kHz
+sample rate the low-pass sits just below Nyquist. Android's platform codec decodes
+AAC; no ffmpeg, native DSP library, added dependency or third-party DSP code is used.
+Enhanced PCM16 WAV avoids lossy AAC re-encoding overshoot. Disk staging is private,
+excluded from backup and cleaned on completion/failure/cancellation or next startup.
+PCM is streamed; memory holds one audio frame, a small limiter window and one gain
+per 150 ms. This is an approximation of the approved ffmpeg chain, not bit-identical.
+
+If a Bluetooth or wired headset is the active output when a VoIP recording starts,
+call detail retains **“Earbuds were connected: the other person was not recorded”**.
+The WhatsApp recording screen also explains this limitation. Merely available
+devices do not override Android 12+'s selected communication route. Older Android
+versions use the platform's legacy headset routing flags. Enhancement cannot recover
+a voice the microphone never captured.
+
+Run the production Kotlin chain on a WAV without a phone or ffmpeg:
+
+```bash
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
+CALLSCRIBE_ENHANCE_INPUT="/absolute/path/input.wav" \
+CALLSCRIBE_ENHANCE_OUTPUT="$PWD/app/build/enhance-comparison.wav" \
+./gradlew :app:testDebugUnitTest --tests com.callscribe.app.enhance.EnhanceWavToolTest --console=plain
+```
+
+The test prints **Enhanced WAV: /absolute/output/path** and refuses to overwrite
+either the input or an existing output. Without an input environment variable it
+is skipped in the normal suite. Supports mono/stereo PCM16/24/32 and float32 WAV.
+The owner will compare against the approved ffmpeg result using the actual call.
+**Numerical constraint:** −50 dBFS has peak 0.003162; the specified 30× maximum can
+lift it only to ~0.0949 (−20.46 dBFS). Reaching 0.9 requires ~285×, so tests enforce
+the 30× bound for that tone and target 0.9 for a tone within the allowed gain range.
+
+```bash
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest lint assembleRelease
+```
+
 Settings has independent checkboxes for WhatsApp, WhatsApp Business, normal phone calls, Telegram, Google Meet (both supported package names) and Signal. WhatsApp, WhatsApp Business and phone calls are selected initially. Accessibility receives events only from the selected packages, with the filter updated when selection changes. Selecting no apps keeps a restrictive empty-selection filter. Normal calls use Android's protected phone-state broadcast, with action/state validation and sender validation when Android supplies its identity.
 
 Choose **Record everyone**, **Everyone except a blocklist**, **Only an allowlist**, or **Ask me each time**. **Record unknown callers** is a separate control; disabling it skips unidentified callers in every mode. Unknown callers otherwise follow the mode's default: record for everyone/blocklist, skip for an allowlist, or ask. Their recording label is **Unknown caller**.

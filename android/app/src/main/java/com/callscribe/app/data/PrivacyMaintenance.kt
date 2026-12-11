@@ -42,6 +42,10 @@ class PrivacyMaintenance(context: Context, params: WorkerParameters) : Coroutine
             if (startup) context.cacheDir.listFiles()?.filter { it.name.startsWith("audio-test-") }?.forEach { it.delete() }
             // Playback files are removed on stop/leave; also recover after process death.
             if (startup) File(context.cacheDir, "playback-audio").listFiles()?.forEach { it.delete() }
+            if (startup) File(context.noBackupFilesDir, "enhance-staging").listFiles()?.forEach { directory ->
+                directory.listFiles()?.forEach { it.delete() }
+                directory.delete()
+            }
             // Failed copies can be retried from their untouched OEM source after process death.
             if (startup) File(context.noBackupFilesDir, "import-staging").listFiles()?.forEach { file ->
                 val referenced = RecordingStore(context).all().any { it.filePath == file.absolutePath }

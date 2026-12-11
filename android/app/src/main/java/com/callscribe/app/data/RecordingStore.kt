@@ -40,8 +40,8 @@ class RecordingStore(private val context: Context) {
     }
 
     fun delete(recording: Recording) = synchronized(LOCK) {
-        val file = fileFrom(recording)
-        check(!file.exists() || file.delete()) { "Could not delete recording audio" }
+        val current = all().find { it.id == recording.id } ?: recording
+        deleteAudio(current)
         saveList(all().filterNot { it.id == recording.id })
     }
 
@@ -89,14 +89,29 @@ class RecordingStore(private val context: Context) {
         }
     }
 
-    fun exportAudio(recording: Recording, share: Boolean = false, playback: Boolean = false): File = synchronized(LOCK) {
+    /** Publish a separately encrypted WAV without replacing or rewriting the original. */
+    fun saveEnhanced(id: String, wav: File): Boolean = synchronized(LOCK) {
+        val current = all().find { it.id == id } ?: return@synchronized false
+        if (current.audioDeleted || current.enhancedFilePath != null) return@synchronized false
+        val destination = File(root, "${java.util.UUID.randomUUID()}.wav.enc")
+        try {
+            SecureStorage.encrypt(context, wav, destination)
+            save(current.copy(enhancedFilePath = destination.absolutePath, enhancementStatus = EnhancementStatus.READY))
+            true
+        } catch (failure: Exception) { destination.delete(); throw failure }
+    }
+
+    fun exportAudio(recording: Recording, share: Boolean = false, playback: Boolean = false, original: Boolean = false): File = synchronized(LOCK) {
         check(!recording.audioDeleted) { "Audio was removed by retention; notes are still available" }
         val current = all().find { it.id == recording.id } ?: error("Recording is unavailable")
         check(!current.audioDeleted && current.filePath !in activePaths) { "Audio is unavailable or still recording" }
         val sealed = seal(current)
+        check(original || sealed.enhancementStatus !in setOf(EnhancementStatus.PENDING, EnhancementStatus.FAILED)) { "Enhanced audio is not ready" }
+        val selected = if (original) fileFrom(sealed) else sealed.enhancedFilePath?.let(::fileFromPath) ?: fileFrom(sealed)
         val folder = File(context.cacheDir, if (share) "shared-audio" else if (playback) "playback-audio" else "upload-audio").apply { mkdirs() }
-        val output = File(folder, "${java.util.UUID.randomUUID()}.m4a")
-        try { SecureStorage.decrypt(context, fileFrom(sealed), output) }
+        val extension = if (selected.name.endsWith(".wav.enc")) "wav" else "m4a"
+        val output = File(folder, "${java.util.UUID.randomUUID()}.$extension")
+        try { SecureStorage.decrypt(context, selected, output) }
         catch (failure: Exception) { output.delete(); throw failure }
         output
     }
@@ -105,8 +120,8 @@ class RecordingStore(private val context: Context) {
         all().forEach { recording ->
             if (recording.filePath in activePaths) return@forEach
             if (!recording.audioDeleted && AudioRetention.expired(recording.createdAt, retentionDays, System.currentTimeMillis())) {
-                check(!fileFrom(recording).exists() || fileFrom(recording).delete()) { "Could not apply audio retention" }
-                save(recording.copy(audioDeleted = true))
+                deleteAudio(recording)
+                save(recording.copy(audioDeleted = true, enhancedFilePath = null, enhancementStatus = EnhancementStatus.NONE))
             } else if (fileFrom(recording).extension != "enc") seal(recording)
         }
         // Recover interrupted recordings without discarding usable audio.
@@ -118,8 +133,15 @@ class RecordingStore(private val context: Context) {
         }
     }
 
-    private fun fileFrom(recording: Recording): File {
-        val file = File(recording.filePath).canonicalFile
+    private fun deleteAudio(recording: Recording) {
+        val files = listOfNotNull(recording.filePath, recording.enhancedFilePath).map(::fileFromPath).distinct()
+        files.forEach { check(!it.exists() || it.delete()) { "Could not delete recording audio" } }
+    }
+
+    private fun fileFrom(recording: Recording): File = fileFromPath(recording.filePath)
+
+    private fun fileFromPath(path: String): File {
+        val file = File(path).canonicalFile
         val allowed = listOf(root, captureRoot, importRoot, File(context.filesDir, "recordings")).map { it.canonicalFile }
         check(allowed.any { file.path.startsWith(it.path + File.separator) }) { "Invalid audio location" }
         return file
@@ -151,6 +173,9 @@ class RecordingStore(private val context: Context) {
                 put("callApp", item.callApp)
                 put("audioDeleted", item.audioDeleted)
                 put("actionChecks", JSONObject(item.actionChecks))
+                put("enhancedFilePath", item.enhancedFilePath)
+                put("enhancementStatus", item.enhancementStatus.name)
+                put("earbudsNote", item.earbudsNote)
             })
         }
     }.toString()
@@ -183,7 +208,10 @@ class RecordingStore(private val context: Context) {
                         audioDeleted = item.optBoolean("audioDeleted"),
                         actionChecks = item.optJSONObject("actionChecks")?.let { checks ->
                             checks.keys().asSequence().associateWith { checks.optBoolean(it) }
-                        }.orEmpty()
+                        }.orEmpty(),
+                        enhancedFilePath = item.optString("enhancedFilePath").takeIf { it.isNotBlank() && it != "null" },
+                        enhancementStatus = runCatching { EnhancementStatus.valueOf(item.optString("enhancementStatus")) }.getOrDefault(EnhancementStatus.NONE),
+                        earbudsNote = item.optString("earbudsNote").takeIf { it.isNotBlank() && it != "null" }
                     )
                 )
             }

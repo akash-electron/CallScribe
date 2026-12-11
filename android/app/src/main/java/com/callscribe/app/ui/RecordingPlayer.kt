@@ -44,7 +44,7 @@ internal class RecordingPlayer(context: Context) : AutoCloseable {
     private val mutableState = MutableStateFlow(PlaybackState())
     val state = mutableState.asStateFlow()
 
-    fun toggle(recording: Recording) {
+    fun toggle(recording: Recording, original: Boolean = false) {
         if (state.value.playing) { pause(); return }
         if (state.value.loading) return
         if (state.value.ready) { start(); return }
@@ -53,7 +53,7 @@ internal class RecordingPlayer(context: Context) : AutoCloseable {
             var exported: File? = null
             try {
                 // Keep ownership even if cancellation happens as IO returns.
-                withContext(Dispatchers.IO) { exported = store.exportAudio(recording, playback = true) }
+                withContext(Dispatchers.IO) { exported = store.exportAudio(recording, playback = true, original = original) }
                 file = exported
                 exported = null
                 val next = MediaPlayer()
@@ -133,7 +133,7 @@ internal class RecordingPlayer(context: Context) : AutoCloseable {
         file?.delete()
         file = null
         audioManager.abandonAudioFocusRequest(focus)
-        mutableState.value = state.value.copy(ready = false, playing = false, loading = false)
+        mutableState.value = state.value.copy(ready = false, playing = false, loading = false, failed = false)
     }
 
     override fun close() { release(); scope.cancel() }

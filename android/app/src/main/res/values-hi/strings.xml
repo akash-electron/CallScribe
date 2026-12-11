@@ -518,4 +518,12 @@
     <string name="matrix_start_failed">शुरू नहीं हो सका। मौजूदा रिकॉर्डिंग या कॉल खत्म करें, Accessibility और माइक्रोफ़ोन अनुमति जाँचें, फिर तैयार करें।</string>
     <string name="matrix_export_failed">सभी टेस्ट फ़ाइलें सेव नहीं हो सकीं। खाली जगह और फ़ाइल अनुमति जाँचकर फिर टेस्ट करें।</string>
     <string name="matrix_speaker_failed">कॉल ऐप ने स्पीकर नहीं चुना। ज़रूरत हो तो कॉल ऐप का स्पीकर बटन इस्तेमाल करें।</string>
+    <string name="smart_enhance">स्मार्ट एन्हांस</string>
+    <string name="smart_enhance_help">WhatsApp और दूसरी इंटरनेट कॉल के बाद धीमी आवाज़ बढ़ाता है और शोर कम करता है। मूल ऑडियो भी सुरक्षित रहता है।</string>
+    <string name="audio_enhanced">बेहतर ऑडियो</string>
+    <string name="audio_original">मूल ऑडियो</string>
+    <string name="enhance_pending">ऑडियो बेहतर किया जा रहा है… तब तक मूल ऑडियो सुन सकते हैं।</string>
+    <string name="enhance_failed">ऑडियो बेहतर नहीं हो पाया। मूल ऑडियो सुनें या फिर कोशिश करें।</string>
+    <string name="earbuds_note">ईयरबड्स जुड़े थे: दूसरे व्यक्ति की आवाज़ रिकॉर्ड नहीं हुई</string>
+    <string name="earbuds_hint">Bluetooth या तार वाले ईयरबड्स से सिर्फ़ आपकी आवाज़ रिकॉर्ड होती है।</string>
 </resources>

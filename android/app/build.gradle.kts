@@ -217,6 +217,11 @@ tasks.matching { it.name == "preBuild" || it.name == "testDebugUnitTest" }.confi
 }
 
 tasks.withType<Test>().configureEach {
+    providers.environmentVariable("CALLSCRIBE_ENHANCE_INPUT").orNull?.let { input ->
+        inputs.file(input)
+        outputs.upToDateWhen { false }
+        testLogging.showStandardStreams = true
+    }
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

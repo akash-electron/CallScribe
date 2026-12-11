@@ -518,4 +518,12 @@
     <string name="matrix_start_failed">Could not start. End any current recording or call, check Accessibility and microphone permission, then arm again.</string>
     <string name="matrix_export_failed">Could not save all test files. Check free space and file access, then run the test again.</string>
     <string name="matrix_speaker_failed">The call app did not accept speaker routing. Use its speaker control if needed.</string>
+    <string name="smart_enhance">Smart enhance</string>
+    <string name="smart_enhance_help">Automatically lift quiet voices and reduce noise after WhatsApp and other internet calls. Keeps the original audio.</string>
+    <string name="audio_enhanced">Enhanced</string>
+    <string name="audio_original">Original</string>
+    <string name="enhance_pending">Enhancing audio… You can listen to the original while you wait.</string>
+    <string name="enhance_failed">Smart enhance could not finish. You can listen to the original or retry.</string>
+    <string name="earbuds_note">Earbuds were connected: the other person was not recorded</string>
+    <string name="earbuds_hint">With Bluetooth or wired earbuds, only your voice is recorded.</string>
 </resources>

@@ -4,22 +4,22 @@ Last updated: 11 December 2026 (v0.1.4)
 
 ## Android
 
-### 1. WhatsApp calls are not recorded automatically (open, under investigation)
+### 1. WhatsApp calls: the other person is quieter than you (and silent with earbuds)
 
-- **Seen on:** vivo / iQOO (FuntouchOS), Android 16, with WhatsApp's 2026 call screen.
-- **What happens:** you make or receive a WhatsApp call, and no recording appears in CallScribe.
-- **v0.1.2 cause (fixed in v0.1.3):** WhatsApp renamed its hang-up button from "End call" to "Leave call". CallScribe did not recognise the call screen, so it never started recording.
-- **v0.1.3 fix:**
-  - the new call screen is recognised;
-  - CallScribe also starts recording when the phone switches into call mode (`MODE_IN_COMMUNICATION`), even if the call is minimised or answered from the notification.
-- **Still failing on v0.1.3:** a test call on the same vivo phone was still not recorded. The cause is not known yet. Possible causes:
-  - the phone's battery manager stops the background detection;
-  - Android 14+ refuses to start the microphone foreground service from the background;
-  - recording starts but the microphone is silenced.
-
-  We are reading the device log to find out.
-- **Workaround for now:** start the recording by hand on Home before or during the call.
-- **If it happens to you:** open Settings → Diagnostics → Detection log, export it, and attach it to a GitHub issue. The log contains no audio and no phone numbers.
+- **Status in v0.1.4:** WhatsApp calls auto-record again in Accessibility mode. The cause of the v0.1.3 failure:
+  - on vivo / iQOO (Android 16), only the `VOICE_RECOGNITION` mic source delivers sound during a WhatsApp call;
+  - `VOICE_COMMUNICATION`, `MIC`, `CAMCORDER` and `UNPROCESSED` return digital silence.
+  v0.1.4 uses `VOICE_RECOGNITION` by default, plus the vendor audio hints `INCALL_RECORDING_MODE` / `VOICE_RECORDING_MODE`, which made the capture about 4× louder. A silence watchdog switches to another source if the first seconds are silent.
+- **Why the other person is quieter:** a normal app records WhatsApp calls through the **microphone**. The other person is recorded only as loud as the mic hears your earpiece. v0.1.4 runs **Smart enhance** on every WhatsApp recording after the call: a speech filter, noise reduction, and lifting of quiet parts. The original is kept too.
+- **With Bluetooth or wired earbuds the other person is NOT recorded:** their voice goes straight into your ears and never reaches the phone's mic. CallScribe marks such calls with a warning.
+- **What does not work without root (tested on vivo, Android 16):**
+  - copying WhatsApp's call audio (playback capture, `VOICE_CALL`, `VOICE_DOWNLINK`): silent;
+  - vivo's own Recorder: "In-app call recording" is removed on non-China builds and does not list WhatsApp.
+- **Options:**
+  - keep the phone on the earpiece with the volume high;
+  - use the optional speaker fallback (off by default) when you need the other side fully clear.
+- **SIM / phone calls are not affected:** CallScribe imports the phone's own call recorder files automatically, with both voices clear.
+- **If WhatsApp recording does not start:** open Settings → Diagnostics → Detection log, export it, and attach it to a GitHub issue. The log contains no audio and no phone numbers.
 
 ### 2. Banking / UPI apps complain or refuse to open
 

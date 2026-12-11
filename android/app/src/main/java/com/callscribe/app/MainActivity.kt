@@ -209,7 +209,8 @@ private fun shareRecording(context: Context, recording: Recording) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         PrivacyMaintenance.cleanShareLater(context)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "audio/mp4"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            type = if (file.extension == "wav") "audio/wav" else "audio/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }, context.getString(R.string.app_name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure { Toast.makeText(context, R.string.share_error, Toast.LENGTH_LONG).show() }
 }

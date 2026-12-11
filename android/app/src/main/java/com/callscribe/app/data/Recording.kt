@@ -3,6 +3,7 @@ package com.callscribe.app.data
 import com.callscribe.app.core.CallType
 
 enum class RecordingStatus { RECORDED, UPLOADING, SUMMARIZED, FAILED }
+enum class EnhancementStatus { NONE, PENDING, READY, FAILED }
 
 data class Recording(
     val id: String,
@@ -23,5 +24,8 @@ data class Recording(
     val callerLabel: String = "Unknown caller",
     val callApp: String? = null,
     val audioDeleted: Boolean = false,
-    val actionChecks: Map<String, Boolean> = emptyMap()
+    val actionChecks: Map<String, Boolean> = emptyMap(),
+    val enhancedFilePath: String? = null,
+    val enhancementStatus: EnhancementStatus = EnhancementStatus.NONE,
+    val earbudsNote: String? = null
 )
