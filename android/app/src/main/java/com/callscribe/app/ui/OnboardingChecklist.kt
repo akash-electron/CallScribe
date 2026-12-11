@@ -140,13 +140,10 @@ fun setupItemTitle(id: SetupItemId): Int = when (id) {
     SetupItemId.MICROPHONE -> R.string.permission_microphone
     SetupItemId.PHONE_STATE -> R.string.permission_phone
     SetupItemId.NOTIFICATIONS -> R.string.permission_notifications
-    SetupItemId.CALL_DETECTION -> R.string.setup_call_detection
     SetupItemId.BATTERY -> R.string.setup_battery
     SetupItemId.CALLER_ID -> R.string.setup_caller_id
     SetupItemId.CONTACTS -> R.string.setup_contacts
     SetupItemId.AUTOSTART -> R.string.setup_autostart
-    SetupItemId.SELF_ADB -> R.string.better_call_audio
-    SetupItemId.SHIZUKU -> R.string.setup_shizuku
     SetupItemId.DESKTOP -> R.string.setup_desktop
 }
 
@@ -162,14 +159,11 @@ private fun runtimePermission(id: SetupItemId): String? = when (id) {
 fun LazyListScope.setupChecklist(
     status: OnboardingStatus,
     settings: AppSettings,
-    shizuku: ShizukuController,
     onRefresh: () -> Unit,
-    onShizukuGuide: () -> Unit,
-    onDesktop: () -> Unit,
-    onSelfAdbGuide: () -> Unit = {}
+    onDesktop: () -> Unit
 ) {
     setupChecklistGroups(status) { item ->
-        SetupChecklistCard(item, status, settings, shizuku, onRefresh, onShizukuGuide, onDesktop, onSelfAdbGuide)
+        SetupChecklistCard(item, settings, onRefresh, onDesktop)
     }
 }
 
@@ -191,8 +185,7 @@ internal fun LazyListScope.setupChecklistGroups(status: OnboardingStatus, row: @
         Column(Modifier.padding(top = AppSpacing.tiny), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             SectionTitle(stringResource(R.string.setup_optional))
             GroupCard {
-                // Keep every optional status and action; the two common choices lead the group.
-                val order = listOf(SetupItemId.SELF_ADB, SetupItemId.CONTACTS, SetupItemId.SHIZUKU)
+                val order = listOf(SetupItemId.PHONE_STATE, SetupItemId.CONTACTS, SetupItemId.BATTERY)
                 order.mapNotNull { id -> status.items.find { it.id == id } }.forEachIndexed { index, item ->
                     if (index > 0) GroupDivider()
                     androidx.compose.runtime.key(item.id) {
@@ -218,13 +211,9 @@ internal fun LazyListScope.setupChecklistGroups(status: OnboardingStatus, row: @
 @Composable
 private fun SetupChecklistCard(
     item: SetupItem,
-    status: OnboardingStatus,
     settings: AppSettings,
-    shizuku: ShizukuController,
     onRefresh: () -> Unit,
-    onShizukuGuide: () -> Unit,
-    onDesktop: () -> Unit,
-    onSelfAdbGuide: () -> Unit
+    onDesktop: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -261,28 +250,15 @@ private fun SetupChecklistCard(
     val button = when {
         permission != null && !blocked -> R.string.setup_grant
         item.id == SetupItemId.DESKTOP -> R.string.setup_pair_desktop
-        item.id == SetupItemId.SHIZUKU -> when (status.shizuku) {
-            ShizukuStatus.NOT_INSTALLED -> R.string.shizuku_guide
-            ShizukuStatus.NOT_RUNNING -> R.string.shizuku_open
-            ShizukuStatus.PERMISSION_NEEDED -> R.string.setup_grant
-            ShizukuStatus.READY -> R.string.setup_open_settings
-        }
         else -> R.string.setup_open_settings
     }
     val hint = when {
         permission != null && blocked -> R.string.setup_hint_app_permissions
         permission != null -> R.string.setup_hint_permission
-        item.id == SetupItemId.CALL_DETECTION -> R.string.setup_hint_accessibility
         item.id == SetupItemId.BATTERY -> R.string.setup_hint_battery
         item.id == SetupItemId.AUTOSTART -> autostartHint()
         item.id == SetupItemId.DESKTOP -> R.string.setup_hint_pairing
-        item.id == SetupItemId.SELF_ADB -> R.string.adb_step2_help
-        else -> when (status.shizuku) {
-            ShizukuStatus.NOT_INSTALLED -> R.string.setup_hint_shizuku_install
-            ShizukuStatus.NOT_RUNNING -> R.string.setup_hint_shizuku_start
-            ShizukuStatus.PERMISSION_NEEDED -> R.string.setup_hint_shizuku_permission
-            ShizukuStatus.READY -> R.string.setup_hint_shizuku_ready
-        }
+        else -> R.string.setup_hint_permission
     }
     SetupChecklistRow(item, onAction = { showHelp = true })
     if (showHelp) ModalBottomSheet(onDismissRequest = { showHelp = false }, containerColor = MaterialTheme.colorScheme.surface,
@@ -292,27 +268,6 @@ private fun SetupChecklistCard(
             Text(stringResource(setupItemTitle(item.id)), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Text(stringResource(setupItemReason(item.id)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(hint), style = MaterialTheme.typography.bodyLarge)
-            if (item.id == SetupItemId.SHIZUKU) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        R.string.setup_shizuku_installed to (status.shizuku != ShizukuStatus.NOT_INSTALLED),
-                        R.string.setup_shizuku_running to (status.shizuku == ShizukuStatus.PERMISSION_NEEDED || status.shizuku == ShizukuStatus.READY),
-                        R.string.setup_shizuku_permission to (status.shizuku == ShizukuStatus.READY)
-                    ).forEach { (label, ready) ->
-                        Text(stringResource(R.string.setup_shizuku_fact, stringResource(label), stringResource(if (ready) R.string.setup_yes else R.string.setup_no)),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            if (item.id == SetupItemId.CALL_DETECTION && Build.VERSION.SDK_INT >= 33 && !item.granted) {
-                AppCard {
-                    Text(stringResource(R.string.setup_restricted_title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.setup_restricted_steps), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { showHelp = false; openSetupSettings(navigationContext, appInfoIntent(context)) }, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) {
-                        Text(stringResource(R.string.open_app_info))
-                    }
-                }
-            }
             PrimaryButton(stringResource(button), onClick = {
                     showHelp = false
                     when {
@@ -321,21 +276,9 @@ private fun SetupChecklistCard(
                             else try { launcher.launch(permission) }
                             catch (_: RuntimeException) { openSetupSettings(navigationContext, appInfoIntent(context)) }
                         }
-                        item.id == SetupItemId.CALL_DETECTION -> openCallDetectionSettings(navigationContext)
                         item.id == SetupItemId.BATTERY -> requestUnrestrictedBattery(navigationContext)
                         item.id == SetupItemId.AUTOSTART -> { awaitingAutostart = openAutostartSettings(navigationContext) }
                         item.id == SetupItemId.DESKTOP -> onDesktop()
-                        item.id == SetupItemId.SELF_ADB -> onSelfAdbGuide()
-                        item.id == SetupItemId.SHIZUKU -> when (status.shizuku) {
-                            ShizukuStatus.NOT_INSTALLED -> onShizukuGuide()
-                            ShizukuStatus.PERMISSION_NEEDED -> {
-                                if (shizuku.requestPermission() != null) {
-                                    shizuku.openApp()
-                                    Toast.makeText(context, R.string.setup_hint_shizuku_permission, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                            else -> if (shizuku.openApp() != null) Toast.makeText(context, R.string.shizuku_action_failed, Toast.LENGTH_LONG).show()
-                        }
                     }
                 }, modifier = Modifier.fillMaxWidth())
         }
@@ -352,11 +295,9 @@ internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
             SetupItemId.MICROPHONE -> AppIcons.Mic
             SetupItemId.PHONE_STATE, SetupItemId.CALLER_ID -> AppIcons.Call
             SetupItemId.NOTIFICATIONS -> AppIcons.Notifications
-            SetupItemId.CALL_DETECTION -> AppIcons.Accessibility
             SetupItemId.BATTERY -> AppIcons.Battery
             SetupItemId.CONTACTS -> AppIcons.Contacts
             SetupItemId.AUTOSTART -> AppIcons.Power
-            SetupItemId.SHIZUKU, SetupItemId.SELF_ADB -> AppIcons.GraphicEq
             SetupItemId.DESKTOP -> AppIcons.Desktop
         })
         Column(Modifier.weight(1f)) {
@@ -373,8 +314,7 @@ internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
             }
         } else {
             val label = stringResource(when (item.id) {
-                SetupItemId.CALL_DETECTION -> R.string.turn_on
-                SetupItemId.SHIZUKU, SetupItemId.SELF_ADB, SetupItemId.DESKTOP, SetupItemId.AUTOSTART -> R.string.set_up
+                SetupItemId.DESKTOP, SetupItemId.AUTOSTART -> R.string.set_up
                 else -> R.string.allow
             })
             ActionPill(label, onAction, outlined = !item.required,
@@ -387,12 +327,9 @@ private fun setupItemReason(id: SetupItemId): Int = when (id) {
     SetupItemId.MICROPHONE -> R.string.setup_why_microphone
     SetupItemId.PHONE_STATE -> R.string.setup_why_phone
     SetupItemId.NOTIFICATIONS -> R.string.setup_why_notifications
-    SetupItemId.CALL_DETECTION -> R.string.setup_why_detection
     SetupItemId.BATTERY -> R.string.setup_why_battery
     SetupItemId.CALLER_ID -> R.string.setup_why_caller
     SetupItemId.CONTACTS -> R.string.setup_why_contacts
     SetupItemId.AUTOSTART -> R.string.setup_why_autostart
-    SetupItemId.SELF_ADB -> R.string.setup_self_adb_reason
-    SetupItemId.SHIZUKU -> R.string.setup_why_shizuku
     SetupItemId.DESKTOP -> R.string.setup_why_desktop
 }

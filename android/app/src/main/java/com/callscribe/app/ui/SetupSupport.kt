@@ -101,13 +101,13 @@ fun readOnboardingStatus(context: Context, settings: AppSettings, shizuku: Shizu
 }
 
 fun openCallDetectionSettings(context: Context) {
-    val component = ComponentName(context, CallAccessibilityService::class.java).flattenToString()
-    val highlight = Bundle().apply { putString(":settings:fragment_args_key", component) }
+    val component = ComponentName(context, CallAccessibilityService::class.java)
+    val highlight = Bundle().apply { putString(":settings:fragment_args_key", component.flattenToString()) }
     openSetupSettings(context,
         // This Settings action is not exposed in the public SDK; OEMs may omit it.
         Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, component),
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            .putExtra(":settings:fragment_args_key", component)
+            .putExtra(":settings:fragment_args_key", component.flattenToString())
             .putExtra(":settings:show_fragment_args", highlight),
         appInfoIntent(context)
     )

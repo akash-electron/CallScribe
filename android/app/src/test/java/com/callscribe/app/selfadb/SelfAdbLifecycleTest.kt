@@ -32,6 +32,7 @@ class SelfAdbLifecycleTest {
         val settings = AppSettings(context)
         assertFalse(settings.selfAdbEnabled)
         assertFalse(settings.shizukuEnabled)
+        assertFalse(settings.autoSpeaker)
         settings.selfAdbEnabled = true
         assertTrue(AppSettings(context).selfAdbEnabled)
         settings.selfAdbEnabled = false

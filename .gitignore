@@ -46,3 +46,4 @@ AGENTS.md
 !android/app/src/test/resources/desktop-test-cert.pem
 android/ux-review/
 desktop/qa/
+android/spike-vc/build/

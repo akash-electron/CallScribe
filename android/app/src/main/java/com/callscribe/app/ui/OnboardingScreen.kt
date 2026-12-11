@@ -84,27 +84,13 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val shizuku = rememberShizukuController()
-    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
-    val status = rememberOnboardingStatus(settings, shizukuStatus, refresh) { item ->
+    val status = rememberOnboardingStatus(settings, com.callscribe.app.core.ShizukuStatus.NOT_INSTALLED, refresh) { item ->
         scope.launch { snackbar.showSnackbar(resources.getString(R.string.setup_granted_feedback, resources.getString(setupItemTitle(item)))) }
     }
     fun move(value: Int) { step = value; settings.setupStep = value }
     BackHandler(enabled = detail != null || step > 0) {
         if (detail != null) detail = null else move(step - 1)
-    }
-    if (detail == "self_adb") {
-        SelfAdbSetupScreen(onBack = { detail = null }, onTest = { detail = "audio_sources" })
-        return
-    }
-    if (detail == "shizuku") {
-        ShizukuSetupScreen(onBack = { detail = null }, onTest = { detail = "audio_sources" })
-        return
-    }
-    if (detail == "audio_sources") {
-        TestAudioScreen(settings, onBack = { detail = "self_adb" }, onShizukuSetup = { detail = "shizuku" }, onBetterAudioSetup = { detail = "self_adb" })
-        return
     }
     if (detail == "desktop") {
         Scaffold(topBar = {
@@ -121,8 +107,7 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
     OnboardingPage(step, status, shortHeight, snackbar, onBack = { move(step - 1) },
         onContinue = { if (step >= 2) onDone() else move(step + 1) }, onLater = onDone,
         checklist = {
-            setupChecklist(status, settings, shizuku, onRefresh = { refresh++ },
-                onShizukuGuide = { detail = "shizuku" }, onDesktop = { detail = "desktop" }, onSelfAdbGuide = { detail = "self_adb" })
+            setupChecklist(status, settings, onRefresh = { refresh++ }, onDesktop = { detail = "desktop" })
         })
 }
 

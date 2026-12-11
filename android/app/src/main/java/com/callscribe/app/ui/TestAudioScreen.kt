@@ -281,11 +281,8 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onS
             item {
                 GroupCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(if (connected) R.string.test_detection_connected else R.string.test_detection_missing), fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.test_detection_help), style = MaterialTheme.typography.bodySmall)
-                        if (!connected) {
-                            OutlinedButton(onClick = onDetection) { Text(stringResource(R.string.enable_detection)) }
-                        }
+                        Text(stringResource(if (connected) R.string.test_detection_connected else R.string.normal_mode), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(if (connected) R.string.test_detection_help else R.string.normal_mode_help), style = MaterialTheme.typography.bodySmall)
                         if (!micGranted) {
                             Text(stringResource(R.string.test_mic_required), color = MaterialTheme.colorScheme.error)
                             OutlinedButton(onClick = onMicrophone) { Text(stringResource(R.string.test_allow_mic)) }

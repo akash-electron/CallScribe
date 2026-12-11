@@ -4,14 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OnboardingStatusTest {
-    private val requiredReady = OnboardingStatus(33, microphone = true, phoneState = true, notifications = true,
-        callDetection = true, batteryUnrestricted = true)
+    private val requiredReady = OnboardingStatus(33, microphone = true, notifications = true)
 
     @Test fun android13HasExactlyTheRequiredPermissionsFromTheChecklist() {
         val status = OnboardingStatus(33)
-        assertEquals(setOf(SetupItemId.MICROPHONE, SetupItemId.PHONE_STATE, SetupItemId.NOTIFICATIONS,
-            SetupItemId.CALL_DETECTION, SetupItemId.BATTERY), status.items.filter { it.required }.map { it.id }.toSet())
-        assertEquals(5, status.requiredCount)
+        assertEquals(setOf(SetupItemId.MICROPHONE, SetupItemId.NOTIFICATIONS), status.items.filter { it.required }.map { it.id }.toSet())
+        assertEquals(2, status.requiredCount)
         assertEquals(0, status.grantedRequiredCount)
         assertEquals(0f, status.progress)
         assertFalse(status.canContinue)
@@ -22,31 +20,29 @@ class OnboardingStatusTest {
         listOf(26, 30, 32).forEach { sdk ->
             val status = requiredReady.copy(sdk = sdk, notifications = false)
             assertFalse(status.items.any { it.id == SetupItemId.NOTIFICATIONS })
-            assertEquals(4, status.requiredCount)
-            assertEquals(4, status.grantedRequiredCount)
+            assertEquals(1, status.requiredCount)
+            assertEquals(1, status.grantedRequiredCount)
             assertTrue(status.canContinue)
             assertEquals(1f, status.progress)
         }
-        listOf(33, 34, 36, 37).forEach { sdk -> assertEquals(5, requiredReady.copy(sdk = sdk).requiredCount) }
+        listOf(33, 34, 36, 37).forEach { sdk -> assertEquals(2, requiredReady.copy(sdk = sdk).requiredCount) }
     }
 
     @Test fun optionalItemsRemainOptionalAndNeverBlockContinue() {
-        assertEquals(setOf(SetupItemId.CALLER_ID, SetupItemId.CONTACTS, SetupItemId.AUTOSTART, SetupItemId.SELF_ADB, SetupItemId.SHIZUKU, SetupItemId.DESKTOP),
+        assertEquals(setOf(SetupItemId.PHONE_STATE, SetupItemId.BATTERY, SetupItemId.CALLER_ID, SetupItemId.CONTACTS, SetupItemId.AUTOSTART, SetupItemId.DESKTOP),
             requiredReady.items.filter { !it.required }.map { it.id }.toSet())
         assertTrue(requiredReady.items.filter { !it.required }.all { !it.granted && it.chip == SetupChip.OPTIONAL })
         assertTrue(requiredReady.canContinue)
-        assertEquals(5, requiredReady.grantedRequiredCount)
+        assertEquals(2, requiredReady.grantedRequiredCount)
         assertEquals(1f, requiredReady.progress)
     }
 
     @Test fun eachRequiredItemIndependentlyBlocksContinueAndReducesProgress() {
         listOf(
-            requiredReady.copy(microphone = false), requiredReady.copy(phoneState = false),
-            requiredReady.copy(notifications = false), requiredReady.copy(callDetection = false),
-            requiredReady.copy(batteryUnrestricted = false)
+            requiredReady.copy(microphone = false), requiredReady.copy(notifications = false)
         ).forEach { status ->
-            assertEquals(4, status.grantedRequiredCount)
-            assertEquals(0.8f, status.progress)
+            assertEquals(1, status.grantedRequiredCount)
+            assertEquals(0.5f, status.progress)
             assertFalse(status.canContinue)
         }
     }
@@ -63,16 +59,19 @@ class OnboardingStatusTest {
         for (mask in 0 until 32) {
             val status = OnboardingStatus(37, microphone = mask and 1 != 0, phoneState = mask and 2 != 0,
                 notifications = mask and 4 != 0, callDetection = mask and 8 != 0, batteryUnrestricted = mask and 16 != 0)
-            assertEquals(Integer.bitCount(mask), status.grantedRequiredCount)
-            assertEquals(mask == 31, status.canContinue)
+            assertEquals(Integer.bitCount(mask and 5), status.grantedRequiredCount)
+            assertEquals(mask and 5 == 5, status.canContinue)
         }
     }
 
-    @Test fun shizukuOnlyCountsAsGrantedWhenItIsRunningAndAuthorized() {
+    @Test fun advancedRecordingNeverAppearsInNormalSetupOrAffectsProgress() {
         ShizukuStatus.entries.forEach { value ->
-            val item = requiredReady.copy(shizuku = value).items.single { it.id == SetupItemId.SHIZUKU }
-            assertFalse(item.required)
-            assertEquals(value == ShizukuStatus.READY, item.granted)
+            for (enabled in listOf(false, true)) {
+                val status = requiredReady.copy(shizuku = value, callDetection = enabled, selfAdbReady = enabled)
+                assertEquals(requiredReady.items, status.items)
+                assertTrue(status.canContinue)
+                assertEquals(1f, status.progress)
+            }
         }
     }
 
@@ -86,16 +85,16 @@ class OnboardingStatusTest {
     @Test fun onlyActualTransitionsProduceGrantFeedback() {
         val before = OnboardingStatus(37)
         val after = before.copy(microphone = true, callDetection = true, paired = true)
-        assertEquals(listOf(SetupItemId.MICROPHONE, SetupItemId.CALL_DETECTION, SetupItemId.DESKTOP), after.newlyGrantedSince(before))
+        assertEquals(listOf(SetupItemId.MICROPHONE, SetupItemId.DESKTOP), after.newlyGrantedSince(before))
         assertTrue(after.newlyGrantedSince(after).isEmpty())
         assertTrue(before.newlyGrantedSince(after).isEmpty())
     }
 
     @Test fun revokedAccessImmediatelyBlocksContinueAgain() {
-        val revoked = requiredReady.copy(callDetection = false)
+        val revoked = requiredReady.copy(microphone = false)
         assertFalse(revoked.canContinue)
-        assertEquals(SetupChip.NEEDED, revoked.items.single { it.id == SetupItemId.CALL_DETECTION }.chip)
-        assertEquals(listOf(SetupItemId.CALL_DETECTION), requiredReady.newlyGrantedSince(revoked))
+        assertEquals(SetupChip.NEEDED, revoked.items.single { it.id == SetupItemId.MICROPHONE }.chip)
+        assertEquals(listOf(SetupItemId.MICROPHONE), requiredReady.newlyGrantedSince(revoked))
     }
 
     @Test fun permissionDialogIsUsedForFirstRequestAndRecoverableDenial() {

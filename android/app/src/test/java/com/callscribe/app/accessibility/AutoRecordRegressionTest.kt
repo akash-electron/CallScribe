@@ -44,11 +44,39 @@ class AutoRecordRegressionTest {
         }
     }
 
-    @Test fun enabledButUnboundServiceMustNotCompleteSetup() {
+    @Test fun enabledButUnboundServiceIsNotHealthyButDoesNotBlockNormalSetup() {
+        shadowOf(context as android.app.Application).grantPermissions(
+            android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.POST_NOTIFICATIONS)
         Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
         Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             ComponentName(context, CallAccessibilityService::class.java).flattenToString())
-        assertFalse(readOnboardingStatus(context, AppSettings(context), ShizukuStatus.NOT_INSTALLED).callDetection)
+        val status = readOnboardingStatus(context, AppSettings(context), ShizukuStatus.NOT_INSTALLED)
+        assertFalse(status.callDetection)
+        assertTrue(status.canContinue)
+        assertFalse(status.phoneState)
+    }
+
+    @Test fun normalSetupCompletesWithOnlyMicrophoneAndNotifications() {
+        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
+        shadowOf(context as android.app.Application).grantPermissions(
+            android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.POST_NOTIFICATIONS)
+        val settings = AppSettings(context)
+        val status = readOnboardingStatus(context, settings, ShizukuStatus.NOT_INSTALLED)
+        assertTrue(status.canContinue)
+        assertEquals(2, status.grantedRequiredCount)
+        assertFalse(status.phoneState)
+        assertFalse(status.callDetection)
+        assertFalse(settings.selfAdbEnabled)
+        assertFalse(settings.shizukuEnabled)
+        assertFalse(settings.autoSpeaker)
+    }
+
+    @Test fun accessibilityShortcutTargetsTheSpecificSystemServicePage() {
+        com.callscribe.app.ui.openCallDetectionSettings(context)
+        val intent = shadowOf(context as android.app.Application).nextStartedActivity
+        assertEquals("android.settings.ACCESSIBILITY_DETAILS_SETTINGS", intent.action)
+        assertEquals(ComponentName(context, CallAccessibilityService::class.java),
+            intent.getParcelableExtra(android.content.Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java))
     }
 
     @Test fun automaticStartCannotUseAReceiverOrApplicationContextWhenAccessibilityIsDisconnected() {

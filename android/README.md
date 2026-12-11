@@ -1,6 +1,6 @@
 # CallScribe Android
 
-CallScribe is a personal-use Android call recorder that encrypts AAC `.m4a` recordings locally and can send them to a securely paired CallScribe Desktop for summaries.
+CallScribe is a personal-use Android recorder that encrypts AAC `.m4a` recordings locally and can send them to a securely paired CallScribe Desktop for summaries. It starts in **Normal mode · Phone calls & imports**: only microphone and notifications are required. Phone state is optional for phone-call detection.
 
 > Known issues (WhatsApp auto-record on vivo, banking apps vs Developer options, Accessibility): see [../KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
@@ -17,14 +17,15 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Copy the debug APK to the phone and allow **Install unknown apps** for the file manager.
 2. Install and open CallScribe. The first-run wizard follows the OS language (English/Hindi), lets you change it and saves your current step. Reopen it or change language later in **Settings**. Non-technical English/Hindi installation instructions are in the [root guide](../README.md#download).
-3. Allow microphone, phone state and notifications when prompted. Optional caller ID / call-log permission lets phone-call rules match incoming numbers; without it, unidentified calls follow the unknown-caller rule.
-4. Tap **Enable call detection** and enable **CallScribe call detection** in Android Accessibility settings.
-5. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
-6. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
-7. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
-8. For summaries, scan any CallScribe desktop's HTTPS pairing QR in onboarding or Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
+3. Allow **microphone** and, on Android 13+, **notifications** when prompted. Phone state is optional for phone-call detection. Optional caller ID / call-log permission lets phone-call rules match incoming numbers; without it, unidentified calls follow the unknown-caller rule.
+4. In Normal mode, no Accessibility, Developer options, Shizuku or speaker fallback is required. Android does not let a normal app record WhatsApp call audio alongside the call app, so Normal mode cannot record WhatsApp calls.
+5. If you need WhatsApp call recording, open **Settings → WhatsApp call recording (advanced)**. Android only lets Accessibility apps record during WhatsApp calls. Some banking apps refuse to run while an unknown Accessibility app is on. Turn this on only if you need WhatsApp call recording. Developer options are needed only for Better call audio; you can keep them off.
+6. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
+7. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
+8. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
+9. For summaries, scan any CallScribe desktop's HTTPS pairing QR in onboarding or Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
 
-The wizard includes the recommended built-in call-audio guide and an advanced optional Shizuku guide, and can be deferred.
+Accessibility, Better call audio, Shizuku and speaker fallback live in **Settings → WhatsApp call recording (advanced)** and are off by default.
 **Settings → Copy diagnostics** copies app/Android versions, a generic device type,
 permission and component status. It never copies calls, caller names/numbers,
 tokens, addresses, fingerprints, file contents or custom device identifiers.
@@ -35,7 +36,7 @@ On some phones in India, Play Protect may show **“Blocked to protect your devi
 
 ### Detection health and missed WhatsApp calls
 
-Home shows **Detection: Active / Off**, with a reason. Setup counts call detection as complete only when the accessibility service is actually connected and its heartbeat is current. An enabled switch alone is insufficient after an update or a background kill. If it says enabled but disconnected, turn CallScribe off and on in Accessibility. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
+Home shows **Normal mode · Phone calls & imports** when Accessibility is off. When advanced WhatsApp recording is on, it shows detection health and a **Turn off WhatsApp recording** shortcut that opens CallScribe's Accessibility settings. An enabled switch alone is insufficient after an update or a background kill. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
 
 Detection combines accessible call controls/view IDs and the ongoing-call bar with Android's communication audio mode. A recognized owning window or an optional ongoing-call notification lets it keep recording when the call is minimised or answered from a notification; returning to normal audio mode ends that call. Enable **Settings → Recording → Call notifications (optional)** for background notification ownership. Audio playback/recording configurations supply additional UID attribution when Android exposes it; ordinary apps usually receive anonymized configurations, so that attribution is supplementary.
 

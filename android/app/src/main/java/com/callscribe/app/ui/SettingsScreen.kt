@@ -65,22 +65,20 @@ import com.callscribe.app.ui.theme.AppSpacing
 import java.util.UUID
 
 internal data class SettingsUiState(
-    val speaker: Boolean = false, val apps: Set<CallApp> = CallApp.defaults,
+    val apps: Set<CallApp> = CallApp.defaults,
     val rules: RecordingRules = RecordingRules(), val contactName: String = "", val contactNumber: String = "",
     val retention: String = "0", val callerPermission: Boolean = false,
     val message: Int? = null, val messageError: Boolean = false, val darkTheme: Boolean = true
 )
 
 @Composable
-fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: () -> Unit,
-                   onShizukuSetup: () -> Unit, onSetup: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onSelfAdbSetup: () -> Unit = {}) {
+fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
+                   onSetup: () -> Unit, onWhatsAppRecording: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}) {
     val context = LocalContext.current
-    val navigationContext = LocalActivity.current ?: context
     fun allowed(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-    var state by remember(settings) { mutableStateOf(SettingsUiState(settings.autoSpeaker, settings.selectedApps, settings.rules,
+    var state by remember(settings) { mutableStateOf(SettingsUiState(settings.selectedApps, settings.rules,
         retention = settings.retentionDays.toString(), callerPermission = allowed(Manifest.permission.READ_CALL_LOG), darkTheme = settings.darkTheme)) }
     fun update(next: SettingsUiState) {
-        if (next.speaker != state.speaker) settings.autoSpeaker = next.speaker
         if (next.apps != state.apps) settings.selectedApps = next.apps
         if (next.rules != state.rules) settings.rules = next.rules
         if (next.retention != state.retention) next.retention.toIntOrNull()?.let { settings.retentionDays = it }
@@ -119,7 +117,7 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: (
     }
     fun requestPhone() { phonePermission.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)) }
     SettingsPage(
-        state = state, onChange = ::update, onBack = onBack, onTest = onOpenAudioTest, onSetup = onSetup,
+        state = state, onChange = ::update, onBack = onBack, onSetup = onSetup,
         onAppChange = { app, checked ->
             if (app == CallApp.PHONE && checked && (!allowed(Manifest.permission.READ_PHONE_STATE) || !allowed(Manifest.permission.READ_CALL_LOG))) requestPhone()
             else update(state.copy(apps = if (checked) state.apps + app else state.apps - app))
@@ -138,19 +136,18 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: (
                 }
             }
         },
-        onDetection = { openCallDetectionSettings(navigationContext) }, onDiagnostics = { copyDiagnostics(context) },
-        pairing = { DesktopPairingCard(settings) }, shizuku = { ShizukuSettingsCard(settings, onShizukuSetup) },
-        background = { BatteryGuidance() }, onTab = onTab, onDetectionLog = onDetectionLog, onSelfAdbSetup = onSelfAdbSetup
+        onDiagnostics = { copyDiagnostics(context) }, pairing = { DesktopPairingCard(settings) },
+        background = { BatteryGuidance() }, onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording
     )
 }
 
 @Composable
 internal fun SettingsPage(
-    state: SettingsUiState, onChange: (SettingsUiState) -> Unit = {}, onBack: () -> Unit = {}, onTest: () -> Unit = {},
+    state: SettingsUiState, onChange: (SettingsUiState) -> Unit = {}, onBack: () -> Unit = {},
     onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
-    onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDetection: () -> Unit = {}, onDiagnostics: () -> Unit = {},
-    pairing: @Composable () -> Unit = {}, shizuku: @Composable () -> Unit = {}, background: @Composable () -> Unit = {},
-    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onSelfAdbSetup: () -> Unit = {}
+    onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDiagnostics: () -> Unit = {},
+    pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {},
+    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var licences by rememberSaveable { mutableStateOf(false) }
@@ -170,22 +167,13 @@ internal fun SettingsPage(
             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
             item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
             item { AppCard {
-                SettingsAction(stringResource(R.string.better_call_audio), AppIcons.GraphicEq, onSelfAdbSetup)
-                Text(stringResource(R.string.adb_recommended), style = MaterialTheme.typography.bodySmall)
+                SettingsAction(stringResource(R.string.whatsapp_recording_advanced), AppIcons.Accessibility, onWhatsAppRecording)
+                Text(stringResource(R.string.whatsapp_recording_optional), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             } }
             item {
                 SettingsGroup(stringResource(R.string.recording), AppIcons.Mic) {
-                    SettingsToggle(stringResource(R.string.auto_speaker), stringResource(R.string.auto_speaker_help), state.speaker) {
-                        onChange(state.copy(speaker = it))
-                    }
-                    shizuku()
-                    SettingsAction(stringResource(R.string.test_audio), AppIcons.GraphicEq, onTest)
                     SettingsAction(stringResource(R.string.open_setup), AppIcons.CheckCircle, onSetup)
-                     SettingsAction(stringResource(R.string.open_accessibility), AppIcons.Accessibility, onDetection)
-                     SettingsAction(stringResource(R.string.call_notification_access), AppIcons.Notifications) {
-                         openSetupSettings(context,
-                             Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                     }
                     TextButton(onClick = { showBackground = !showBackground }, modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)) {
                         Text(stringResource(if (showBackground) R.string.hide_background_help else R.string.background_recording))
                     }

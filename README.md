@@ -7,7 +7,7 @@
 Free, private call recorder and AI summaries for Mac, Windows and Android. Transcription runs locally with Whisper (faster-whisper) and summaries run locally with Ollama, so nothing leaves your devices by default.
 
 - [Desktop app (macOS, Windows)](desktop/README.md): records your mic and system audio, transcribes, summarises, and receives recordings from the phone.
-- [Android app](android/README.md): records WhatsApp and phone calls, sends them to the desktop for transcription and summary.
+- [Android app](android/README.md): records phone audio and imports, and can send recordings to the desktop for transcription and summary. WhatsApp recording is an opt-in advanced mode.
 
 ## Download
 
@@ -45,8 +45,11 @@ Enable microphone access in Windows Settings.
 
 **Android updates:** install over the existing app to keep its encrypted notes/settings.
 Updates require the same signing key. An unsigned local build is for build validation and
-cannot be installed until it is signed. Enable accessibility/capture permissions explicitly;
-recording support varies by phone. Pair with the desktop over the same Wi-Fi using its QR code.
+cannot be installed until it is signed. Normal mode needs only microphone and
+notifications; phone state is optional for phone-call detection. Accessibility,
+Developer options, Shizuku and speaker fallback are off by default and live under
+**Settings → WhatsApp call recording (advanced)**. Pair with the desktop over the
+same Wi-Fi using its QR code.
 
 ### First launch on Mac or Windows
 
@@ -96,6 +99,13 @@ there is no fixed computer address or port to type. Pairing is optional for loca
 
 **Android audio modes:**
 
+- **Normal mode** is the default: **Phone calls & imports**. It does not require Accessibility,
+  Developer options or Shizuku. Android does not allow a normal app to record WhatsApp
+  call audio alongside the call app, so CallScribe cannot record WhatsApp calls in this mode.
+- **WhatsApp call recording (advanced)** is opt-in. Android only lets Accessibility apps
+  record during WhatsApp calls. Some banking apps refuse to run while an unknown
+  Accessibility app is on. Turn this on only if you need WhatsApp call recording.
+  Developer options are needed only for Better call audio; you can keep them off.
 - **Better call audio (built-in)** is recommended on Android 11+. It needs Wi-Fi
   and the phone's own Wireless debugging, with no root or third-party app. Open
   the row in Settings or Setup, tap **Start pairing**, open **Developer options →
@@ -114,10 +124,12 @@ Use **Test audio sources** during a call with consent to check both sides.
 Android and calling-app audio policies still apply, including in shell mode.
 Reopen setup or change the app language in **Settings**.
 
-**Missed automatic recording:** Home shows **Detection: Active / Off** and the
-reason. Setup requires a connected accessibility service, not just an enabled
-switch. For Android 13+ sideload restrictions, open **App info → ⋮ → Allow restricted
-settings**, then enable CallScribe in Accessibility again after an install/update.
+**Missed automatic recording:** Home shows **Normal mode · Phone calls & imports** when
+Accessibility is off. When the advanced Accessibility mode is on, Home shows its
+health and a **Turn off WhatsApp recording** shortcut that opens Android's CallScribe
+Accessibility settings. For Android 13+ sideload restrictions, open **App info → ⋮ →
+Allow restricted settings**, then enable CallScribe in Accessibility again after an
+install/update.
 On **vivo/iQOO**, allow **Autostart**, **High background power consumption** /
 background activity, and lock CallScribe in Recents. Enable optional call-notification
 access for calls answered or minimised outside WhatsApp. Share only the exported
@@ -172,21 +184,29 @@ Mac/Linux पर नोट्स होम के `CallNotes` और Windows प
 पुराना `~/CallNotes` काम करता रहेगा। सेटिंग्स से नया फ़ोल्डर चुन सकते हैं; पुराने नोट्स
 अपनी जगह पर रहेंगे।
 
-**Android का पहला सेटअप:** हिन्दी चुनें, अनुमतियाँ देखें और अपने फ़ोन ब्रांड के
-बैटरी / autostart निर्देश मानें। दोनों डिवाइस एक Wi-Fi पर रखें। डेस्कटॉप की सेटिंग्स
+**Android का पहला सेटअप:** हिन्दी चुनें। सिर्फ़ माइक्रोफ़ोन और (Android 13+ पर)
+नोटिफ़िकेशन ज़रूरी हैं; फ़ोन कॉल पहचान के लिए फ़ोन की स्थिति वैकल्पिक है। सामान्य
+मोड Accessibility, Developer options, Shizuku या स्पीकर फ़ॉलबैक नहीं माँगता। सामान्य
+ऐप WhatsApp कॉल रिकॉर्ड नहीं कर सकता। दोनों डिवाइस एक Wi-Fi पर रखें। डेस्कटॉप की सेटिंग्स
 में पेयरिंग QR दिखाएँ और फ़ोन से स्कैन करें। या डेस्कटॉप का HTTPS पता, टोकन और
 सर्टिफ़िकेट फ़िंगरप्रिंट कॉपी करें। किसी तय कंप्यूटर या पोर्ट की ज़रूरत नहीं।
-Android 11+ पर **बेहतर कॉल ऑडियो (ऐप में)** सुझाया गया है। वाई-फ़ाई पर **पेयरिंग
-शुरू करें** दबाएँ, **Developer options → Wireless debugging → Pair device with pairing
-code** खोलें और स्क्रीन खुली रखकर CallScribe नोटिफिकेशन में छह अंकों से जवाब दें।
+WhatsApp कॉल रिकॉर्ड करनी हो तो **सेटिंग्स → WhatsApp कॉल रिकॉर्डिंग (उन्नत)** खोलें।
+Android कॉल में सिर्फ़ Accessibility ऐप रिकॉर्ड कर सकती है। अनजान Accessibility चालू
+होने पर कुछ बैंकिंग ऐप चलने से मना करते हैं; WhatsApp रिकॉर्डिंग चाहिए तभी चालू करें।
+Developer options सिर्फ़ बेहतर कॉल ऑडियो के लिए चाहिए; बंद रख सकते हैं। Android 11+
+पर बेहतर कॉल ऑडियो वैकल्पिक है। वाई-फ़ाई पर **पेयरिंग शुरू करें** दबाएँ, **Developer
+options → Wireless debugging → Pair device with pairing code** खोलें और स्क्रीन खुली
+रखकर CallScribe नोटिफिकेशन में छह अंकों से जवाब दें।
 अलग ऐप या रूट नहीं चाहिए। कनेक्ट / वाई-फ़ाई चाहिए / दोबारा पेयर करें स्थिति दिखेगी।
 रीबूट के बाद एक बार अनलॉक करने पर उपलब्ध Wireless debugging से दोबारा कनेक्ट करने
-की कोशिश होती है। Shizuku advanced वैकल्पिक तरीका है। पेयरिंग के बिना Accessibility
-के साथ माइक्रोफ़ोन इस्तेमाल होगा; ऑटो-स्पीकर अलग से चालू करें, आस-पास के लोग सुन सकते हैं।
-सहमति वाली कॉल में ऑडियो स्रोत टेस्ट करें; फ़ोन की ऑडियो पाबंदियाँ लागू रहती हैं।
+की कोशिश होती है। Shizuku और ऑटो-स्पीकर उन्नत स्क्रीन में अलग opt-in हैं; स्पीकर चालू
+होने पर आस-पास के लोग सुन सकते हैं। सहमति वाली कॉल में ऑडियो स्रोत टेस्ट करें;
+फ़ोन की ऑडियो पाबंदियाँ लागू रहती हैं।
 
-होम पर कॉल पहचान की सक्रिय / बंद स्थिति और कारण देखें। Android 13+ पर **App info →
-⋮ → Allow restricted settings** के बाद Accessibility चालू करें; अपडेट के बाद फिर जाँचें।
+Accessibility बंद होने पर होम पर **सामान्य मोड · फ़ोन कॉल और इम्पोर्ट** दिखेगा।
+उन्नत WhatsApp recording चालू होने पर होम से **WhatsApp रिकॉर्डिंग बंद करें** चुनकर
+CallScribe की Accessibility सेटिंग खोलें। Android 13+ पर बंद सेटिंग के लिए **App info →
+⋮ → Allow restricted settings** चुनें।
 vivo/iQOO में Autostart, High background power consumption और Recents में ऐप लॉक करें।
 **सेटिंग्स → डायग्नोस्टिक्स → कॉल पहचान लॉग** के पिछले 200 इवेंट एक्सपोर्ट कर सकते हैं;
 इसमें निजी कॉल जानकारी, ऑडियो या नोटिफिकेशन टेक्स्ट नहीं होता।
@@ -207,7 +227,7 @@ See **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)** for current problems and workarounds.
 
 - **Android, WhatsApp auto-record:** v0.1.3 still fails on some vivo / Android 16 phones (under investigation). For now, start the recording by hand. Please export Settings → Diagnostics → Detection log and attach it to an issue.
 - **Banking/UPI apps refuse to open:** this happens while Developer options / USB debugging are on, or sometimes while an Accessibility service from outside the Play Store is on. Turn **Developer options off**: CallScribe needs them only for the optional "Better call audio" mode.
-- **Accessibility is required for WhatsApp recording on Android without root:** during a call, Android gives other apps silence on the microphone unless they are an accessibility service.
+- **WhatsApp recording is unavailable in normal mode:** during a voice/VoIP call Android gives audio to the call app. Only Accessibility apps or pre-installed apps with `CAPTURE_AUDIO_OUTPUT` can capture alongside it. CallScribe is not a pre-installed system app.
 - **The other side's voice can be faint** without "Better call audio" or Shizuku. An optional speaker fallback (off by default) can help.
 - **Wireless debugging** turns off after a reboot and needs Wi-Fi.
 - **Mac:** allow Microphone and System audio recording on first launch.

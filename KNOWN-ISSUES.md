@@ -1,6 +1,6 @@
 # Known issues
 
-Last updated: 11 December 2026 (v0.1.3)
+Last updated: 11 December 2026 (v0.1.4)
 
 ## Android
 
@@ -27,18 +27,20 @@ Last updated: 11 December 2026 (v0.1.3)
   - **Developer options / USB debugging / Wireless debugging.** This is the most common trigger.
   - An **Accessibility service** from an app outside the Play Store. Some apps check this.
 - **What CallScribe needs:**
-  - **Accessibility is required for WhatsApp/VoIP recording.** During a call, Android gives the microphone only to the call app; other apps get silence. The only exceptions are accessibility services and pre-installed system apps with `CAPTURE_AUDIO_OUTPUT`. See Android's ["Sharing audio input"](https://developer.android.com/media/platform/sharing-audio-input) guide. Every non-root call recorder works this way.
-  - **Developer options are NOT required.** They are needed only for the optional "Better call audio (built-in)" mode and the optional Shizuku mode. From v0.1.4 both modes are **off by default**.
+  - **Normal mode needs neither Accessibility nor Developer options.** It is the default and is shown on Home as **Normal mode · Phone calls & imports**. Setup requires only microphone and notifications; phone state is optional for phone-call detection.
+  - **WhatsApp recording is an advanced opt-in.** During a voice/VoIP call, Android gives audio to the call app. Only Accessibility apps or pre-installed system apps with `CAPTURE_AUDIO_OUTPUT` can capture alongside it. See Android's ["Sharing audio input"](https://developer.android.com/media/platform/sharing-audio-input) guide. CallScribe cannot record WhatsApp calls in normal mode.
+  - **Developer options are NOT required for normal mode.** They are needed only for the optional "Better call audio (built-in)" mode. Shizuku and speaker fallback are optional and off by default.
 - **What to do:**
-  1. Turn **Developer options OFF** (Settings → System → Developer options → toggle off). CallScribe keeps working in normal mode: your voice through the mic. The other side is captured only as far as the mic picks it up, or through the optional speaker fallback (off by default).
-  2. Keep CallScribe's Accessibility service on, for WhatsApp recording.
+  1. Keep **Developer options OFF** unless you intentionally use Better call audio.
+  2. Keep CallScribe's Accessibility service OFF for normal mode. If you use advanced WhatsApp recording, Home has **Turn off WhatsApp recording** to open system Accessibility settings quickly before using a banking app.
   3. If a specific app still refuses with Accessibility on, please open an issue with the app's name.
-- **Planned:** a quick on/off tile in the notification shade, so you can pause call detection while using a sensitive app.
+- **Tip:** use Home's **Turn off WhatsApp recording** action to open CallScribe's Accessibility settings before using a sensitive app.
 
 ### 3. The other side's voice is quiet without "Better call audio"
 
 - **Cause:** without root, Developer options or Shizuku, Android does not let apps capture the call's downlink audio. The other side is recorded only through the speaker, via the mic.
 - **Workarounds:**
+  - In Normal mode, WhatsApp calls cannot be recorded by an ordinary app. Enable the advanced Accessibility option only when you accept its banking-app trade-off.
   - Turn on the **optional speaker fallback (off by default)** in Settings → Recording. People nearby can hear the call while it is on.
   - Or enable "Better call audio (built-in)". This needs Wi-Fi and Wireless debugging, and see issue 2 about banking apps.
 
