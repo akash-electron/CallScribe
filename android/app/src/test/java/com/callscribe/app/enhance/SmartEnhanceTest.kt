@@ -11,6 +11,8 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioRouteChange
 
 class SmartEnhanceTest {
     @get:Rule val temporary = TemporaryFolder()
@@ -47,6 +49,31 @@ class SmartEnhanceTest {
         val result = processTone(0.05)
         assertEquals(0.9, result.drop(rate).maxOf { abs(it) }.toDouble(), 0.01)
         assertTrue(result.all { abs(it) <= 0.9 })
+    }
+
+    @Test fun routeGainHintUsesEightTimesOnlyForFramesThatOverlapSpeakerSegments() {
+        val hint = RouteGainHint(listOf(AudioRouteChange(0, AudioRoute.EARPIECE),
+            AudioRouteChange(1_075, AudioRoute.SPEAKER), AudioRouteChange(2_025, AudioRoute.BLUETOOTH)))
+        assertEquals(30.0, RouteGainHint().maxGain(0, 150), 0.0)
+        assertEquals(30.0, hint.maxGain(0, 1_075), 0.0)
+        assertEquals(8.0, hint.maxGain(1_050, 1_200), 0.0)
+        assertEquals(8.0, hint.maxGain(1_950, 2_100), 0.0)
+        assertEquals(30.0, hint.maxGain(2_025, 2_175), 0.0)
+    }
+
+    @Test fun mixedRoutesApplyTheSpeakerCapEvenAcrossGaussianSmoothingBoundaries() {
+        val input = wav("routes.wav", FloatArray(rate * 6) { (0.01 * sin(2 * PI * 1_000 * it / rate)).toFloat() })
+        val output = File(temporary.root, "routes-enhanced.wav")
+        val hint = RouteGainHint(listOf(AudioRouteChange(0, AudioRoute.EARPIECE),
+            AudioRouteChange(2_075, AudioRoute.SPEAKER), AudioRouteChange(4_025, AudioRoute.EARPIECE)))
+        SmartEnhance.processWav(input, output, hint)
+        val samples = read(output)
+        // Stay outside the 15-frame smoothing window around the first speaker segment.
+        assertEquals(0.30, samples.sliceArray(rate / 3 until rate * 2 / 3).maxOf { abs(it) }.toDouble(), 0.002)
+        assertEquals(0.08, samples.sliceArray(rate * 3 until rate * 4).maxOf { abs(it) }.toDouble(), 0.002)
+        // Includes the very first/last speaker samples, where adjacent gains are larger.
+        assertTrue(samples.sliceArray(rate * 2_075 / 1_000 until rate * 4_025 / 1_000).all { abs(it) <= 0.081 })
+        assertEquals(0.30, samples.sliceArray(rate * 5 until samples.size).maxOf { abs(it) }.toDouble(), 0.002)
     }
 
     @Test fun limiterContainsAbruptPeaksAndPreservesLengthAndLinkedStereo() {

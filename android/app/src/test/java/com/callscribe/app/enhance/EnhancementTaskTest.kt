@@ -5,6 +5,8 @@ import android.content.Context
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.EarbudsWarning
+import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioRouteChange
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.EnhancementStatus
 import com.callscribe.app.data.Recording
@@ -146,6 +148,25 @@ class EnhancementTaskTest {
         assertEquals(EnhancementStatus.PENDING, store.all().single().enhancementStatus)
         AppSettings(context).smartEnhance = false
         assertNull(EnhanceWorker.request(context, original))
+    }
+
+    @Test fun encryptedRouteTimelineRoundTripsAndDrivesTheEnhancementJobGain() {
+        val original = recording()
+        val routes = listOf(AudioRouteChange(0, AudioRoute.SPEAKER), AudioRouteChange(900, AudioRoute.WIRED_HEADSET))
+        store.update(original.id) { it.copy(routeTimeline = routes) }
+        assertEquals(routes, RecordingStore(context).all().single().routeTimeline)
+        task().run(original.id)
+        val current = store.all().single()
+        assertEquals(routes, current.routeTimeline)
+        val plain = store.exportAudio(current)
+        try {
+            WavReader(plain).use { reader ->
+                val samples = FloatArray(reader.frames.toInt())
+                reader.read(samples)
+                // Measure the steady sine after the biquad startup transient.
+                assertEquals(0.08, samples.sliceArray(1_600 until 14_400).maxOf { kotlin.math.abs(it) }.toDouble(), 0.002)
+            }
+        } finally { plain.delete() }
     }
 }
 

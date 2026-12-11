@@ -34,7 +34,7 @@ internal class EnhancementTask(
             val decoded = File(work, "decoded.wav")
             decode(original, decoded, checkCancelled)
             val enhanced = File(work, "enhanced.wav")
-            SmartEnhance.processWav(decoded, enhanced, checkCancelled)
+            SmartEnhance.processWav(decoded, enhanced, RouteGainHint(current.routeTimeline), checkCancelled)
             checkCancelled()
             if (AppSettings(context).smartEnhance) store.saveEnhanced(id, enhanced)
             else store.update(id) { it.copy(enhancementStatus = EnhancementStatus.NONE) }

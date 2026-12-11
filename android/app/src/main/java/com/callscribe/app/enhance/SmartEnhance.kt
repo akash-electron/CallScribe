@@ -14,7 +14,7 @@ object SmartEnhance {
     internal const val FRAME_MS = 150
     internal const val SMOOTH_FRAMES = 15
 
-    fun processWav(input: File, output: File, checkCancelled: () -> Unit = {}) {
+    fun processWav(input: File, output: File, routeHint: RouteGainHint = RouteGainHint(), checkCancelled: () -> Unit = {}) {
         require(input.canonicalFile != output.canonicalFile) { "The original must be preserved" }
         require(!output.exists()) { "Output already exists" }
         output.parentFile?.mkdirs()
@@ -27,6 +27,8 @@ object SmartEnhance {
                 val high = Array(wav.channels) { Biquad.highPass(wav.sampleRate) }
                 val low = Array(wav.channels) { Biquad.lowPass(wav.sampleRate) }
                 val desired = ArrayList<Double>()
+                val maxGains = ArrayList<Double>()
+                var processedFrames = 0L
                 var noiseFloor = 0.00001
                 var denoiseGain = 1.0
                 DataOutputStream(scratch.outputStream().buffered(64 * 1024)).use { filtered ->
@@ -34,6 +36,12 @@ object SmartEnhance {
                         checkCancelled()
                         val count = wav.read(buffer)
                         if (count == 0) break
+                        val endFrame = processedFrames + count / wav.channels
+                        // Cap the whole 150 ms frame if any part was on speaker, including route boundaries.
+                        val maxGain = routeHint.maxGain(processedFrames * 1000 / wav.sampleRate,
+                            (endFrame * 1000 + wav.sampleRate - 1) / wav.sampleRate)
+                        maxGains += maxGain
+                        processedFrames = endFrame
                         var squares = 0.0
                         for (i in 0 until count) {
                             val channel = i % wav.channels
@@ -53,7 +61,7 @@ object SmartEnhance {
                             val value = (buffer[i] * gain).toFloat()
                             filtered.writeFloat(value); peak = maxOf(peak, abs(value.toDouble()))
                         }
-                        desired += if (peak <= 0.000001 || rms < noiseFloor * 2.5) 1.0 else minOf(MAX_GAIN, TARGET / peak)
+                        desired += if (peak <= 0.000001 || rms < noiseFloor * 2.5) 1.0 else minOf(maxGain, TARGET / peak)
                     }
                 }
                 val gains = gaussianGains(desired.toDoubleArray())
@@ -70,7 +78,8 @@ object SmartEnhance {
                             val fraction = position - left
                             val a = gains[left.coerceIn(gains.indices)]
                             val b = gains[(left + 1).coerceIn(gains.indices)]
-                            val gain = a + (b - a) * fraction
+                            // Smoothing/interpolation must never borrow the 30x cap from an adjacent earpiece segment.
+                            val gain = minOf(a + (b - a) * fraction, maxGains[(frame / frameSize).toInt()])
                             for (channel in sample.indices) sample[channel] = (filtered.readFloat() * gain).toFloat()
                             limiter.accept(sample, sink)
                         }

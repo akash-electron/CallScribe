@@ -69,7 +69,8 @@ private fun MicrophoneTestPreview() = PreviewTheme {
 @ThemePreviews
 @Composable
 private fun HomeRecordingPreview() = PreviewTheme {
-    val call = remember { ActiveCall("preview-live", "WHATSAPP", "Rahul Sharma", SystemClock.elapsedRealtime() - 134_000) }
+    val call = remember { ActiveCall("preview-live", "WHATSAPP", "Rahul Sharma", SystemClock.elapsedRealtime() - 134_000,
+        route = com.callscribe.app.core.AudioRoute.EARPIECE) }
     HomeScreen(previewCalls().take(4), true, call, onRecord = {}, onStop = {}, onOpen = {}, onSettings = {}, onTestAudio = {}, onRetry = {},
         levels = listOf(.3f, .6f, .45f, .9f, .7f, .4f, .85f, .55f, .35f, .75f, .5f, .95f, .6f, .3f, .65f, .45f, .8f, .4f, .7f, .35f),
         waitingForWifi = setOf("standup"))

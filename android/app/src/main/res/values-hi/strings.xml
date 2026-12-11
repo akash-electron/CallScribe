@@ -526,4 +526,12 @@
     <string name="enhance_failed">ऑडियो बेहतर नहीं हो पाया। मूल ऑडियो सुनें या फिर कोशिश करें।</string>
     <string name="earbuds_note">ईयरबड्स जुड़े थे: दूसरे व्यक्ति की आवाज़ रिकॉर्ड नहीं हुई</string>
     <string name="earbuds_hint">Bluetooth या तार वाले ईयरबड्स से सिर्फ़ आपकी आवाज़ रिकॉर्ड होती है।</string>
+    <string name="notification_earbuds">ईयरबड्स जुड़े हैं – दूसरे व्यक्ति की आवाज़ रिकॉर्ड नहीं हो रही</string>
+    <string name="use_speaker">स्पीकर इस्तेमाल करें</string>
+    <string name="live_audio_route">ऑडियो रास्ता: %1$s</string>
+    <string name="recorded_via">इससे रिकॉर्ड हुआ: %1$s</string>
+    <string name="route_earpiece">ईयरपीस</string>
+    <string name="route_speaker">स्पीकर</string>
+    <string name="route_earbuds">ईयरबड्स</string>
+    <string name="route_unknown">अज्ञात</string>
 </resources>

@@ -526,4 +526,12 @@
     <string name="enhance_failed">Smart enhance could not finish. You can listen to the original or retry.</string>
     <string name="earbuds_note">Earbuds were connected: the other person was not recorded</string>
     <string name="earbuds_hint">With Bluetooth or wired earbuds, only your voice is recorded.</string>
+    <string name="notification_earbuds">Earbuds connected – the other person isn\'t being recorded</string>
+    <string name="use_speaker">Use speaker</string>
+    <string name="live_audio_route">Audio route: %1$s</string>
+    <string name="recorded_via">Recorded via: %1$s</string>
+    <string name="route_earpiece">earpiece</string>
+    <string name="route_speaker">speaker</string>
+    <string name="route_earbuds">earbuds</string>
+    <string name="route_unknown">unknown</string>
 </resources>

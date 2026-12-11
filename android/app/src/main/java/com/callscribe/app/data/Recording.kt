@@ -1,6 +1,7 @@
 package com.callscribe.app.data
 
 import com.callscribe.app.core.CallType
+import com.callscribe.app.core.AudioRouteChange
 
 enum class RecordingStatus { RECORDED, UPLOADING, SUMMARIZED, FAILED }
 enum class EnhancementStatus { NONE, PENDING, READY, FAILED }
@@ -27,5 +28,6 @@ data class Recording(
     val actionChecks: Map<String, Boolean> = emptyMap(),
     val enhancedFilePath: String? = null,
     val enhancementStatus: EnhancementStatus = EnhancementStatus.NONE,
-    val earbudsNote: String? = null
+    val earbudsNote: String? = null,
+    val routeTimeline: List<AudioRouteChange> = emptyList()
 )

@@ -19,8 +19,11 @@ import com.callscribe.app.accessibility.CallConsentCoordinator
 import com.callscribe.app.accessibility.DetectionDiagnostics
 import com.callscribe.app.accessibility.DetectionEvent
 import com.callscribe.app.core.AudioSources
+import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioRouteTimeline
 import com.callscribe.app.core.ActiveCall
 import com.callscribe.app.core.CallType
+import com.callscribe.app.core.EarbudsWarning
 import com.callscribe.app.core.ShizukuRecordingDecision
 import com.callscribe.app.core.ShizukuSources
 import com.callscribe.app.core.SpeakerDecision
@@ -68,6 +71,9 @@ class RecordingService : Service() {
     private var autoSpeaker = false
     private var speakerConfirmed = false
     private var speakerFallbackRequested = false
+    private var previousCommunicationDevice: AudioDeviceInfo? = null
+    private var previousSpeakerphoneOn = false
+    private var routeMonitor: AudioRouteMonitor? = null
     private var testSource: Int? = null
     private var testJob: Job? = null
     private var meterJob: Job? = null
@@ -93,6 +99,8 @@ class RecordingService : Service() {
                 if (mutableRecording.value) {
                     getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
                 }
+            } else if (mutableRecording.value) {
+                useSpeakerForRoute(userTapped = false)
             }
         }
         rulesObserver = settings.observeRules {
@@ -138,6 +146,17 @@ class RecordingService : Service() {
                 START_NOT_STICKY
             }
         }
+        if (intent?.action == ACTION_USE_SPEAKER) {
+            if (mutableRecording.value && activeRecording?.id == intent.getStringExtra(EXTRA_ID)) {
+                // Re-read the route: a notification can outlive the headset connection.
+                routeMonitor?.refresh()
+                useSpeakerForRoute(userTapped = true)
+            }
+            return if (mutableRecording.value) START_STICKY else {
+                stopSelf(startId)
+                START_NOT_STICKY
+            }
+        }
         if (mutableRecording.value) return START_STICKY
         if (intent?.action != ACTION_START || AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording) {
             stopSelf()
@@ -168,11 +187,12 @@ class RecordingService : Service() {
         val output = store.newFile(id)
         activeRecording = Recording(id, output.absolutePath, System.currentTimeMillis(), source = normalSource, callType = type,
             callerLabel = intent.getStringExtra(EXTRA_CALLER_LABEL) ?: "Unknown caller",
-            callApp = intent.getStringExtra(EXTRA_CALL_APP),
-            earbudsNote = ActiveAudioRoute.earbudsNote(type, getSystemService(AudioManager::class.java)))
+            callApp = intent.getStringExtra(EXTRA_CALL_APP))
         store.save(activeRecording!!)
         startedAt = System.currentTimeMillis()
         mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.callerLabel, SystemClock.elapsedRealtime())
+        routeMonitor = AudioRouteMonitor(getSystemService(AudioManager::class.java), ::audioRouteChanged)
+        routeMonitor?.start()
 
         if (!showForegroundNotification()) { releaseCapture(); return }
         if (autoSpeaker && !speakerConfirmed) enableSpeakerFallback()
@@ -433,6 +453,8 @@ class RecordingService : Service() {
     }
 
     private suspend fun releaseCapture() {
+        routeMonitor?.close()
+        routeMonitor = null
         meterJob?.cancel()
         meterJob = null
         if (testJob !== currentCoroutineContext()[Job]) testJob?.cancel()
@@ -440,7 +462,7 @@ class RecordingService : Service() {
         withContext(NonCancellable) {
             try {
                 val normal = recorder
-                withContext(Dispatchers.IO) { normal?.stop() }
+                if (normal != null) withContext(Dispatchers.IO) { normal.stop() }
                 activeRecording = activeRecording?.let { recording ->
                     if (normal == null) recording else recording.copy(
                         source = normal.source,
@@ -495,7 +517,26 @@ class RecordingService : Service() {
     }
 
     private fun speakerAllowed(): Boolean =
-        SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive)
+        SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording)
+
+    private fun audioRouteChanged(route: AudioRoute) {
+        val recording = activeRecording ?: return
+        val call = mutableActiveCall.value ?: return
+        val timeline = AudioRouteTimeline.append(recording.routeTimeline, route, call.elapsedAt(SystemClock.elapsedRealtime()))
+        activeRecording = recording.copy(routeTimeline = timeline, earbudsNote = EarbudsWarning.note(recording.callType, timeline))
+        activeRecording?.let(store::save)
+        mutableActiveCall.value = call.copy(route = route)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        useSpeakerForRoute(userTapped = false)
+    }
+
+    private fun useSpeakerForRoute(userTapped: Boolean) {
+        if (!mutableRecording.value || testSource != null || activeRecording?.callType != CallType.WHATSAPP) return
+        if (!SpeakerDecision.shouldSwitchRoute(mutableActiveCall.value?.route, settings.autoSpeaker, userTapped,
+                AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording)) return
+        if (!userTapped) autoSpeaker = true
+        enableSpeakerFallback(userRequested = userTapped)
+    }
 
     private fun authorized(intent: Intent): Boolean {
         if (intent.getBooleanExtra(EXTRA_MANUAL, false)) return true
@@ -503,22 +544,28 @@ class RecordingService : Service() {
         return CallConsentCoordinator.canStart(this, app, intent.getStringExtra(EXTRA_CALL_SESSION))
     }
 
-    private fun enableSpeakerFallback() {
-        if (!speakerAllowed()) return
+    private fun enableSpeakerFallback(userRequested: Boolean = false) {
+        if (!userRequested && !speakerAllowed()) return
         val audioManager = getSystemService(AudioManager::class.java) ?: return
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 val speaker = audioManager.availableCommunicationDevices
                     .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ?: return
-                if (!speakerAllowed()) return
-                speakerFallbackRequested = true
-                audioManager.setCommunicationDevice(speaker)
+                if (!userRequested && !speakerAllowed()) return
+                val previous = audioManager.communicationDevice
+                if (audioManager.setCommunicationDevice(speaker)) {
+                    if (!speakerFallbackRequested) previousCommunicationDevice = previous
+                    speakerFallbackRequested = true
+                }
             } else {
-                if (!speakerAllowed()) return
+                if (!userRequested && !speakerAllowed()) return
+                @Suppress("DEPRECATION")
+                if (!speakerFallbackRequested) previousSpeakerphoneOn = audioManager.isSpeakerphoneOn
                 speakerFallbackRequested = true
                 @Suppress("DEPRECATION")
                 audioManager.isSpeakerphoneOn = true
             }
+            routeMonitor?.refresh()
         } catch (_: RuntimeException) { /* The call app may reject routing; the user can use its control. */ }
     }
 
@@ -528,23 +575,32 @@ class RecordingService : Service() {
         val audioManager = getSystemService(AudioManager::class.java) ?: return
         try {
             if (Build.VERSION.SDK_INT >= 31) {
-                audioManager.clearCommunicationDevice()
+                if (audioManager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                    val previous = previousCommunicationDevice?.takeIf { saved ->
+                        audioManager.availableCommunicationDevices.any { it.id == saved.id }
+                    }
+                    if (previous == null || !audioManager.setCommunicationDevice(previous)) audioManager.clearCommunicationDevice()
+                }
             } else {
                 @Suppress("DEPRECATION")
-                audioManager.isSpeakerphoneOn = false
+                audioManager.isSpeakerphoneOn = previousSpeakerphoneOn
             }
         } catch (_: RuntimeException) { /* Routing is owned by the call app. */ }
+        previousCommunicationDevice = null
     }
 
     private fun buildNotification(): Notification {
+        val earbuds = testSource == null && activeRecording?.callType == CallType.WHATSAPP && mutableActiveCall.value?.route?.earbuds == true
         val message = if (testSource != null) {
             getString(R.string.notification_test, getString(AudioSourceSupport.label(testSource!!)))
+        } else if (earbuds) {
+            getString(R.string.notification_earbuds) + ". " + getString(R.string.notification_recording)
         } else if (speakerAllowed() && !speakerConfirmed) {
             getString(R.string.notification_speaker)
         } else {
             getString(R.string.notification_recording)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(if (testSource != null) R.string.notification_test_title else R.string.recording))
             .setContentText(message)
@@ -564,7 +620,15 @@ class RecordingService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
-            .build()
+        if (earbuds) builder.addAction(
+            android.R.drawable.ic_lock_silent_mode_off, getString(R.string.use_speaker),
+            PendingIntent.getService(this, 2,
+                Intent(this, RecordingService::class.java).setAction(ACTION_USE_SPEAKER)
+                    .setData(android.net.Uri.parse("callscribe://recording/${activeRecording!!.id}/speaker"))
+                    .putExtra(EXTRA_ID, activeRecording!!.id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        )
+        return builder.build()
     }
 
     private fun createNotificationChannel() {
@@ -581,6 +645,8 @@ class RecordingService : Service() {
         testJob?.cancel()
         speakerSettingObserver?.close()
         rulesObserver?.close()
+        routeMonitor?.close()
+        routeMonitor = null
         restoreSpeakerFallback()
         scope.launch {
             operations.withLock { releaseCapture() }
@@ -606,6 +672,7 @@ class RecordingService : Service() {
         const val ACTION_DISCARD = "com.callscribe.app.action.DISCARD_RECORDING"
         const val ACTION_STOP_CALL = "com.callscribe.app.action.STOP_CALL_RECORDING"
         const val ACTION_SPEAKER_CONFIRMED = "com.callscribe.app.action.SPEAKER_CONFIRMED"
+        const val ACTION_USE_SPEAKER = "com.callscribe.app.action.USE_SPEAKER"
         const val ACTION_PREPARE_AUDIO_TESTS = "com.callscribe.app.action.PREPARE_AUDIO_TESTS"
         const val ACTION_START_AUDIO_TEST = "com.callscribe.app.action.START_AUDIO_TEST"
         const val ACTION_STOP_AUDIO_TEST = "com.callscribe.app.action.STOP_AUDIO_TEST"

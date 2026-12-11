@@ -73,7 +73,7 @@ previously enhanced recordings retain both versions. Retention/deletion covers b
 
 The DSP is Kotlin only: second-order Butterworth high-pass at 120 Hz and low-pass
 at 4 kHz, conservative adaptive downward expansion, 150 ms peak normalisation
-toward 0.9 with at most 30× gain, a 15-frame Gaussian gain envelope with interpolation,
+toward 0.9 with at most 30× gain (8× on speaker segments), a 15-frame Gaussian gain envelope with interpolation,
 and a linked-channel 5 ms look-ahead limiter at 0.9 with 50 ms release. At an 8 kHz
 sample rate the low-pass sits just below Nyquist. Android's platform codec decodes
 AAC; no ffmpeg, native DSP library, added dependency or third-party DSP code is used.
@@ -82,12 +82,33 @@ excluded from backup and cleaned on completion/failure/cancellation or next star
 PCM is streamed; memory holds one audio frame, a small limiter window and one gain
 per 150 ms. This is an approximation of the approved ffmpeg chain, not bit-identical.
 
-If a Bluetooth or wired headset is the active output when a VoIP recording starts,
-call detail retains **“Earbuds were connected: the other person was not recorded”**.
-The WhatsApp recording screen also explains this limitation. Merely available
-devices do not override Android 12+'s selected communication route. Older Android
-versions use the platform's legacy headset routing flags. Enhancement cannot recover
-a voice the microphone never captured.
+The recording tracks its audio route from the start and whenever it changes:
+earpiece, speaker, Bluetooth SCO/LE, or wired/USB headset. The encrypted call metadata
+stores route changes with monotonic offsets. Home's recording card shows a live
+**Audio route** chip; call detail shows **Recorded via: earpiece → speaker → earbuds**
+in recording order, including returns to an earlier route. Existing/imported calls
+without route data keep their existing presentation. Android 12+ uses the selected
+communication device and its change listener, alongside `AudioDeviceCallback`;
+legacy Android uses speakerphone/headset routing flags. A 500 ms check also covers
+legacy speaker toggles and missing OEM callbacks. Observers stop with the recording.
+Merely connected devices never override a selected speaker or earpiece.
+
+Whenever a VoIP recording uses earbuds, the existing single call-detail note retains
+**“Earbuds were connected: the other person was not recorded”**, using that same route
+timeline. The ongoing notification warns **“Earbuds connected – the other person
+isn't being recorded”**, retains the consent reminder, and offers **Use speaker**.
+That action targets only the current recording and requests the built-in speaker
+without opening a screen or changing the saved preference. The existing optional
+auto-speaker setting remains off by default; opting in also switches when earbuds
+become active during the recording. App-requested routing restores the previous
+route on exit when it is still available. Audio-source tests suppress these actions.
+The WhatsApp recording screen also explains the earbuds limitation. Enhancement
+cannot recover a voice the microphone never captured.
+
+The offline enhance job reads the stored timeline by recording ID and caps each
+150 ms frame that overlaps speaker audio at **8×**, including after Gaussian
+smoothing/interpolation. Earpiece/earbud segments and older calls without route
+metadata retain the **30×** cap. No route data or audio is added to WorkManager input.
 
 Run the production Kotlin chain on a WAV without a phone or ffmpeg:
 

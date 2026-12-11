@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import com.callscribe.app.R
 import com.callscribe.app.core.ActiveCall
 import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.AudioRoute
 import com.callscribe.app.core.formatCallDuration
 import com.callscribe.app.core.recordingLevelHeight
 import com.callscribe.app.data.Recording
@@ -153,6 +154,7 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
                     Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.titleLarge)
                 Text(formatCallDuration(elapsedMs), style = MaterialTheme.typography.displayMedium.copy(
                     fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp))
+                call?.route?.let { LiveAudioRouteChip(it) }
                 RecordingLevels(levels, Modifier.padding(top = AppSpacing.rowGap, bottom = AppSpacing.medium))
                 Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
                     PrimaryButton(stringResource(R.string.stop), onStop, Modifier.weight(1f), icon = AppIcons.Stop, compact = true)
@@ -174,6 +176,24 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
         }
     }
 }
+
+@Composable
+internal fun LiveAudioRouteChip(route: AudioRoute) {
+    Surface(shape = RoundedCornerShape(AppRadii.pill), color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.padding(top = AppSpacing.small).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(stringResource(R.string.live_audio_route, audioRouteLabel(route)),
+            Modifier.padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.small), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+internal fun audioRouteLabel(route: AudioRoute): String = stringResource(when (route) {
+    AudioRoute.EARPIECE -> R.string.route_earpiece
+    AudioRoute.SPEAKER -> R.string.route_speaker
+    AudioRoute.BLUETOOTH, AudioRoute.WIRED_HEADSET -> R.string.route_earbuds
+    AudioRoute.UNKNOWN -> R.string.route_unknown
+})
 
 @Composable
 internal fun RecordingLevels(levels: List<Float>, modifier: Modifier = Modifier) {

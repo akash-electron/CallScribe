@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.AudioRetention
+import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioRouteChange
+import com.callscribe.app.core.AudioRouteTimeline
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -176,6 +179,11 @@ class RecordingStore(private val context: Context) {
                 put("enhancedFilePath", item.enhancedFilePath)
                 put("enhancementStatus", item.enhancementStatus.name)
                 put("earbudsNote", item.earbudsNote)
+                put("routeTimeline", JSONArray().apply {
+                    item.routeTimeline.forEach { change ->
+                        put(JSONObject().put("offsetMs", change.offsetMs).put("route", change.route.name))
+                    }
+                })
             })
         }
     }.toString()
@@ -211,12 +219,23 @@ class RecordingStore(private val context: Context) {
                         }.orEmpty(),
                         enhancedFilePath = item.optString("enhancedFilePath").takeIf { it.isNotBlank() && it != "null" },
                         enhancementStatus = runCatching { EnhancementStatus.valueOf(item.optString("enhancementStatus")) }.getOrDefault(EnhancementStatus.NONE),
-                        earbudsNote = item.optString("earbudsNote").takeIf { it.isNotBlank() && it != "null" }
+                        earbudsNote = item.optString("earbudsNote").takeIf { it.isNotBlank() && it != "null" },
+                        routeTimeline = decodeRoutes(item.optJSONArray("routeTimeline"))
                     )
                 )
             }
         }
     }.getOrDefault(emptyList())
+
+    private fun decodeRoutes(array: JSONArray?): List<AudioRouteChange> {
+        var changes = emptyList<AudioRouteChange>()
+        for (index in 0 until (array?.length() ?: 0)) {
+            val item = array?.optJSONObject(index) ?: continue
+            val route = runCatching { AudioRoute.valueOf(item.optString("route")) }.getOrNull() ?: continue
+            changes = AudioRouteTimeline.append(changes, route, item.optLong("offsetMs").coerceAtLeast(0))
+        }
+        return changes
+    }
 
     companion object {
         private val LOCK = Any()

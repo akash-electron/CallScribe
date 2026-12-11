@@ -105,6 +105,11 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     }
                     Text(stringResource(R.string.capture_source, callTypeLabel(recording.callType), stringResource(AudioSourceSupport.label(recording.source))),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (recording.routeTimeline.isNotEmpty()) {
+                        val routes = recording.routeTimeline.map { audioRouteLabel(it.route) }
+                        val ordered = routes.filterIndexed { index, route -> index == 0 || route != routes[index - 1] }
+                        Text(stringResource(R.string.recorded_via, ordered.joinToString(" → ")), style = MaterialTheme.typography.bodyMedium)
+                    }
                     recording.captureNote?.let { Text(captureLabel(it), style = MaterialTheme.typography.bodySmall) }
                     if (recording.earbudsNote != null) Text(stringResource(R.string.earbuds_note), style = MaterialTheme.typography.bodyMedium)
                     if (recording.fallbackReason != null) Text(stringResource(R.string.capture_fallback), style = MaterialTheme.typography.bodySmall)
