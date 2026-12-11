@@ -200,7 +200,7 @@ See **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)** for current problems and workarounds.
 - **Android, WhatsApp auto-record:** v0.1.3 still fails on some vivo / Android 16 phones (under investigation). For now, start the recording by hand. Please export Settings → Diagnostics → Detection log and attach it to an issue.
 - **Banking/UPI apps refuse to open:** this happens while Developer options / USB debugging are on, or sometimes while an Accessibility service from outside the Play Store is on. Turn **Developer options off**: CallScribe needs them only for the optional "Better call audio" mode.
 - **Accessibility is required for WhatsApp recording on Android without root:** during a call, Android gives other apps silence on the microphone unless they are an accessibility service.
-- **The other side's voice can be faint** without "Better call audio" or Shizuku. Use auto speaker.
+- **The other side's voice can be faint** without "Better call audio" or Shizuku. An optional speaker fallback (off by default) can help.
 - **Wireless debugging** turns off after a reboot and needs Wi-Fi.
 - **Mac:** allow Microphone and System audio recording on first launch.
 

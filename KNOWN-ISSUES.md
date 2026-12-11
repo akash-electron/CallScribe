@@ -30,7 +30,7 @@ Last updated: 11 December 2026 (v0.1.3)
   - **Accessibility is required for WhatsApp/VoIP recording.** During a call, Android gives the microphone only to the call app; other apps get silence. The only exceptions are accessibility services and pre-installed system apps with `CAPTURE_AUDIO_OUTPUT`. See Android's ["Sharing audio input"](https://developer.android.com/media/platform/sharing-audio-input) guide. Every non-root call recorder works this way.
   - **Developer options are NOT required.** They are needed only for the optional "Better call audio (built-in)" mode and the optional Shizuku mode. From v0.1.4 both modes are **off by default**.
 - **What to do:**
-  1. Turn **Developer options OFF** (Settings → System → Developer options → toggle off). CallScribe keeps working in normal mode: your voice through the mic, the other side through the speaker.
+  1. Turn **Developer options OFF** (Settings → System → Developer options → toggle off). CallScribe keeps working in normal mode: your voice through the mic. The other side is captured only as far as the mic picks it up, or through the optional speaker fallback (off by default).
   2. Keep CallScribe's Accessibility service on, for WhatsApp recording.
   3. If a specific app still refuses with Accessibility on, please open an issue with the app's name.
 - **Planned:** a quick on/off tile in the notification shade, so you can pause call detection while using a sensitive app.
@@ -39,13 +39,13 @@ Last updated: 11 December 2026 (v0.1.3)
 
 - **Cause:** without root, Developer options or Shizuku, Android does not let apps capture the call's downlink audio. The other side is recorded only through the speaker, via the mic.
 - **Workarounds:**
-  - Let CallScribe switch the speaker on automatically (Settings → Recording → Auto speaker).
+  - Turn on the **optional speaker fallback (off by default)** in Settings → Recording. People nearby can hear the call while it is on.
   - Or enable "Better call audio (built-in)". This needs Wi-Fi and Wireless debugging, and see issue 2 about banking apps.
 
 ### 4. Built-in "Better call audio" needs Wi-Fi
 
 - Android's Wireless debugging works only on Wi-Fi.
-- On mobile data CallScribe falls back to mic + speaker mode.
+- On mobile data CallScribe falls back to mic mode (plus the optional speaker fallback, if you turned it on).
 - Android turns Wireless debugging **off after every reboot**. Turn it on again in Developer options; CallScribe then reconnects by itself. The status is shown in Settings.
 
 ### 5. WhatsApp app updates can change the call screen
