@@ -13,5 +13,7 @@ class CallScribeApplication : Application() {
         com.callscribe.app.accessibility.DetectionDiagnostics.initialize(this)
         com.callscribe.app.selfadb.SelfAdbController.initialize(this)
         com.callscribe.app.importing.BuiltInRecorderImport.initialize(this)
+        com.callscribe.app.updates.UpdateScheduler.initialize(this)
+        com.callscribe.app.updates.UpdateInstaller.watchPending(this)
     }
 }

@@ -43,7 +43,8 @@ object CallConsentCoordinator {
     }
 
     fun observe(context: Context, app: CallApp, caller: CallerIdentity, connected: Boolean,
-                beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null): CallRecordingGate.Session? {
+                 beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null): CallRecordingGate.Session? {
+        com.callscribe.app.updates.UpdateInstaller.deferForCall(context)
         observeSettings(context)
         val settings = AppSettings(context)
         if (app == CallApp.PHONE && settings.builtInImportEnabledAt > 0) return null
@@ -163,6 +164,8 @@ object CallConsentCoordinator {
     }
 
     fun endAll(context: Context) { CallApp.entries.forEach { end(context, it) } }
+
+    fun hasOngoingCall(): Boolean = CallApp.entries.any { gate.current(it) != null }
 
     const val CONSENT_ID = EXTRA_ID
 }

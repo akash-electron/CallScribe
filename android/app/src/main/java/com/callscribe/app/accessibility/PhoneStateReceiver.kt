@@ -20,6 +20,7 @@ class PhoneStateReceiver : BroadcastReceiver() {
             CallConsentCoordinator.end(context, CallApp.PHONE)
             return
         }
+        com.callscribe.app.updates.UpdateInstaller.deferForCall(context)
         @Suppress("DEPRECATION")
         val number = if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED)
             intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) else null

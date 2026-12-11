@@ -165,6 +165,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("darkTheme", true)
         set(value) = prefs.edit().putBoolean("darkTheme", value).apply()
 
+    var autoUpdateCheck: Boolean
+        get() = prefs.getBoolean("autoUpdateCheck", true)
+        set(value) = prefs.edit().putBoolean("autoUpdateCheck", value).apply()
+
     fun observeTheme(onChanged: () -> Unit): AutoCloseable {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "darkTheme") onChanged() }
         prefs.registerOnSharedPreferenceChangeListener(listener)

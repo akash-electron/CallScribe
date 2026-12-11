@@ -197,6 +197,39 @@ Until accessibility confirms the speaker control, the recording notification say
 
 ## Release builds and signing
 
+### App updates
+
+**Settings → Updates** shows the installed/latest version, the first three nonempty
+release-note lines and **Check now**. **Auto-check for updates** defaults on. A unique
+WorkManager job checks `akash-electron/CallScribe` once per 24 hours on any connected
+network; the last attempted request is persisted, including failures. Manual checks
+also work with automatic checks off. `test-N` builds only offer stable updates after
+a manual check. Downloading is an explicit action; it can use mobile data.
+
+The updater requires `CallScribe-Android.apk` and `SHA256SUMS.txt` from the same
+complete stable release, HTTPS on `github.com` / `objects.githubusercontent.com`
+at every download hop, and at most 200 MiB of APK data. It verifies SHA-256, the APK
+package name and the exact current signer set with PackageManager (signing-certificate
+API on Android 9+, legacy signature API on Android 8). It checks again before handing
+the file to PackageInstaller, refuses version-code downgrades and explicitly requires
+system user confirmation. The **Update ready · tap to install** notification and
+Settings both open the installer; allow **Install unknown apps** for CallScribe if
+Android asks. Denied notification permission leaves the Settings action available.
+
+Checks, downloads and installation defer while the recording service, an audio test
+or a phone/VoIP call is active. A call/recording start abandons a pending installation
+session and schedules a fresh ready notification after the call. A deferred installer
+never opens itself. Other redirect hosts are deliberately refused, even if a future
+GitHub download uses them; the allowlist follows `FIX-V014-UPDATE.md` exactly.
+
+`UpdateDeviceTest` uses **emulator-5554 only** with the separately installed debug app.
+It captures Settings, verifies a real signed APK and checks PackageInstaller consent
+and pending-session cancellation. It never confirms installation or clears app data.
+After building `assembleDebug :app:assembleDebugAndroidTest`, run
+`python3 scripts/verify_v014_update.py`. It temporarily allows installation for the
+emulator debug app, restores the app-op afterwards, and saves
+`ux-review/v014-update.png` and `ux-review/v014-update-installer.png`.
+
 From `android/`, run `./gradlew assembleRelease testDebugUnitTest`. Without signing
 credentials this produces an **unsigned** release APK. Release minification and
 resource shrinking are temporarily disabled because of the startup crash tracked in

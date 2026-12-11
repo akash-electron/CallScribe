@@ -138,6 +138,7 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
         },
         onDiagnostics = { copyDiagnostics(context) }, pairing = { DesktopPairingCard(settings) },
         background = { BatteryGuidance() }, builtInRecorder = { BuiltInRecorderCard(settings) },
+        updates = { UpdateSettingsCard(settings) },
         onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording
     )
 }
@@ -148,6 +149,7 @@ internal fun SettingsPage(
     onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
     onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDiagnostics: () -> Unit = {},
     pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {}, builtInRecorder: @Composable () -> Unit = {},
+    updates: @Composable () -> Unit = {},
     onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -167,6 +169,7 @@ internal fun SettingsPage(
         AppList(padding) {
             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
             item { builtInRecorder() }
+            item { updates() }
             item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
             item { AppCard {
                 SettingsAction(stringResource(R.string.whatsapp_recording_advanced), AppIcons.Accessibility, onWhatsAppRecording)

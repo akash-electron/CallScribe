@@ -79,6 +79,8 @@ class RecordingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceActive = true
+        com.callscribe.app.updates.UpdateInstaller.deferForCall(this)
         store = RecordingStore(this)
         settings = AppSettings(this)
         createNotificationChannel()
@@ -557,6 +559,7 @@ class RecordingService : Service() {
         restoreSpeakerFallback()
         scope.launch {
             operations.withLock { releaseCapture() }
+            serviceActive = false
             scope.cancel()
         }
         super.onDestroy()
@@ -565,6 +568,8 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile var serviceActive: Boolean = false
+            private set
         private val mutableRecording = MutableStateFlow(false)
         val isRecording = mutableRecording.asStateFlow()
         private val mutableActiveCall = MutableStateFlow<ActiveCall?>(null)
