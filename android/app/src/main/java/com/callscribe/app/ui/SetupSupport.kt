@@ -88,13 +88,15 @@ fun readOnboardingStatus(context: Context, settings: AppSettings, shizuku: Shizu
         microphone = allowed(Manifest.permission.RECORD_AUDIO),
         phoneState = allowed(Manifest.permission.READ_PHONE_STATE),
         notifications = Build.VERSION.SDK_INT < 33 || allowed(Manifest.permission.POST_NOTIFICATIONS),
-        callDetection = callDetectionEnabled(context),
+        callDetection = callDetectionEnabled(context) && CallAccessibilityService.connected.value &&
+            com.callscribe.app.accessibility.DetectionDiagnostics.health.value.active(),
         batteryUnrestricted = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
         callerId = allowed(Manifest.permission.READ_CALL_LOG),
         contacts = allowed(Manifest.permission.READ_CONTACTS),
         autostartConfirmed = settings.autostartConfirmed,
         shizuku = shizuku,
-        paired = runCatching { settings.pairing() }.isSuccess
+        paired = runCatching { settings.pairing() }.isSuccess,
+        selfAdbReady = com.callscribe.app.selfadb.SelfAdbController.status.value.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED
     )
 }
 

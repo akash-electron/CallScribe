@@ -5,6 +5,75 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CallScreenDetectionTest {
+    @Test fun detectsCapturedWhatsApp2026CallScreenAndCaller() {
+        val result = CallScreenDetection.detect("com.whatsapp", listOf(
+            CallScreenNode(viewId = "com.whatsapp:id/call_screen_root"),
+            CallScreenNode(viewId = "com.whatsapp:id/call_controls_card"),
+            CallScreenNode(text = "End", description = "Leave call", viewId = "com.whatsapp:id/end_call_button", clickable = true),
+            CallScreenNode(description = "Microphone", viewId = "com.whatsapp:id/mute_button", clickable = true),
+            CallScreenNode(text = "Speaker", description = "Turn speaker phone on", viewId = "com.whatsapp:id/audio_route_button", clickable = true),
+            CallScreenNode(description = "Camera", viewId = "com.whatsapp:id/camera_button", clickable = true),
+            CallScreenNode(description = "More menu", viewId = "com.whatsapp:id/more_button", clickable = true),
+            CallScreenNode(description = "Start screen sharing", viewId = "com.whatsapp:id/screen_sharing_button", clickable = true),
+            CallScreenNode(description = "Add people to this call", viewId = "com.whatsapp:id/participant_btn", clickable = true),
+            CallScreenNode(description = "Minimize call", viewId = "com.whatsapp:id/minimize_btn", clickable = true),
+            CallScreenNode(description = "End-to-end encrypted voice call with Test Contact", viewId = "com.whatsapp:id/title"),
+            CallScreenNode(text = "00:12", viewId = "com.whatsapp:id/subtitle"),
+        ))
+        assertEquals(CallApp.WHATSAPP, result?.app)
+        assertEquals("Test Contact", result?.caller?.name)
+    }
+
+    @Test fun whatsAppLeaveCallLabelsWorkInEnglishAndHindiForBothPackages() {
+        for (app in listOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) {
+            for (label in listOf("Leave call", "कॉल छोड़ें")) {
+                val result = CallScreenDetection.detect(app.packages.first(), listOf(
+                    CallScreenNode(description = label), CallScreenNode(description = "Microphone")))
+                assertEquals("${app.name}: $label", app, result?.app)
+            }
+        }
+    }
+
+    @Test fun whatsAppViewIdSuffixesDetectEachCompanionControlWithoutLabels() {
+        for (app in listOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) {
+            val pkg = app.packages.first()
+            for (control in listOf("mute_button", "audio_route_button", "camera_button")) {
+                val result = CallScreenDetection.detect(pkg, listOf(
+                    CallScreenNode(viewId = "$pkg:id/call_screen_root"),
+                    CallScreenNode(viewId = "$pkg:id/end_call_button"),
+                    CallScreenNode(viewId = "$pkg:id/$control")))
+                assertEquals("$pkg: $control", app, result?.app)
+            }
+            assertNull(CallScreenDetection.detect(pkg, listOf(CallScreenNode(viewId = "$pkg:id/end_call_button"))))
+            assertNull(CallScreenDetection.detect(pkg, listOf(CallScreenNode(viewId = "$pkg:id/audio_route_button"))))
+        }
+    }
+
+    @Test fun extractsCallerFromVoiceAndVideoCallTitleDescriptions() {
+        for (app in listOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) {
+            for (description in listOf("End-to-end encrypted voice call with Test Contact",
+                "End-to-end encrypted video call with Test Contact", "video call with Test Contact")) {
+                val result = CallScreenDetection.detect(app.packages.first(), listOf(
+                    CallScreenNode(description = description, viewId = "id/title"),
+                    CallScreenNode(description = "Mute"), CallScreenNode(description = "End call")))
+                assertEquals(description, "Test Contact", result?.caller?.name)
+            }
+        }
+    }
+
+    @Test fun composeCallControlsCanUseStableViewIdsWithoutEnglishLabels() {
+        val result = CallScreenDetection.detect("com.whatsapp", listOf(
+            CallScreenNode(viewId = "com.whatsapp:id/voip_end_call", clickable = true),
+            CallScreenNode(viewId = "com.whatsapp:id/voip_mute", clickable = true)))
+        assertEquals(CallApp.WHATSAPP, result?.app)
+    }
+
+    @Test fun minimisedOngoingCallBarIsRecognizedWithoutFullScreenControls() {
+        val result = CallScreenDetection.detect("com.whatsapp", listOf(
+            CallScreenNode(text = "Tap to return to call", viewId = "com.whatsapp:id/ongoing_call", clickable = true)))
+        assertEquals(CallApp.WHATSAPP, result?.app)
+    }
+
     @Test fun detectsVoipCallAndCallerName() {
         val result = CallScreenDetection.detect("org.telegram.messenger", listOf(
             CallScreenNode(text = "Akash", viewId = "org.telegram.messenger:id/contact_name"),

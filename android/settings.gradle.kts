@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CallScribe"
 include(":app")
+include(":voipTest")

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
@@ -71,7 +73,7 @@ internal data class SettingsUiState(
 
 @Composable
 fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: () -> Unit,
-                   onShizukuSetup: () -> Unit, onSetup: () -> Unit, onTab: (AppTab) -> Unit = {}) {
+                   onShizukuSetup: () -> Unit, onSetup: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onSelfAdbSetup: () -> Unit = {}) {
     val context = LocalContext.current
     val navigationContext = LocalActivity.current ?: context
     fun allowed(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -138,7 +140,7 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onOpenAudioTest: (
         },
         onDetection = { openCallDetectionSettings(navigationContext) }, onDiagnostics = { copyDiagnostics(context) },
         pairing = { DesktopPairingCard(settings) }, shizuku = { ShizukuSettingsCard(settings, onShizukuSetup) },
-        background = { BatteryGuidance() }, onTab = onTab
+        background = { BatteryGuidance() }, onTab = onTab, onDetectionLog = onDetectionLog, onSelfAdbSetup = onSelfAdbSetup
     )
 }
 
@@ -148,16 +150,29 @@ internal fun SettingsPage(
     onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
     onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDetection: () -> Unit = {}, onDiagnostics: () -> Unit = {},
     pairing: @Composable () -> Unit = {}, shizuku: @Composable () -> Unit = {}, background: @Composable () -> Unit = {},
-    onTab: (AppTab) -> Unit = {}
+    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onSelfAdbSetup: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var licences by rememberSaveable { mutableStateOf(false) }
     var showBackground by rememberSaveable { mutableStateOf(false) }
+    val licenceText = remember(context) { listOf("NOTICE.txt", "Apache-2.0.txt", "CC0-1.0.txt").joinToString("\n\n") { name ->
+        context.assets.open("licenses/$name").bufferedReader().use { it.readText() }
+    } }
     if (licences) AlertDialog(onDismissRequest = { licences = false },
-        title = { Text(stringResource(R.string.licences)) }, text = { Text(stringResource(R.string.licences_body)) },
+        title = { Text(stringResource(R.string.licences)) }, text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.licences_body)); Text(licenceText)
+            }
+        },
         confirmButton = { TextButton(onClick = { licences = false }, Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.close)) } })
     Scaffold(topBar = { AppBar(actions = { SetupOverflowMenu() }) }, bottomBar = { AppBottomBar(AppTab.SETTINGS, onTab) }) { padding ->
         AppList(padding) {
             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
+            item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
+            item { AppCard {
+                SettingsAction(stringResource(R.string.better_call_audio), AppIcons.GraphicEq, onSelfAdbSetup)
+                Text(stringResource(R.string.adb_recommended), style = MaterialTheme.typography.bodySmall)
+            } }
             item {
                 SettingsGroup(stringResource(R.string.recording), AppIcons.Mic) {
                     SettingsToggle(stringResource(R.string.auto_speaker), stringResource(R.string.auto_speaker_help), state.speaker) {
@@ -166,7 +181,11 @@ internal fun SettingsPage(
                     shizuku()
                     SettingsAction(stringResource(R.string.test_audio), AppIcons.GraphicEq, onTest)
                     SettingsAction(stringResource(R.string.open_setup), AppIcons.CheckCircle, onSetup)
-                    SettingsAction(stringResource(R.string.open_accessibility), AppIcons.Accessibility, onDetection)
+                     SettingsAction(stringResource(R.string.open_accessibility), AppIcons.Accessibility, onDetection)
+                     SettingsAction(stringResource(R.string.call_notification_access), AppIcons.Notifications) {
+                         openSetupSettings(context,
+                             Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                     }
                     TextButton(onClick = { showBackground = !showBackground }, modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)) {
                         Text(stringResource(if (showBackground) R.string.hide_background_help else R.string.background_recording))
                     }

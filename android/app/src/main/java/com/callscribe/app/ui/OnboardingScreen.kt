@@ -94,12 +94,16 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
     BackHandler(enabled = detail != null || step > 0) {
         if (detail != null) detail = null else move(step - 1)
     }
+    if (detail == "self_adb") {
+        SelfAdbSetupScreen(onBack = { detail = null }, onTest = { detail = "audio_sources" })
+        return
+    }
     if (detail == "shizuku") {
         ShizukuSetupScreen(onBack = { detail = null }, onTest = { detail = "audio_sources" })
         return
     }
     if (detail == "audio_sources") {
-        TestAudioScreen(settings, onBack = { detail = "shizuku" }, onShizukuSetup = { detail = "shizuku" })
+        TestAudioScreen(settings, onBack = { detail = "self_adb" }, onShizukuSetup = { detail = "shizuku" }, onBetterAudioSetup = { detail = "self_adb" })
         return
     }
     if (detail == "desktop") {
@@ -118,7 +122,7 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
         onContinue = { if (step >= 2) onDone() else move(step + 1) }, onLater = onDone,
         checklist = {
             setupChecklist(status, settings, shizuku, onRefresh = { refresh++ },
-                onShizukuGuide = { detail = "shizuku" }, onDesktop = { detail = "desktop" })
+                onShizukuGuide = { detail = "shizuku" }, onDesktop = { detail = "desktop" }, onSelfAdbGuide = { detail = "self_adb" })
         })
 }
 

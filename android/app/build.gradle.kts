@@ -141,6 +141,7 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -180,6 +181,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
+    implementation("net.i2p.crypto:eddsa:0.3.0")
 
     constraints {
         implementation("com.google.crypto.tink:tink-android:1.24.0") {
@@ -192,6 +195,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
     testImplementation("org.json:json:20260814")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 // Never let call identities, note content or exceptions reach logcat.

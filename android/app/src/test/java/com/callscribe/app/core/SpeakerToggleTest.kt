@@ -4,6 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SpeakerToggleTest {
+    @Test fun handlesWhatsApp2026SpeakerPhoneCommands() {
+        assertEquals(SpeakerToggleState.NEEDS_ENABLE, SpeakerToggle.state("Turn speaker phone on", "Speaker"))
+        assertEquals(SpeakerToggleState.ALREADY_ON, SpeakerToggle.state("Turn speaker phone off", "Speaker"))
+    }
+
     @Test fun recognizesEnglishSpeakerLabelsIgnoringCaseAndWhitespace() {
         listOf("Speaker", "SPEAKERPHONE", "  speaker  ", "Speaker button").forEach { label ->
             assertEquals(label, SpeakerToggleState.NEEDS_ENABLE, SpeakerToggle.state(label))

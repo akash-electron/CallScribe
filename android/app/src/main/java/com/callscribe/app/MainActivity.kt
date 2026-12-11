@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, TEST_AUDIO, SHIZUKU_SETUP }
+private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, TEST_AUDIO, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB }
 
 @Composable
 private fun CallScribeApp() {
@@ -186,11 +186,16 @@ private fun CallScribeApp() {
             }
         )
         Screen.SETTINGS -> SettingsScreen(settings, onBack = { screen = Screen.HOME },
+            onDetectionLog = { screen = Screen.DETECTION_LOG },
+            onSelfAdbSetup = { screen = Screen.SELF_ADB },
             onOpenAudioTest = { screen = Screen.TEST_AUDIO }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
             onSetup = { settings.onboardingComplete = false; onboarding = true },
             onTab = { tab -> screen = when (tab) { AppTab.HOME -> Screen.HOME; AppTab.CALLS -> Screen.CALLS; AppTab.SETTINGS -> Screen.SETTINGS } })
-        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = { screen = Screen.SETTINGS }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP })
+        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = { screen = Screen.SETTINGS }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
+            onBetterAudioSetup = { screen = Screen.SELF_ADB })
         Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = { screen = Screen.SETTINGS }, onTest = { screen = Screen.TEST_AUDIO })
+        Screen.DETECTION_LOG -> com.callscribe.app.ui.DetectionLogScreen(onBack = { screen = Screen.SETTINGS })
+        Screen.SELF_ADB -> com.callscribe.app.ui.SelfAdbSetupScreen(onBack = { screen = Screen.SETTINGS }, onTest = { screen = Screen.TEST_AUDIO })
     }
 }
 

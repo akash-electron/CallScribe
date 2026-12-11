@@ -22,7 +22,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 7. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
 8. For summaries, scan any CallScribe desktop's HTTPS pairing QR in onboarding or Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
 
-The wizard includes the optional localized Shizuku guide and can be deferred.
+The wizard includes the recommended built-in call-audio guide and an advanced optional Shizuku guide, and can be deferred.
 **Settings → Copy diagnostics** copies app/Android versions, a generic device type,
 permission and component status. It never copies calls, caller names/numbers,
 tokens, addresses, fingerprints, file contents or custom device identifiers.
@@ -30,6 +30,16 @@ tokens, addresses, fingerprints, file contents or custom device identifiers.
 ### Play Protect and Accessibility on Android 13+
 
 On some phones in India, Play Protect may show **“Blocked to protect your device”** for a sideloaded APK that uses Accessibility. Review that warning only when you downloaded the APK from a source you trust. Android 13 and later can also show **Restricted setting** when Accessibility is requested by a sideloaded app. Open **Settings → Apps → CallScribe → App info**, tap **⋮ → Allow restricted settings**, then return to **Accessibility** and enable **CallScribe call detection**. The first-run wizard has an **Open App info** button for this path.
+
+### Detection health and missed WhatsApp calls
+
+Home shows **Detection: Active / Off**, with a reason. Setup counts call detection as complete only when the accessibility service is actually connected and its heartbeat is current. An enabled switch alone is insufficient after an update or a background kill. If it says enabled but disconnected, turn CallScribe off and on in Accessibility. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
+
+Detection combines accessible call controls/view IDs and the ongoing-call bar with Android's communication audio mode. A recognized owning window or an optional ongoing-call notification lets it keep recording when the call is minimised or answered from a notification; returning to normal audio mode ends that call. Enable **Settings → Recording → Call notifications (optional)** for background notification ownership. Audio playback/recording configurations supply additional UID attribution when Android exposes it; ordinary apps usually receive anonymized configurations, so that attribution is supplementary.
+
+Automatic microphone foreground starts, including consent replies and timeouts, go through the connected accessibility service. Android background-start or microphone-permission rejection appears in health/diagnostics. **Settings → Diagnostics → Detection log** shows and exports the last 200 enumerated events. It contains no audio, names, numbers, window text or notification contents. The retained log is encrypted in app storage.
+
+The `voipTest` module builds a separate debug-only VoIP fixture. Its package override exists only in CallScribe's debug source set and is absent from release. Emulator validation installs both debug APKs and runs `AutoRecordDeviceTest` to check communication-mode auto-start, minimisation and normal-mode stop. The fixture is not a production dependency.
 
 ## Apps and caller rules
 
@@ -70,7 +80,48 @@ Choose **Normal phone call** or **WhatsApp call** before testing. Play a clip to
 
 Only after every available source has been reviewed as missing the other side or has failed does the screen offer **Enable auto-speaker**, with the privacy note **“Others nearby can hear the call”**. Nothing enables it automatically. Exiting the screen stops an unfinished test and removes test audio. Reviewed results remain available for comparison during the current app process.
 
-## Shizuku mode (no root)
+## Better call audio (built-in, recommended)
+
+On Android 11+, open **Settings / Setup → Better call audio (built-in)**. Enable
+Developer options, connect to Wi-Fi, tap **Start pairing**, then open **Developer
+options → Wireless debugging → Pair device with pairing code**. Keep that screen
+open. Pull down notifications, tap CallScribe's **Enter pairing code**, enter the
+six digits and send. No port/address entry, third-party app or root is required.
+A three-minute pairing foreground session keeps discovery/reply available while
+Settings is in front. Return to CallScribe and wait for **Connected** before testing.
+
+CallScribe discovers `_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp` with
+`NsdManager`, using only their ports on `127.0.0.1`. Pairing uses TLS 1.3 with its
+exporter bound into BoringSSL-compatible SPAKE2, then authenticated AES-GCM peer
+exchange. The RSA key/certificate and pairing metadata are in Keystore-backed
+encrypted preferences, excluded from backup. Pairing codes are never persisted
+or logged. [Third-party licences](THIRD_PARTY.md) explain the minimal client and
+permissive cryptographic dependencies; no GPL/LGPL ADB library is included.
+
+The app bootstraps `com.callscribe.app.selfadb.ShellMain` through `app_process`
+using the installed APK as its class path. The helper must have **uid 2000** and
+connect back over an authenticated local socket. Both socket peer UIDs and a fresh
+32-byte session token are checked. The token is delivered over the encrypted ADB
+stream/stdin, never in process arguments or files. App-owned audio descriptors
+are passed over the socket; recording paths are not exposed. The helper delegates
+to the existing `ShellRecorderService`, `ShellAudioInput`, `ShellAudioContext`
+and shared AAC encoder. EOF/app death closes capture and exits the helper.
+
+The built-in mode is the first shell choice, then enabled/authorized Shizuku,
+then accessibility-assisted concurrent microphone capture on Android 10+, then
+ordinary mic sources. Auto-speaker remains a separate explicit opt-in. Shell
+silence/disconnect falls back while preserving finalized audio portions. The
+source test screen uses the same shared shell sources and transport.
+
+Wi-Fi and Wireless debugging must be available. Status explicitly shows
+**Connected**, **Needs Wi-Fi**, or **Needs re-pair** (with intermediate discovery /
+connection states). Boot, unlock, package update and Wi-Fi changes trigger
+reconnection attempts. Android may require Wireless debugging to be enabled or
+the Wi-Fi network approved again after reboot; the app cannot enable that switch.
+If pairing was forgotten, repeat the notification flow. Until connected, normal
+mic recording and optional speaker fallback remain available.
+
+## Shizuku mode (Advanced, optional; no root)
 
 **Off by default.** Open **Settings → Shizuku mode (no root)** to enable it. Live status shows **not installed**, **not running**, **permission needed** or **ready**. The card includes **Request Shizuku permission**, **Open Shizuku app** and a dedicated **Step-by-step Shizuku setup** screen. Shizuku mode does not enable speaker; the separate auto-speaker setting still requires explicit opt-in. Keep accessibility call detection enabled for automatic WhatsApp detection and normal audio fallback.
 

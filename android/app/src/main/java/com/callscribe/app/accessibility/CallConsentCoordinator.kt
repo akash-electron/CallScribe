@@ -54,6 +54,8 @@ object CallConsentCoordinator {
             stopRecording(context, app)
         }
         if (call.decision == RuleDecision.ASK) ask(context, call) else cancelNotification(context, call.id)
+        if (previous == null && call.decision != RuleDecision.RECORD) DetectionDiagnostics.record(
+            if (call.decision == RuleDecision.ASK) DetectionEvent.CONSENT_PENDING else DetectionEvent.RULES_BLOCKED, app)
         startIfReady(context, call, beforeStart)
         return gate.current(app)
     }
@@ -103,8 +105,7 @@ object CallConsentCoordinator {
         val start = gate.requestStart(call.app, call.id, settings.rules, settings.selectedApps) ?: return
         try {
             val speakerConfirmed = beforeStart?.invoke(start) == true
-            androidx.core.content.ContextCompat.startForegroundService(context,
-                Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
+            val intent = Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
                     .putExtra(RecordingService.EXTRA_ID, start.id)
                     .putExtra(RecordingService.EXTRA_CALL_SESSION, start.id)
                     .putExtra(RecordingService.EXTRA_CALL_TYPE, start.app.callType.name)
@@ -112,9 +113,24 @@ object CallConsentCoordinator {
                     .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
                     .putExtra(RecordingService.EXTRA_SPEAKER_CONFIRMED, speakerConfirmed)
                     .putExtra(RecordingService.EXTRA_CALLER_LABEL, start.caller.label)
-                    .putExtra(RecordingService.EXTRA_MANUAL, false))
-        } catch (_: RuntimeException) {
-            gate.end(start.app)
+                    .putExtra(RecordingService.EXTRA_MANUAL, false)
+            check(CallAccessibilityService.startAutomatic(intent)) { "Call detection service is not connected" }
+            DetectionDiagnostics.record(DetectionEvent.START_REQUESTED, start.app)
+        } catch (failure: RuntimeException) {
+            val event = when {
+                android.os.Build.VERSION.SDK_INT >= 31 && failure is android.app.ForegroundServiceStartNotAllowedException -> DetectionEvent.FGS_START_BLOCKED
+                failure is SecurityException -> DetectionEvent.MICROPHONE_PERMISSION_BLOCKED
+                else -> DetectionEvent.START_FAILED
+            }
+            startFailed(context, start, event)
+        }
+    }
+
+    private fun startFailed(context: Context, start: CallRecordingGate.Session, event: DetectionEvent) {
+            DetectionDiagnostics.record(event, start.app)
+            // Keep the failed session skipped until the actual call ends; a heartbeat must
+            // not retry a forbidden start or post a new failure notification every second.
+            gate.skip(start.app)
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.consent_channel), NotificationManager.IMPORTANCE_HIGH))
             manager.notify(start.id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
@@ -122,7 +138,6 @@ object CallConsentCoordinator {
                 .setContentText(context.getString(R.string.record_start_failed_help))
                 .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, com.callscribe.app.MainActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
-        }
     }
 
     fun canStart(context: Context, app: CallApp, sessionId: String?): Boolean {

@@ -31,7 +31,8 @@ data class ShellCaptureStatus(
 }
 
 /** One connection per recording. Unbinding removes the service so it never survives the foreground owner. */
-class ShizukuRecorderClient(context: Context) {
+class ShizukuRecorderClient(context: Context) : ShellRecorderClient {
+    override val modeLabel = "Shizuku"
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, ShellRecorderService::class.java.name))
         .tag("callscribe-shell-recorder").version(1).daemon(false)
         .processNameSuffix("shell_recorder").debuggable(BuildConfig.DEBUG)
@@ -39,7 +40,7 @@ class ShizukuRecorderClient(context: Context) {
     @Volatile private var service: IShellRecorder? = null
     private val owner = Binder()
 
-    suspend fun bind() = withContext(Dispatchers.Main.immediate) {
+    override suspend fun bind() = withContext(Dispatchers.Main.immediate) {
         val bound = withTimeoutOrNull(6_000) {
             suspendCancellableCoroutine<Unit> { continuation ->
                 val next = object : ServiceConnection {
@@ -67,22 +68,22 @@ class ShizukuRecorderClient(context: Context) {
         check(bound == true) { "Shizuku recorder connection timed out" }
     }
 
-    suspend fun start(sources: List<Int>, output: File): ShellCaptureStatus = withContext(Dispatchers.IO) {
+    override suspend fun start(sources: List<Int>, output: File): ShellCaptureStatus = withContext(Dispatchers.IO) {
         output.parentFile?.mkdirs()
         ParcelFileDescriptor.open(output, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE or ParcelFileDescriptor.MODE_READ_WRITE).use { fd ->
             ShellCaptureStatus.from(checkNotNull(service) { "Shizuku recorder disconnected" }.start(sources.toIntArray(), fd, 48_000, owner))
         }
     }
 
-    suspend fun status(): ShellCaptureStatus = withContext(Dispatchers.IO) {
+    override suspend fun status(): ShellCaptureStatus = withContext(Dispatchers.IO) {
         ShellCaptureStatus.from(checkNotNull(service) { "Shizuku recorder disconnected" }.status)
     }
 
-    suspend fun stop(): ShellCaptureStatus? = withContext(Dispatchers.IO) {
+    override suspend fun stop(): ShellCaptureStatus? = withContext(Dispatchers.IO) {
         runCatching { service?.stop()?.let(ShellCaptureStatus::from) }.getOrNull()
     }
 
-    suspend fun close() {
+    override suspend fun close() {
         stop()
         withContext(Dispatchers.Main.immediate) {
             connection?.let { runCatching { Shizuku.unbindUserService(args, it, true) } }

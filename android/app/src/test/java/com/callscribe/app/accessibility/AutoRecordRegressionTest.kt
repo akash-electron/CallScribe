@@ -1,0 +1,108 @@
+package com.callscribe.app.accessibility
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.CallRecordingGate
+import com.callscribe.app.core.CallScreenDetection
+import com.callscribe.app.core.CallScreenNode
+import com.callscribe.app.core.CallerIdentity
+import com.callscribe.app.core.ShizukuStatus
+import com.callscribe.app.data.AppSettings
+import com.callscribe.app.data.SecureStorage
+import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.ui.readOnboardingStatus
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.Before
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class AutoRecordRegressionTest {
+    private val context: Context get() = org.robolectric.RuntimeEnvironment.getApplication()
+
+    @Before fun useIsolatedTestSettings() {
+        // Robolectric has no Android Keystore. Substitute only at the encrypted storage boundary.
+        val field = SecureStorage::class.java.getDeclaredField("preferences").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val preferences = field.get(null) as MutableMap<String, android.content.SharedPreferences>
+        for (name in listOf("settings", "detection-diagnostics")) {
+            preferences[name] = context.getSharedPreferences("regression-$name", Context.MODE_PRIVATE)
+        }
+    }
+
+    @Test fun enabledButUnboundServiceMustNotCompleteSetup() {
+        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ComponentName(context, CallAccessibilityService::class.java).flattenToString())
+        assertFalse(readOnboardingStatus(context, AppSettings(context), ShizukuStatus.NOT_INSTALLED).callDetection)
+    }
+
+    @Test fun automaticStartCannotUseAReceiverOrApplicationContextWhenAccessibilityIsDisconnected() {
+        CallConsentCoordinator.observe(context, CallApp.WHATSAPP, CallerIdentity(), connected = true)
+        assertNull(shadowOf(context as android.app.Application).nextStartedService)
+        CallConsentCoordinator.endAll(context)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun whatsAppCommunicationModeStartsImmediatelyWithoutDetectedCallScreen() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.mode = AudioManager.MODE_NORMAL
+        val controller = Robolectric.buildService(CallAccessibilityService::class.java).create()
+        val service = controller.get()
+        val application = shadowOf(context as android.app.Application)
+        val gate = ReflectionHelpers.getField<CallRecordingGate>(CallConsentCoordinator, "gate")
+        val root = AccessibilityNodeInfo.obtain().apply {
+            packageName = "com.whatsapp"
+            text = "Connecting"
+        }
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        try {
+            shadowOf(service).setRootInActiveWindow(root)
+            assertNull(CallScreenDetection.detect("com.whatsapp", listOf(CallScreenNode(text = "Connecting"))))
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertNull(application.nextStartedService)
+            assertNull(gate.current(CallApp.WHATSAPP))
+
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            val modeStartedAt = SystemClock.elapsedRealtime()
+            service.onAccessibilityEvent(event)
+
+            val start = application.nextStartedService
+            assertNotNull(start)
+            assertEquals(RecordingService::class.java.name, start.component?.className)
+            assertEquals(RecordingService.ACTION_START, start.action)
+            assertEquals(CallApp.WHATSAPP.name, start.getStringExtra(RecordingService.EXTRA_CALL_APP))
+            assertFalse(start.getBooleanExtra(RecordingService.EXTRA_MANUAL, true))
+            assertEquals(modeStartedAt, gate.current(CallApp.WHATSAPP)?.createdAt)
+            assertTrue(CallConsentCoordinator.canStart(service, CallApp.WHATSAPP,
+                start.getStringExtra(RecordingService.EXTRA_CALL_SESSION)))
+
+            // Minimising while the mode stays active must retain this recording session.
+            shadowOf(service).setRootInActiveWindow(null)
+            service.onAccessibilityEvent(event)
+            assertNull(application.nextStartedService)
+            assertEquals(start.getStringExtra(RecordingService.EXTRA_CALL_SESSION), gate.current(CallApp.WHATSAPP)?.id)
+
+            audio.mode = AudioManager.MODE_NORMAL
+            service.onAccessibilityEvent(event)
+            assertNull(gate.current(CallApp.WHATSAPP))
+        } finally {
+            controller.destroy()
+            CallConsentCoordinator.endAll(context)
+            event.recycle()
+        }
+    }
+}

@@ -10,5 +10,7 @@ class CallScribeApplication : Application() {
         if (android.os.Process.myUid() != applicationInfo.uid) return
         PrivacyMaintenance.cleanTemporaryAudio(this, startup = true)
         PrivacyMaintenance.schedule(this)
+        com.callscribe.app.accessibility.DetectionDiagnostics.initialize(this)
+        com.callscribe.app.selfadb.SelfAdbController.initialize(this)
     }
 }

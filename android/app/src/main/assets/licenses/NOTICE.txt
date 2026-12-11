@@ -1,0 +1,23 @@
+CallScribe built-in call audio
+
+Conscrypt Android 2.10.0: Copyright The Android Open Source Project and the
+Conscrypt Authors. Apache License 2.0. Includes BoringSSL; see the NOTICE and
+licence information in the Conscrypt distribution.
+https://github.com/google/conscrypt
+
+SPAKE2 protocol/constants: Copyright 2016 The BoringSSL Authors.
+CallScribe supplies a Kotlin implementation, adapted to EdDSA-Java arithmetic.
+Licensed under Apache License 2.0; see Apache-2.0.txt.
+https://github.com/google/boringssl/blob/main/crypto/curve25519/spake25519.cc
+
+ADB wire and pairing protocol: Copyright 2020 The Android Open Source Project.
+Licensed under Apache License 2.0; see Apache-2.0.txt.
+https://android.googlesource.com/platform/packages/modules/adb/
+
+EdDSA-Java 0.3.0 by str4d and contributors: CC0 1.0 Universal.
+To the extent possible under law, the person who associated CC0 with EdDSA-Java
+has waived all copyright and related or neighboring rights to EdDSA-Java.
+See CC0-1.0.txt.
+https://github.com/str4d/ed25519-java/tree/v0.3.0
+
+No libadb-android, spake2-java, GPL or LGPL dependency is included in this path.

@@ -98,6 +98,7 @@ fun HomeScreen(
     }) { padding ->
         AppList(padding, spacing = 0.dp) {
             if (!callsOnly) item { RecordingStatusCard(isRecording, activeCall, elapsed, onRecord, onStop, onDiscard, detectedApps, levels) }
+            if (!callsOnly) item { Column(Modifier.padding(top = AppSpacing.medium)) { DetectionHealthRow() } }
             item {
                 Column(Modifier.padding(top = if (callsOnly) AppSpacing.small else AppSpacing.large, bottom = AppSpacing.small)) {
                     if (callsOnly) Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)

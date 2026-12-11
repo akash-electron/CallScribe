@@ -84,12 +84,13 @@ internal data class AudioTestUiState(
     val micGranted: Boolean = true, val recording: Boolean = false,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
     val recommendation: AudioTestRecommendation = AudioTestRecommendation.KeepTesting,
-    val pendingSource: Int? = null, val playingSource: Int? = null, val playbackErrors: Map<Int, String> = emptyMap()
+    val pendingSource: Int? = null, val playingSource: Int? = null, val playbackErrors: Map<Int, String> = emptyMap(),
+    val builtInConnected: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: () -> Unit) {
+fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: () -> Unit, onBetterAudioSetup: () -> Unit = {}) {
     val context = LocalContext.current
     val playError = stringResource(R.string.test_play_error)
     val startError = stringResource(R.string.test_start_error)
@@ -99,6 +100,8 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
     val sources = normalSources + ShizukuSources.all
     val shizuku = rememberShizukuController()
     val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
+    val builtInStatus by com.callscribe.app.selfadb.SelfAdbController.status.collectAsStateWithLifecycle()
+    val effectiveShellStatus = if (settings.selfAdbEnabled && builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED) ShizukuStatus.READY else shizukuStatus
     var callType by rememberSaveable { mutableStateOf(settings.testCallType) }
     val samples by AudioTestSession.samples.collectAsStateWithLifecycle()
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
@@ -112,7 +115,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
     var playbackErrors by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micGranted = it }
     val recording = pendingSource != null || samples.values.any { it.result.outcome == AudioTestOutcome.RECORDING }
-    val availableSources = normalSources + ShizukuSources.all.filter { shizukuStatus == ShizukuStatus.READY && ShizukuSources.supported(it, android.os.Build.VERSION.SDK_INT) }
+    val availableSources = normalSources + ShizukuSources.all.filter { effectiveShellStatus == ShizukuStatus.READY && ShizukuSources.supported(it, android.os.Build.VERSION.SDK_INT) }
     val reviewedSources = (availableSources + samples.values.filter { it.result.outcome == AudioTestOutcome.OTHER_SIDE_AUDIBLE }.map { it.result.source }).distinct()
     val recommendation = AudioTestDecision.recommend(reviewedSources, samples.values.map { it.result }, selectedSource)
 
@@ -207,7 +210,9 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
     }
 
     TestAudioPage(AudioTestUiState(sources, callType, samples, connected, selectedSource, speakerOffConfirmed, micGranted,
-        recording, shizukuStatus, recommendation, pendingSource, playingSource, playbackErrors), onBack, onShizukuSetup,
+        recording, effectiveShellStatus, recommendation, pendingSource, playingSource, playbackErrors,
+        builtInConnected = builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED), onBack, onShizukuSetup,
+        onBetterAudioSetup = onBetterAudioSetup,
         onCallType = { type ->
             stopPlayback(); AudioTestSession.selectCallType(type); callType = type; settings.testCallType = type
             selectedSource = settings.preferredSource(type); playbackErrors = emptyMap()
@@ -238,7 +243,8 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
 internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onShizukuSetup: () -> Unit = {},
                            onCallType: (CallType) -> Unit = {}, onDetection: () -> Unit = {}, onMicrophone: () -> Unit = {},
                            onSpeakerOff: () -> Unit = {}, onEnableSpeaker: () -> Unit = {}, onRecord: (Int) -> Unit = {},
-                           onPlay: (Int) -> Unit = {}, onMark: (Int, Boolean) -> Unit = { _, _ -> }, onSelect: (Int) -> Unit = {}) = with(state) {
+                            onPlay: (Int) -> Unit = {}, onMark: (Int, Boolean) -> Unit = { _, _ -> }, onSelect: (Int) -> Unit = {},
+                            onBetterAudioSetup: () -> Unit = {}) = with(state) {
     Scaffold(topBar = {
         AppBar(stringResource(R.string.test_audio), onBack)
     }) { padding ->
@@ -266,7 +272,8 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onS
                                 Text(callTypeLabel(type), Modifier.padding(start = 8.dp))
                             }
                         }
-                        Text(shizukuLabel(shizukuStatus), style = MaterialTheme.typography.bodyMedium)
+                         Text(if (builtInConnected) stringResource(R.string.adb_connected) else shizukuLabel(shizukuStatus), style = MaterialTheme.typography.bodyMedium)
+                         TextButton(onClick = onBetterAudioSetup, enabled = !recording) { Text(stringResource(R.string.better_call_audio)) }
                         TextButton(onClick = onShizukuSetup, enabled = !recording) { Text(stringResource(R.string.test_shizuku_setup)) }
                     }
                 }

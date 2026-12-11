@@ -87,6 +87,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_SHIZUKU, false)
         set(value) = prefs.edit().putBoolean(KEY_SHIZUKU, value).apply()
 
+    var selfAdbEnabled: Boolean
+        get() = prefs.getBoolean("selfAdbEnabled", true)
+        set(value) = prefs.edit().putBoolean("selfAdbEnabled", value).apply()
+
     var testCallType: CallType
         get() = CallType.fromName(prefs.getString(KEY_TEST_CALL_TYPE, null))
         set(value) = prefs.edit().putString(KEY_TEST_CALL_TYPE, value.name).apply()
@@ -103,7 +107,12 @@ class AppSettings(context: Context) {
 
     fun saveSpeakerFreeSource(source: Int, type: CallType) {
         val editor = prefs.edit().putInt("preferredSource.${type.name}", source).putBoolean(KEY_SPEAKER, false)
-        if (ShizukuSources.isShizuku(source)) editor.putBoolean(KEY_SHIZUKU, true)
+        if (ShizukuSources.isShizuku(source)) {
+            // A source is shared by both shell transports. Selecting it while built-in
+            // audio is active must not silently enable the optional third-party mode.
+            if (com.callscribe.app.selfadb.SelfAdbController.status.value.state != com.callscribe.app.selfadb.SelfAdbState.CONNECTED)
+                editor.putBoolean(KEY_SHIZUKU, true)
+        }
         else editor.putInt("normalSource.${type.name}", source)
         editor.apply()
     }

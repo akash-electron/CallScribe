@@ -19,7 +19,7 @@ public final class ShellAudioContext extends ContextWrapper {
     private ShellAudioContext(Context base) { super(base); }
 
     public static ShellAudioContext create() throws Exception {
-        if (Process.myUid() != 2000) throw new SecurityException("Start Shizuku with ADB / Wireless debugging (shell uid 2000)");
+        if (Process.myUid() != 2000) throw new SecurityException("Call audio requires ADB shell uid 2000");
         Class<?> threadClass = Class.forName("android.app.ActivityThread");
         Object thread = threadClass.getMethod("currentActivityThread").invoke(null);
         if (thread == null) thread = threadClass.getMethod("systemMain").invoke(null);

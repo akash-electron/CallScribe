@@ -2,7 +2,7 @@ package com.callscribe.app.core
 
 enum class SetupItemId {
     MICROPHONE, PHONE_STATE, NOTIFICATIONS, CALL_DETECTION, BATTERY,
-    CALLER_ID, CONTACTS, AUTOSTART, SHIZUKU, DESKTOP
+    CALLER_ID, CONTACTS, AUTOSTART, SELF_ADB, SHIZUKU, DESKTOP
 }
 
 enum class SetupChip { GRANTED, NEEDED, OPTIONAL, DONE }
@@ -28,7 +28,8 @@ data class OnboardingStatus(
     val contacts: Boolean = false,
     val autostartConfirmed: Boolean = false,
     val shizuku: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
-    val paired: Boolean = false
+    val paired: Boolean = false,
+    val selfAdbReady: Boolean = false
 ) {
     val items: List<SetupItem> get() = buildList {
         add(SetupItem(SetupItemId.MICROPHONE, true, microphone))
@@ -39,6 +40,7 @@ data class OnboardingStatus(
         add(SetupItem(SetupItemId.CALLER_ID, false, callerId))
         add(SetupItem(SetupItemId.CONTACTS, false, contacts))
         add(SetupItem(SetupItemId.AUTOSTART, false, autostartConfirmed))
+        if (sdk >= 30) add(SetupItem(SetupItemId.SELF_ADB, false, selfAdbReady))
         add(SetupItem(SetupItemId.SHIZUKU, false, shizuku == ShizukuStatus.READY))
         add(SetupItem(SetupItemId.DESKTOP, false, paired))
     }

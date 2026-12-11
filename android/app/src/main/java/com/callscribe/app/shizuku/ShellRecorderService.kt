@@ -28,7 +28,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
         startError = null
         if (Process.myUid() != 2000 || sampleRate !in listOf(44_100, 48_000) || sources.isEmpty() || sources.any { !ShizukuSources.isShizuku(it) }) {
             output.close()
-            startError = "Invalid shell recording configuration; start Shizuku via ADB"
+            startError = "Invalid shell recording configuration; connect built-in or advanced call audio"
             return status()
         }
         try {
@@ -37,7 +37,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
             }
         } catch (failure: Exception) {
             output.close()
-            startError = "Shizuku audio source is unavailable. Check Shizuku permission and try another source."
+            startError = "Shell audio source is unavailable. Check call audio connection and try another source."
             return status()
         }
         this.owner = owner
@@ -68,7 +68,7 @@ class ShellRecorderService : IShellRecorder.Stub() {
                 }
             } finally { Binder.restoreCallingIdentity(identity) }
         } catch (failure: Exception) {
-            startError = "Shizuku audio source is unavailable. Check Shizuku permission and try another source."
+            startError = "Shell audio source is unavailable. Check call audio connection and try another source."
         }
         capture?.stop()
         capture = null

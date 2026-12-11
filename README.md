@@ -86,11 +86,35 @@ Connect your Android phone**, then **Scan pairing QR** on the phone. Or copy the
 desktop HTTPS address, access token and certificate fingerprint into the phone;
 there is no fixed computer address or port to type. Pairing is optional for local recording.
 
-The onboarding includes the optional **Shizuku** guide for recording with speaker
-off. It needs no root; restart Shizuku after each phone reboot. Use **Test audio
-sources** during a call with consent to check your phone. Some Android versions
-and calling apps block the other side; the app cannot override those restrictions.
+**Android audio modes:**
+
+- **Better call audio (built-in)** is recommended on Android 11+. It needs Wi-Fi
+  and the phone's own Wireless debugging, with no root or third-party app. Open
+  the row in Settings or Setup, tap **Start pairing**, open **Developer options →
+  Wireless debugging → Pair device with pairing code**, and enter the six digits
+  in CallScribe's **Enter pairing code** notification reply while that Settings
+  screen stays open. The app discovers the ports itself. Status shows **Connected**,
+  **Needs Wi-Fi** or **Needs re-pair**. After reboot/unlock or a Wi-Fi change, it
+  tries reconnecting when Wireless debugging is available.
+- **Shizuku — Advanced (optional)** remains available for existing users and older
+  Android versions. It needs a separate Shizuku app/server and must be restarted
+  after a reboot.
+- **Microphone with accessibility** is the zero-pairing fallback. Auto-speaker is
+  a separate opt-in; nearby people can hear the call when it is on.
+
+Use **Test audio sources** during a call with consent to check both sides.
+Android and calling-app audio policies still apply, including in shell mode.
 Reopen setup or change the app language in **Settings**.
+
+**Missed automatic recording:** Home shows **Detection: Active / Off** and the
+reason. Setup requires a connected accessibility service, not just an enabled
+switch. For Android 13+ sideload restrictions, open **App info → ⋮ → Allow restricted
+settings**, then enable CallScribe in Accessibility again after an install/update.
+On **vivo/iQOO**, allow **Autostart**, **High background power consumption** /
+background activity, and lock CallScribe in Recents. Enable optional call-notification
+access for calls answered or minimised outside WhatsApp. Share only the exported
+**Settings → Diagnostics → Detection log** when reporting missed detection: its last
+200 events contain no audio, contact names/numbers or notification contents.
 
 For help, choose **Settings → Copy diagnostics** on either device. The report
 includes app/OS versions, generic device roles and permission/component status.
@@ -144,10 +168,20 @@ Mac/Linux पर नोट्स होम के `CallNotes` और Windows प
 बैटरी / autostart निर्देश मानें। दोनों डिवाइस एक Wi-Fi पर रखें। डेस्कटॉप की सेटिंग्स
 में पेयरिंग QR दिखाएँ और फ़ोन से स्कैन करें। या डेस्कटॉप का HTTPS पता, टोकन और
 सर्टिफ़िकेट फ़िंगरप्रिंट कॉपी करें। किसी तय कंप्यूटर या पोर्ट की ज़रूरत नहीं।
-Shizuku वैकल्पिक है; सेटअप गाइड ऐप में है और हर रीबूट के बाद इसे फिर चालू करना
-पड़ता है। सहमति वाली कॉल में ऑडियो स्रोत टेस्ट करें। कुछ फ़ोन दोनों तरफ़ की आवाज़
-रिकॉर्ड करने की अनुमति नहीं देते। मदद के लिए **सेटिंग्स → डायग्नोस्टिक्स कॉपी करें**
-चुनें; इसमें निजी कॉल जानकारी या टोकन शामिल नहीं होते।
+Android 11+ पर **बेहतर कॉल ऑडियो (ऐप में)** सुझाया गया है। वाई-फ़ाई पर **पेयरिंग
+शुरू करें** दबाएँ, **Developer options → Wireless debugging → Pair device with pairing
+code** खोलें और स्क्रीन खुली रखकर CallScribe नोटिफिकेशन में छह अंकों से जवाब दें।
+अलग ऐप या रूट नहीं चाहिए। कनेक्ट / वाई-फ़ाई चाहिए / दोबारा पेयर करें स्थिति दिखेगी।
+रीबूट के बाद एक बार अनलॉक करने पर उपलब्ध Wireless debugging से दोबारा कनेक्ट करने
+की कोशिश होती है। Shizuku advanced वैकल्पिक तरीका है। पेयरिंग के बिना Accessibility
+के साथ माइक्रोफ़ोन इस्तेमाल होगा; ऑटो-स्पीकर अलग से चालू करें, आस-पास के लोग सुन सकते हैं।
+सहमति वाली कॉल में ऑडियो स्रोत टेस्ट करें; फ़ोन की ऑडियो पाबंदियाँ लागू रहती हैं।
+
+होम पर कॉल पहचान की सक्रिय / बंद स्थिति और कारण देखें। Android 13+ पर **App info →
+⋮ → Allow restricted settings** के बाद Accessibility चालू करें; अपडेट के बाद फिर जाँचें।
+vivo/iQOO में Autostart, High background power consumption और Recents में ऐप लॉक करें।
+**सेटिंग्स → डायग्नोस्टिक्स → कॉल पहचान लॉग** के पिछले 200 इवेंट एक्सपोर्ट कर सकते हैं;
+इसमें निजी कॉल जानकारी, ऑडियो या नोटिफिकेशन टेक्स्ट नहीं होता।
 
 Each release includes `SHA256SUMS.txt`. On macOS run `shasum -a 256 -c SHA256SUMS.txt`
 after downloading the assets to one folder; on Linux use `sha256sum -c SHA256SUMS.txt`.

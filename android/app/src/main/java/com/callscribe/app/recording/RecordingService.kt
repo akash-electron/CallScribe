@@ -16,6 +16,8 @@ import androidx.core.app.NotificationCompat
 import com.callscribe.app.MainActivity
 import com.callscribe.app.R
 import com.callscribe.app.accessibility.CallConsentCoordinator
+import com.callscribe.app.accessibility.DetectionDiagnostics
+import com.callscribe.app.accessibility.DetectionEvent
 import com.callscribe.app.core.AudioSources
 import com.callscribe.app.core.ActiveCall
 import com.callscribe.app.core.CallType
@@ -30,6 +32,10 @@ import com.callscribe.app.core.CallApp
 import com.callscribe.app.shizuku.ShellCaptureStatus
 import com.callscribe.app.shizuku.ShizukuController
 import com.callscribe.app.shizuku.ShizukuRecorderClient
+import com.callscribe.app.shizuku.ShellRecorderClient
+import com.callscribe.app.selfadb.SelfAdbController
+import com.callscribe.app.selfadb.SelfAdbState
+import com.callscribe.app.selfadb.SelfAdbRecorderClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +61,7 @@ class RecordingService : Service() {
     private var rulesObserver: AutoCloseable? = null
     private var callIntent: Intent? = null
     private var recorder: AudioCaptureRecorder? = null
-    private var shellRecorder: ShizukuRecorderClient? = null
+    private var shellRecorder: ShellRecorderClient? = null
     private var activeRecording: Recording? = null
     private var startedAt = 0L
     private var autoSpeaker = false
@@ -100,7 +106,7 @@ class RecordingService : Service() {
         }
         if (intent?.action == ACTION_START_AUDIO_TEST) {
             if (testSource != null || captureJob?.isActive == true) return START_NOT_STICKY
-            showForegroundNotification()
+            if (!showForegroundNotification()) return START_NOT_STICKY
             captureJob = scope.launch { operations.withLock { startAudioTest(intent) } }
             return START_NOT_STICKY
         }
@@ -139,7 +145,7 @@ class RecordingService : Service() {
         }
 
         mutableRecording.value = true
-        showForegroundNotification()
+        if (!showForegroundNotification()) return START_NOT_STICKY
         captureJob = scope.launch { operations.withLock { startCallRecording(intent) } }
         return START_STICKY
     }
@@ -163,29 +169,35 @@ class RecordingService : Service() {
         startedAt = System.currentTimeMillis()
         mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.callerLabel, SystemClock.elapsedRealtime())
 
-        showForegroundNotification()
+        if (!showForegroundNotification()) { releaseCapture(); return }
         if (autoSpeaker && !speakerConfirmed) enableSpeakerFallback()
 
         val status = ShizukuController.status(this)
         val savedSource = settings.savedSource(type)
-        if (ShizukuRecordingDecision.useShizuku(settings.shizukuEnabled, status, savedSource)) {
-            val client = ShizukuRecorderClient(this)
+        val builtIn = settings.selfAdbEnabled && SelfAdbController.status.value.state == SelfAdbState.CONNECTED
+        val candidates = buildList<ShellRecorderClient> {
+            if (builtIn) add(SelfAdbRecorderClient())
+            if (ShizukuRecordingDecision.useShizuku(settings.shizukuEnabled, status, savedSource)) add(ShizukuRecorderClient(this@RecordingService))
+        }
+        for (client in candidates) {
             shellRecorder = client
             try {
                 client.bind()
                 if (!authorized(intent)) { releaseCapture(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
                 val shell = client.start(ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT), output)
                 if (shell.started && shell.running && shell.error == null) {
+                    DetectionDiagnostics.record(DetectionEvent.RECORDING_STARTED)
                     updateShellMetadata(shell)
                     monitorShell(client, output, type)
                     return
                 }
                 fallbackNote(shell.error ?: "Shizuku could not start an audio source")
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { fallbackNote(getString(com.callscribe.app.R.string.shizuku_capture_error)) }
+            catch (_: Exception) { fallbackNote(getString(if (client is SelfAdbRecorderClient) R.string.adb_capture_error else R.string.shizuku_capture_error)) }
             client.close()
             shellRecorder = null
-        } else if (settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
+        }
+        if (candidates.isEmpty() && settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
             fallbackNote(status.label)
         }
         startNormal(output, type)
@@ -199,13 +211,13 @@ class RecordingService : Service() {
     private fun updateShellMetadata(status: ShellCaptureStatus) {
         activeRecording = activeRecording?.copy(
             source = status.source, peakLevel = status.peak, themPeakLevel = status.themPeak,
-            captureNote = if (status.source == ShizukuSources.VOICE_CALL) "Shizuku shell capture · combined call audio"
-                else "Shizuku shell capture · stereo: left = You, right = Them"
+            captureNote = if (status.source == ShizukuSources.VOICE_CALL) "${shellRecorder?.modeLabel} · combined call audio"
+                else "${shellRecorder?.modeLabel} · stereo: left = You, right = Them"
         )
         activeRecording?.let(store::save)
     }
 
-    private fun monitorShell(client: ShizukuRecorderClient, output: File, type: CallType) {
+    private fun monitorShell(client: ShellRecorderClient, output: File, type: CallType) {
         testJob = scope.launch {
             while (shellRecorder === client && activeRecording != null) {
                 delay(500)
@@ -219,9 +231,9 @@ class RecordingService : Service() {
                     if (shellRecorder !== client) return@withLock
                     status?.let(::updateShellMetadata)
                     val reason = when {
-                        failed -> status?.error ?: "Shizuku disconnected during recording"
-                        status?.remoteMeterAvailable == false -> "Shizuku VOICE_CALL had no independent downlink meter, so the other side could not be verified"
-                        else -> "Shizuku other-side stream was silent during the first 5 seconds"
+                        failed -> status?.error ?: "${client.modeLabel} disconnected during recording"
+                        status?.remoteMeterAvailable == false -> "${client.modeLabel} VOICE_CALL had no independent downlink meter, so the other side could not be verified"
+                        else -> "${client.modeLabel} other-side stream was silent during the first 5 seconds"
                     }
                     // Preserve the shell portion; the normal recorder may use a different AAC format.
                     val stopped = client.stop()
@@ -262,6 +274,7 @@ class RecordingService : Service() {
             val capture = AudioCaptureRecorder(output, source)
             recorder = capture
             if (withContext(Dispatchers.IO) { capture.start() }) {
+                DetectionDiagnostics.record(DetectionEvent.RECORDING_STARTED)
                 activeRecording = activeRecording?.copy(source = source, captureNote = "Normal accessibility-assisted audio capture", peakLevel = 0, themPeakLevel = 0)
                 activeRecording?.let(store::save)
                 meterJob?.cancel()
@@ -284,13 +297,25 @@ class RecordingService : Service() {
         stopSelf()
     }
 
-    private fun showForegroundNotification() {
+    private fun showForegroundNotification(): Boolean {
         val notification = buildNotification()
+        try {
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        } catch (failure: RuntimeException) {
+            DetectionDiagnostics.record(when {
+                Build.VERSION.SDK_INT >= 31 && failure is android.app.ForegroundServiceStartNotAllowedException -> DetectionEvent.FGS_START_BLOCKED
+                failure is SecurityException -> DetectionEvent.MICROPHONE_PERMISSION_BLOCKED
+                else -> DetectionEvent.START_FAILED
+            })
+            mutableRecording.value = false
+            stopSelf()
+            return false
+        }
+        return true
     }
 
     private suspend fun startAudioTest(intent: Intent) {
@@ -314,13 +339,14 @@ class RecordingService : Service() {
         testSource = source
         val output = File(cacheDir, "audio-test-$source-${UUID.randomUUID()}.m4a")
         AudioTestSession.start(source, output.absolutePath)
-        showForegroundNotification()
+        if (!showForegroundNotification()) { releaseCapture(); return }
         mutableRecording.value = true
         var shellStatus: ShellCaptureStatus? = null
         try {
             if (ShizukuSources.isShizuku(source)) {
-                check(ShizukuRecordingDecision.useShizuku(true, ShizukuController.status(this))) { "Shizuku is not ready. Complete Shizuku setup and grant permission." }
-                val client = ShizukuRecorderClient(this)
+                val builtIn = settings.selfAdbEnabled && SelfAdbController.status.value.state == SelfAdbState.CONNECTED
+                check(builtIn || ShizukuRecordingDecision.useShizuku(true, ShizukuController.status(this))) { "Call audio is not connected. Complete built-in or advanced setup." }
+                val client: ShellRecorderClient = if (builtIn) SelfAdbRecorderClient() else ShizukuRecorderClient(this)
                 shellRecorder = client
                 client.bind()
                 shellStatus = client.start(listOf(source), output)

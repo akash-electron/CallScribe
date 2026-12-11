@@ -74,6 +74,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.callscribe.app.accessibility.DetectionDiagnostics
 import com.callscribe.app.R
 import com.callscribe.app.core.OnboardingStatus
 import com.callscribe.app.core.PermissionDestination
@@ -97,6 +99,8 @@ fun rememberOnboardingStatus(
     onGranted: (SetupItemId) -> Unit
 ): OnboardingStatus {
     val context = LocalContext.current
+    val detectionHealth by DetectionDiagnostics.health.collectAsStateWithLifecycle()
+    val builtInStatus by com.callscribe.app.selfadb.SelfAdbController.status.collectAsStateWithLifecycle()
     var status by remember(settings) { mutableStateOf(readOnboardingStatus(context, settings, shizuku)) }
     val notify by rememberUpdatedState(onGranted)
     val refresh by rememberUpdatedState {
@@ -105,7 +109,7 @@ fun rememberOnboardingStatus(
         status = next
         newlyGranted.forEach(notify)
     }
-    LaunchedEffect(shizuku, refreshKey) { refresh() }
+    LaunchedEffect(shizuku, refreshKey, detectionHealth, builtInStatus) { refresh() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
     DisposableEffect(context, settings) {
         val handler = Handler(Looper.getMainLooper())
@@ -141,6 +145,7 @@ fun setupItemTitle(id: SetupItemId): Int = when (id) {
     SetupItemId.CALLER_ID -> R.string.setup_caller_id
     SetupItemId.CONTACTS -> R.string.setup_contacts
     SetupItemId.AUTOSTART -> R.string.setup_autostart
+    SetupItemId.SELF_ADB -> R.string.better_call_audio
     SetupItemId.SHIZUKU -> R.string.setup_shizuku
     SetupItemId.DESKTOP -> R.string.setup_desktop
 }
@@ -160,10 +165,11 @@ fun LazyListScope.setupChecklist(
     shizuku: ShizukuController,
     onRefresh: () -> Unit,
     onShizukuGuide: () -> Unit,
-    onDesktop: () -> Unit
+    onDesktop: () -> Unit,
+    onSelfAdbGuide: () -> Unit = {}
 ) {
     setupChecklistGroups(status) { item ->
-        SetupChecklistCard(item, status, settings, shizuku, onRefresh, onShizukuGuide, onDesktop)
+        SetupChecklistCard(item, status, settings, shizuku, onRefresh, onShizukuGuide, onDesktop, onSelfAdbGuide)
     }
 }
 
@@ -186,7 +192,7 @@ internal fun LazyListScope.setupChecklistGroups(status: OnboardingStatus, row: @
             SectionTitle(stringResource(R.string.setup_optional))
             GroupCard {
                 // Keep every optional status and action; the two common choices lead the group.
-                val order = listOf(SetupItemId.CONTACTS, SetupItemId.SHIZUKU)
+                val order = listOf(SetupItemId.SELF_ADB, SetupItemId.CONTACTS, SetupItemId.SHIZUKU)
                 order.mapNotNull { id -> status.items.find { it.id == id } }.forEachIndexed { index, item ->
                     if (index > 0) GroupDivider()
                     androidx.compose.runtime.key(item.id) {
@@ -217,7 +223,8 @@ private fun SetupChecklistCard(
     shizuku: ShizukuController,
     onRefresh: () -> Unit,
     onShizukuGuide: () -> Unit,
-    onDesktop: () -> Unit
+    onDesktop: () -> Unit,
+    onSelfAdbGuide: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -269,6 +276,7 @@ private fun SetupChecklistCard(
         item.id == SetupItemId.BATTERY -> R.string.setup_hint_battery
         item.id == SetupItemId.AUTOSTART -> autostartHint()
         item.id == SetupItemId.DESKTOP -> R.string.setup_hint_pairing
+        item.id == SetupItemId.SELF_ADB -> R.string.adb_step2_help
         else -> when (status.shizuku) {
             ShizukuStatus.NOT_INSTALLED -> R.string.setup_hint_shizuku_install
             ShizukuStatus.NOT_RUNNING -> R.string.setup_hint_shizuku_start
@@ -317,6 +325,7 @@ private fun SetupChecklistCard(
                         item.id == SetupItemId.BATTERY -> requestUnrestrictedBattery(navigationContext)
                         item.id == SetupItemId.AUTOSTART -> { awaitingAutostart = openAutostartSettings(navigationContext) }
                         item.id == SetupItemId.DESKTOP -> onDesktop()
+                        item.id == SetupItemId.SELF_ADB -> onSelfAdbGuide()
                         item.id == SetupItemId.SHIZUKU -> when (status.shizuku) {
                             ShizukuStatus.NOT_INSTALLED -> onShizukuGuide()
                             ShizukuStatus.PERMISSION_NEEDED -> {
@@ -347,7 +356,7 @@ internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
             SetupItemId.BATTERY -> AppIcons.Battery
             SetupItemId.CONTACTS -> AppIcons.Contacts
             SetupItemId.AUTOSTART -> AppIcons.Power
-            SetupItemId.SHIZUKU -> AppIcons.GraphicEq
+            SetupItemId.SHIZUKU, SetupItemId.SELF_ADB -> AppIcons.GraphicEq
             SetupItemId.DESKTOP -> AppIcons.Desktop
         })
         Column(Modifier.weight(1f)) {
@@ -365,7 +374,7 @@ internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
         } else {
             val label = stringResource(when (item.id) {
                 SetupItemId.CALL_DETECTION -> R.string.turn_on
-                SetupItemId.SHIZUKU, SetupItemId.DESKTOP, SetupItemId.AUTOSTART -> R.string.set_up
+                SetupItemId.SHIZUKU, SetupItemId.SELF_ADB, SetupItemId.DESKTOP, SetupItemId.AUTOSTART -> R.string.set_up
                 else -> R.string.allow
             })
             ActionPill(label, onAction, outlined = !item.required,
@@ -383,6 +392,7 @@ private fun setupItemReason(id: SetupItemId): Int = when (id) {
     SetupItemId.CALLER_ID -> R.string.setup_why_caller
     SetupItemId.CONTACTS -> R.string.setup_why_contacts
     SetupItemId.AUTOSTART -> R.string.setup_why_autostart
+    SetupItemId.SELF_ADB -> R.string.setup_self_adb_reason
     SetupItemId.SHIZUKU -> R.string.setup_why_shizuku
     SetupItemId.DESKTOP -> R.string.setup_why_desktop
 }

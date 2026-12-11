@@ -31,7 +31,7 @@ class OnboardingStatusTest {
     }
 
     @Test fun optionalItemsRemainOptionalAndNeverBlockContinue() {
-        assertEquals(setOf(SetupItemId.CALLER_ID, SetupItemId.CONTACTS, SetupItemId.AUTOSTART, SetupItemId.SHIZUKU, SetupItemId.DESKTOP),
+        assertEquals(setOf(SetupItemId.CALLER_ID, SetupItemId.CONTACTS, SetupItemId.AUTOSTART, SetupItemId.SELF_ADB, SetupItemId.SHIZUKU, SetupItemId.DESKTOP),
             requiredReady.items.filter { !it.required }.map { it.id }.toSet())
         assertTrue(requiredReady.items.filter { !it.required }.all { !it.granted && it.chip == SetupChip.OPTIONAL })
         assertTrue(requiredReady.canContinue)

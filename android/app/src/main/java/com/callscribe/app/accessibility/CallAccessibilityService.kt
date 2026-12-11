@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.CallScreenDetection
 import com.callscribe.app.core.CallScreenNode
+import com.callscribe.app.core.CallSignals
 import com.callscribe.app.core.DetectedCall
 import com.callscribe.app.core.SpeakerDecision
 import com.callscribe.app.core.SpeakerToggle
@@ -32,14 +33,29 @@ class CallAccessibilityService : AccessibilityService() {
     private var speakerClickAttempted = false
     private var speakerConfirmed = false
     private var speakerRetryDeadline = 0L
+    private val signals = CallSignals()
+    private var audioSignals: CallAudioSignals? = null
+    private var lastHeartbeatLog = 0L
     private val handler = Handler(Looper.getMainLooper())
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (instance !== this@CallAccessibilityService) return
+            DetectionDiagnostics.beat()
+            if (SystemClock.elapsedRealtime() - lastHeartbeatLog >= 30_000) {
+                DetectionDiagnostics.record(DetectionEvent.HEARTBEAT)
+                lastHeartbeatLog = SystemClock.elapsedRealtime()
+            }
+            sampleSignals()
+            handler.postDelayed(this, 1_000)
+        }
+    }
     private val speakerRetry = object : Runnable {
         override fun run() {
             if (!shouldTrySpeaker()) return
             rootInActiveWindow?.let { root ->
                 try {
                     if (root.packageName?.toString() == callPackage) {
-                        if (CallScreenDetection.detect(root.packageName?.toString(), collectNodes(root)) != null) updateSpeaker(root) else stopRecording()
+                        if (CallScreenDetection.detect(CallPackageResolver.detectionPackage(root.packageName?.toString()), collectNodes(root)) != null) updateSpeaker(root)
                     }
                 } finally {
                     root.recycle()
@@ -55,6 +71,7 @@ class CallAccessibilityService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
+        DetectionDiagnostics.initialize(this)
         speakerSettingObserver = settings.observeAutoSpeaker { enabled ->
             if (!enabled) {
                 autoSpeaker = false
@@ -62,38 +79,53 @@ class CallAccessibilityService : AccessibilityService() {
             }
         }
         rulesObserver = settings.observeRules { handler.post {
-            if (CallApp.fromPackage(callPackage) !in settings.selectedApps && callActive) stopRecording()
+            if (CallPackageResolver.fromPackage(callPackage) !in settings.selectedApps && callActive) stopRecording()
             applySelectedPackages()
         } }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         mutableConnected.value = true
+        DetectionDiagnostics.connected(true)
         applySelectedPackages()
+        audioSignals?.close()
+        audioSignals = CallAudioSignals(this, handler) { sampleSignals() }
+        handler.removeCallbacks(heartbeat)
+        handler.post(heartbeat)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        // Notifications and other apps are not evidence that the WhatsApp call ended.
-        if (CallApp.fromPackage(event.packageName?.toString()) == null) return
-        val root = rootInActiveWindow ?: return
+        sampleSignals()
+    }
+
+    private fun sampleSignals() {
+        if (instance !== this) return
+        val root = rootInActiveWindow
         try {
-            val app = CallApp.fromPackage(root.packageName?.toString()) ?: return
-            if (app !in settings.selectedApps) return
-            val detected = CallScreenDetection.detect(root.packageName?.toString(), collectNodes(root))
-            val active = detected != null
+            val packageName = root?.packageName?.toString()
+            val app = CallPackageResolver.fromPackage(packageName)?.takeIf { it in settings.selectedApps }
+            val screen = if (root != null && app != null) CallScreenDetection.detect(
+                CallPackageResolver.detectionPackage(packageName), collectNodes(root)) else null
+            val detected = signals.update(audioSignals?.communicating == true, app, screen,
+                CallNotifications.calls.values.filter { it in settings.selectedApps }.toSet(), audioSignals?.activeApps().orEmpty())
+                ?.takeIf { it.app in settings.selectedApps }
             when {
-                active && !callActive -> startRecording(root, detected)
-                !active && callActive && root.packageName?.toString() == callPackage -> stopRecording()
-                active && root.packageName?.toString() == callPackage -> {
+                detected == null && callActive -> stopRecording()
+                detected != null && (!callActive || CallPackageResolver.fromPackage(callPackage) != detected.app) -> {
+                    if (callActive) stopRecording()
+                    startRecording(root, detected)
+                }
+                detected != null -> {
                     // Some apps publish the contact label after the call controls appear.
-                    recordingId = CallConsentCoordinator.observe(this, app, detected.caller, connected = true)?.id
-                    if (app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) updateSpeaker(root)
+                    recordingId = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true)?.id
+                    if (root != null && screen != null && detected.app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) updateSpeaker(root)
                 }
             }
         } finally {
-            root.recycle()
+            root?.recycle()
         }
     }
 
@@ -111,9 +143,11 @@ class CallAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun startRecording(root: AccessibilityNodeInfo, detected: DetectedCall) {
+    private fun startRecording(root: AccessibilityNodeInfo?, detected: DetectedCall) {
         callActive = true
-        callPackage = root.packageName?.toString()
+        callPackage = root?.packageName?.toString()?.takeIf { CallPackageResolver.fromPackage(it) == detected.app }
+            ?: detected.app.packages.first()
+        DetectionDiagnostics.record(DetectionEvent.CALL_DETECTED, detected.app)
         autoSpeaker = SpeakerDecision.shouldEnable(settings.autoSpeaker, requested = true, testInProgress = AudioTestSession.isActive)
         speakerClickAttempted = false
         speakerConfirmed = false
@@ -121,18 +155,20 @@ class CallAccessibilityService : AccessibilityService() {
         val call = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true) { start ->
             recordingId = start.id
             // Prefer WhatsApp's own control before the recording service requests audio routing.
-            speakerConfirmed = autoSpeaker && detected.app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS) && tryEnableSpeaker(root)
+            speakerConfirmed = autoSpeaker && root != null && CallPackageResolver.fromPackage(root.packageName?.toString()) == detected.app &&
+                detected.app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS) && tryEnableSpeaker(root)
             speakerConfirmed
         }
         recordingId = call?.id
         if (detected.app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) {
-            updateSpeaker(root)
+            if (root != null && CallPackageResolver.fromPackage(root.packageName?.toString()) == detected.app) updateSpeaker(root)
             if (shouldTrySpeaker()) handler.postDelayed(speakerRetry, SPEAKER_RETRY_INTERVAL_MS)
         }
     }
 
     private fun stopRecording() {
-        val endedApp = CallApp.fromPackage(callPackage)
+        val endedApp = CallPackageResolver.fromPackage(callPackage)
+        DetectionDiagnostics.record(DetectionEvent.CALL_ENDED, endedApp)
         endedApp?.let { CallConsentCoordinator.end(this, it) }
         callActive = false
         callPackage = null
@@ -146,12 +182,12 @@ class CallAccessibilityService : AccessibilityService() {
 
     private fun speakerAllowed(): Boolean =
         SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive) &&
-            CallApp.fromPackage(callPackage)?.let { CallConsentCoordinator.canStart(this, it, recordingId) } == true
+            CallPackageResolver.fromPackage(callPackage)?.let { CallConsentCoordinator.canStart(this, it, recordingId) } == true
 
     private fun applySelectedPackages() {
         if (!::settings.isInitialized) return
         val dialer = if (CallApp.PHONE in settings.selectedApps) runCatching { getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull() else null
-        val packages = CallApp.selectedPackages(settings.selectedApps, dialer)
+        val packages = CallPackageResolver.packages(settings.selectedApps, dialer)
         val current = serviceInfo ?: return
         if (current.packageNames?.toSet() != packages) setServiceInfo(android.accessibilityservice.AccessibilityServiceInfo().also {
             it.eventTypes = current.eventTypes
@@ -221,11 +257,13 @@ class CallAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        DetectionDiagnostics.record(DetectionEvent.INTERRUPTED)
         handler.removeCallbacks(speakerRetry)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnected.value = false
+        disconnect()
         if (callActive) stopRecording()
         handler.removeCallbacks(speakerRetry)
         return super.onUnbind(intent)
@@ -233,6 +271,7 @@ class CallAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         mutableConnected.value = false
+        disconnect()
         if (callActive) stopRecording()
         handler.removeCallbacks(speakerRetry)
         speakerSettingObserver?.close()
@@ -241,9 +280,26 @@ class CallAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private var instance: CallAccessibilityService? = null
         private val mutableConnected = MutableStateFlow(false)
         val connected = mutableConnected.asStateFlow()
+        fun startAutomatic(intent: Intent): Boolean {
+            val service = instance?.takeIf { connected.value } ?: return false
+            // This live AccessibilityService supplies the Android 14+ while-in-use exemption,
+            // even when the signal/consent originally arrived through another component.
+            androidx.core.content.ContextCompat.startForegroundService(service, intent)
+            return true
+        }
+        fun refreshSignals() { instance?.let { service -> service.handler.post { service.sampleSignals() } } }
         private const val SPEAKER_RETRY_INTERVAL_MS = 1_000L
         private const val SPEAKER_RETRY_WINDOW_MS = 5_000L
+    }
+
+    private fun disconnect() {
+        if (instance === this) instance = null
+        DetectionDiagnostics.connected(false)
+        handler.removeCallbacks(heartbeat)
+        audioSignals?.close()
+        audioSignals = null
     }
 }
