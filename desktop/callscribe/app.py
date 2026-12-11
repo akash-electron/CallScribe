@@ -43,6 +43,8 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
         # Cocoa and WinForms both need the main thread. pystray's detached
         # integration shares that native event loop with pywebview.
         app._icon.run_detached()
+        if not check:
+            app.http_server.updates.start()
         if check:
             errors: list[str] = []
 

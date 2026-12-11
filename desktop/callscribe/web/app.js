@@ -198,6 +198,7 @@ $("delete-dialog").addEventListener("close", async () => {
 async function refreshStatus() {
   const status = await api("/api/status");
   state.status = status;
+  renderUpdates(status.updates);
   for (const name of ["whisper", "ollama"]) renderDownload(name, status.downloads?.[name]);
   const label = status.recording ? t("Recording · {app}", { app: status.app_name }) : status.processing_count ? t("Processing") : t("Ready");
   $("session-status").textContent = label;
@@ -227,6 +228,50 @@ async function refreshStatus() {
   document.querySelectorAll("#home-apps input").forEach((field) => { field.disabled = status.recording; });
   if (status.error && status.error !== refreshStatus.lastError) { toast(status.error, true); refreshStatus.lastError = status.error; }
 }
+function renderUpdates(update) {
+  if (!update) return;
+  state.updates = update;
+  const working = ["downloading", "verifying", "installing"].includes(update.state);
+  const visible = !update.busy && (update.available || working || update.error);
+  $("update-banner").hidden = !visible;
+  $("app-version").textContent = update.current_version;
+  $("update-last-checked").textContent = update.last_checked ? t("Last checked: {time}", { time: new Date(update.last_checked * 1000).toLocaleString(uiLanguage === "hi" ? "hi-IN" : undefined) }) : t("Last checked: Never");
+  $("check-updates").disabled = update.state === "checking" || working;
+  $("check-updates").textContent = t(update.state === "checking" ? "Checking…" : "Check now");
+  $("update-check-status").textContent = update.state === "deferred" ? t("Update checks and installation will continue when CallScribe is idle.") : "";
+  if (update.busy && $("update-notes-dialog").open) $("update-notes-dialog").close();
+  if (!visible) return;
+  const label = { downloading: "Downloading update…", verifying: "Verifying update…", installing: "Opening installer…" }[update.state] || "Update available";
+  $("update-heading").textContent = t(label) + (update.version ? ` · ${update.version}` : "");
+  $("update-message").textContent = update.error ? t(update.error) : update.state === "downloading" ? `${(update.completed / 1048576).toFixed(1)}${update.total ? ` / ${(update.total / 1048576).toFixed(1)}` : ""} MB` : "";
+  $("update-message").hidden = !$("update-message").textContent;
+  $("install-update").disabled = working || update.state === "checking";
+  $("install-update").textContent = t("Update");
+  $("update-notes").disabled = !update.version;
+  $("update-banner").setAttribute("aria-busy", String(working));
+  const bar = $("update-progress");
+  bar.hidden = !working;
+  bar.max = update.total || 1;
+  if (update.total) bar.value = Math.min(update.completed, update.total); else bar.removeAttribute("value");
+}
+$("check-updates").addEventListener("click", async () => {
+  $("check-updates").disabled = true;
+  try { renderUpdates(await api("/api/updates/check", { method: "POST", body: "{}" })); }
+  catch (error) { toast(error.message, true); }
+  finally { await refreshStatus(); }
+});
+$("install-update").addEventListener("click", async () => {
+  $("install-update").disabled = true;
+  try { renderUpdates(await api("/api/updates/install", { method: "POST", body: "{}" })); }
+  catch (error) { toast(error.message, true); }
+});
+$("update-notes").addEventListener("click", () => {
+  if (!state.updates?.available || state.updates.busy) return;
+  $("update-notes-heading").textContent = `${t("What's new")} · ${state.updates.version}`;
+  // Release notes are untrusted text, just like saved transcripts.
+  $("update-release-notes").textContent = state.updates.notes || t("No release notes provided.");
+  $("update-notes-dialog").showModal();
+});
 function renderDownload(name, download) {
   const visible = download && download.status !== "idle";
   const busy = visible && ["checking", "downloading", "loading"].includes(download.status);
@@ -314,7 +359,7 @@ async function openSettings() {
   for (const [key, value] of Object.entries(result.settings)) {
     const field = $("settings-form").elements.namedItem(key);
     if (!field) continue;
-    if (key === "auto_detect") field.checked = value;
+    if (field.type === "checkbox") field.checked = value;
     else field.value = Array.isArray(value) ? value.join("\n") : value;
   }
   providerHint();
@@ -347,6 +392,7 @@ $("settings-form").addEventListener("submit", async (event) => {
   values.watch_folders = form.elements.watch_folders.value.split("\n").map((path) => path.trim()).filter(Boolean);
   values.server_port = Number(form.elements.server_port.value);
   values.auto_detect = form.elements.auto_detect.checked;
+  values.auto_update_check = form.elements.auto_update_check.checked;
   for (const key of ["upload_max_mb", "upload_rate_per_minute", "audio_retention_days"]) values[key] = Number(form.elements.namedItem(key).value);
   try {
     if ($("cloud_api_key").value) await testCloudConnection();

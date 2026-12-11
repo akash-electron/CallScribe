@@ -7,6 +7,7 @@ from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 import platform
+import plistlib
 import subprocess
 import threading
 import time
@@ -82,6 +83,7 @@ class TrayApp:
 
     def start_recording(self, app_name: str | None = None) -> None:
         with self.http_server.mutation_lock, self._recording_lock:
+            self.http_server.require_not_installing()
             if self.http_server.setup_wizard.busy:
                 raise RuntimeError("Wait for the setup test or download to finish.")
             if self.recorder.is_recording:
@@ -94,6 +96,7 @@ class TrayApp:
                 raise RuntimeError(self.last_error) from exc
             self.last_error = None
             self.last_event = f"{self.recording_app} recording started {datetime.now():%H:%M}" + (", recording mic only" if files.mic_only else "")
+            self.http_server.updates.refresh_menu()
             notify("CallScribe", files.warning or "Recording. Remember to tell the other person.")
 
     def stop_recording(self) -> None:
@@ -111,6 +114,7 @@ class TrayApp:
             # Stopping the old capture must not answer a new caller's prompt.
             if current and (stopped_key is None or stopped_key == current_key):
                 self.consent.decision = "skip"
+            self.http_server.updates.refresh_menu()
 
     def recording_status(self) -> dict[str, Any]:
         with self._recording_lock:
@@ -253,11 +257,43 @@ class TrayApp:
         else:
             subprocess.run(["xdg-open", str(path)], check=False)
 
+    def update_available(self) -> bool:
+        update = self.http_server.updates.snapshot()
+        return update["available"] and update["state"] in {"available", "error"}
+
+    def update_from_tray(self) -> None:
+        self.open_window()
+        self.http_server.updates.update_now()
+
+    def install_update(self, path: Path, tag: str) -> None:
+        if platform.system() == "Windows":
+            # A visible per-user installer; never request a silent installation.
+            subprocess.Popen([str(path)], cwd=str(path.parent))
+        elif platform.system() == "Darwin":
+            mounted = subprocess.run(
+                ["hdiutil", "attach", "-readonly", "-nobrowse", "-plist", str(path)],
+                check=True, capture_output=True, timeout=60,
+            )
+            volumes = [entity["mount-point"] for entity in plistlib.loads(mounted.stdout).get("system-entities", [])
+                       if entity.get("mount-point")]
+            if not volumes:
+                raise RuntimeError("The update disk image could not be mounted.")
+            subprocess.run(["open", "-a", "Finder", volumes[0]], check=True, timeout=15)
+            # A dialog stays visible after the app quits, including when system
+            # notifications are disabled. No app files are copied or replaced.
+            message = f"CallScribe will now quit. After it quits, drag CallScribe {tag} from the open disk image to Applications, then reopen CallScribe."
+            import json
+            subprocess.Popen(["osascript", "-e", f'display dialog {json.dumps(message)} with title "CallScribe update" buttons {{"OK"}} default button "OK"'])
+        else:
+            raise RuntimeError("Desktop updates require macOS or Windows.")
+        self.quit()
+
     def shutdown(self) -> None:
         if self._shutdown:
             return
         self._shutdown = True
         try:
+            self.http_server.updates.stop()
             if self.detector:
                 self.detector.stop()
                 self.detector = None
@@ -340,6 +376,10 @@ class TrayApp:
                     checked=lambda _item: self._auto_detect_enabled,
                 ),
                 pystray.MenuItem("Open notes folder", lambda: self.open_notes()),
+                pystray.MenuItem(
+                    lambda _item: "Update available · " + (self.http_server.updates.snapshot()["version"] or ""),
+                    lambda: self.update_from_tray(), visible=lambda _item: self.update_available(),
+                ),
                 pystray.MenuItem("Quit", lambda icon, item: self.quit()),
             ),
         )

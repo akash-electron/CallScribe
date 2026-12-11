@@ -3,6 +3,16 @@
 // UI language is separate from Whisper's automatic speech-language detection.
 // Keys are English source strings so missing entries remain readable.
 const hindiStrings = {
+  "Check for updates automatically": "अपडेट अपने आप जाँचें", "Check now": "अभी जाँचें",
+  "Checks 10 seconds after launch and once a day. Updates wait until recording and processing finish.": "ऐप खुलने के 10 सेकंड बाद और रोज़ अपडेट जाँचे जाते हैं। रिकॉर्डिंग और प्रोसेसिंग पूरी होने पर अपडेट होगा।",
+  "Update available": "अपडेट उपलब्ध है", "What's new": "नया क्या है", "Update": "अपडेट करें",
+  "Downloading update…": "अपडेट डाउनलोड हो रहा है…", "Verifying update…": "अपडेट की जाँच हो रही है…", "Opening installer…": "इंस्टॉलर खुल रहा है…",
+  "Last checked: {time}": "आखिरी जाँच: {time}", "Last checked: Never": "आखिरी जाँच: अभी नहीं हुई",
+  "Update checks and installation will continue when CallScribe is idle.": "रिकॉर्डिंग और प्रोसेसिंग पूरी होने पर अपडेट की जाँच और इंस्टॉलेशन आगे बढ़ेगा।",
+  "Update download": "अपडेट डाउनलोड", "No release notes provided.": "इस अपडेट की जानकारी नहीं दी गई है।",
+  "SHA-256 mismatch. The update was refused. Check again and retry.": "SHA-256 नहीं मिला। अपडेट रोका गया। फिर जाँचकर कोशिश करें।",
+  "The update download is incomplete. Try again.": "अपडेट का डाउनलोड अधूरा है। फिर कोशिश करें।",
+  "Could not open the installer. Try Update again.": "इंस्टॉलर नहीं खुला। अपडेट करें फिर दबाएँ।",
   "Home": "होम", "Settings": "सेटिंग्स", "Search calls": "कॉल खोजें", "Calls": "कॉल",
   "Import audio": "ऑडियो इम्पोर्ट करें", "Saved on your computer": "आपके कंप्यूटर पर सेव है",
   "Start recording": "रिकॉर्डिंग शुरू करें", "Stop recording": "रिकॉर्डिंग रोकें", "Auto-detect": "अपने आप पहचानें",

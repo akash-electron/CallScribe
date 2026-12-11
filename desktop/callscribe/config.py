@@ -62,6 +62,8 @@ class Config:
     setup_complete: bool = False
     setup_skipped: list[str] = field(default_factory=list)
     setup_verified: list[str] = field(default_factory=list)
+    auto_update_check: bool = True
+    update_last_checked: float = 0.0
     _source_path: Path | None = field(default=None, repr=False, compare=False)
     _secured_directory: Path | None = field(default=None, repr=False, compare=False)
 
@@ -121,6 +123,7 @@ class Config:
         privacy = section("privacy")
         rules = section("rules")
         setup = section("setup")
+        updates = section("updates")
         # Entries are stored as TOML tables; older configs have no rules section.
         config = cls(
             call_notes_dir=_as_path(
@@ -160,6 +163,8 @@ class Config:
             setup_complete=setup.get("complete") is True,
             setup_skipped=[step for step in setup.get("skipped", []) if step in {"microphone", "system", "whisper", "ollama", "test"}],
             setup_verified=[step for step in setup.get("verified", []) if step in {"microphone", "system", "whisper", "ollama", "test"}],
+            auto_update_check=updates.get("automatic", True) is not False,
+            update_last_checked=float(updates.get("last_checked", 0.0)),
             _source_path=path,
         )
         config.ensure_dirs()
@@ -209,6 +214,9 @@ folders = []
 [audio]
 sample_rate = 16000
 # macOS: system_device = "BlackHole 2ch"
+
+[updates]
+automatic = true
 """,
                 encoding="utf-8",
             )
@@ -235,6 +243,7 @@ sample_rate = 16000
             "server_port": self.server_port,
             "upload_token": self.upload_token or "",
             "auto_detect": self.auto_detect,
+            "auto_update_check": self.auto_update_check,
             "upload_max_mb": self.upload_max_mb,
             "upload_rate_per_minute": self.upload_rate_per_minute,
             "audio_retention_days": self.audio_retention_days,
@@ -280,11 +289,12 @@ sample_rate = 16000
                 errors["server_port"] = "Enter a whole number between 1 and 65535."
             else:
                 changes["server_port"] = port
-        if "auto_detect" in values:
-            if type(values["auto_detect"]) is not bool:
-                errors["auto_detect"] = "Choose on or off."
-            else:
-                changes["auto_detect"] = values["auto_detect"]
+        for key in ("auto_detect", "auto_update_check"):
+            if key in values:
+                if type(values[key]) is not bool:
+                    errors[key] = "Choose on or off."
+                else:
+                    changes[key] = values[key]
         if "upload_token" in values:
             token = values["upload_token"]
             if not isinstance(token, str) or not token.strip() or len(token) > 512 or any(ord(c) < 33 or ord(c) > 126 for c in token):
@@ -388,7 +398,9 @@ sample_rate = 16000
         lines += ["", "[setup]", f"language = {quote(self.ui_language)}", f"step = {quote(self.setup_step)}",
                    f"complete = {str(self.setup_complete).lower()}", f"skipped = {quote(self.setup_skipped)}",
                    f"verified = {quote(self.setup_verified)}",
-                  "", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
+                   "", "[updates]", f"automatic = {str(self.auto_update_check).lower()}",
+                   f"last_checked = {self.update_last_checked}",
+                   "", "[privacy]", f"audio_retention_days = {self.audio_retention_days}", "", "[rules]"]
         for key, value in self.rules.as_dict().items():
             if key != "entries":
                 lines.append(f"{key} = {quote(value) if type(value) is not bool else str(value).lower()}")

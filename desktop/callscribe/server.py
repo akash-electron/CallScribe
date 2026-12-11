@@ -33,6 +33,7 @@ from .uploads import UploadLimiter, UploadTooLarge, receive_audio
 from .model_downloads import OllamaPull
 from .onboarding import SetupWizard
 from .errors import friendly_error
+from .updates import UpdateChecker
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,10 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self.ollama_pull = OllamaPull()
         self.setup_wizard = SetupWizard(config)
         self._tested_cloud: tuple[str, str] | None = None
+        self.updates = service.updates if service else UpdateChecker(
+            config, busy=self.update_busy, lock=self.mutation_lock,
+            install=self._install_update, changed=self._update_menu,
+        )
         if service is None and isinstance(self.processor, CallProcessor):
             self.processor.on_stage = self._stage_changed
         super().__init__(server_address, CallScribeRequestHandler)
@@ -144,6 +149,8 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         super().shutdown()
 
     def server_close(self) -> None:
+        if self.service is self:
+            self.updates.stop()
         self.setup_wizard.close()
         if self.lan_server:
             self.lan_server.server_close()
@@ -164,6 +171,24 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         if self._active_job:
             self.jobs.update(self._active_job, stage=stage)
 
+    def update_busy(self) -> bool:
+        recording = self.controller.recording_status()["recording"] if self.controller else False
+        return recording or self.setup_wizard.busy or any(job.status == "processing" for job in self.jobs.all())
+
+    def _update_menu(self) -> None:
+        icon = getattr(self.controller, "_icon", None)
+        if icon:
+            icon.update_menu()
+
+    def _install_update(self, path: Path, tag: str) -> None:
+        if self.controller is None:
+            raise RuntimeError("Open the desktop app to install updates.")
+        self.controller.install_update(path, tag)
+
+    def require_not_installing(self) -> None:
+        if self.updates.installing:
+            raise RuntimeError("CallScribe is quitting to install an update. Reopen it after installation.")
+
     def _execute(self, job: UploadJob, process: Callable[[], ProcessResult]) -> ProcessResult | None:
         # Whisper and its model cache are shared by uploads, the watcher and
         # recordings. Only one background task uses them at a time.
@@ -179,12 +204,15 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 return None
             finally:
                 self._active_job = None
+                self.updates.refresh_menu()
 
     def submit_file(self, path: Path, *, app_name: str = "Phone", note_id: str | None = None,
                     background: bool = True) -> UploadJob:
         with self.mutation_lock:
+            self.require_not_installing()
             job = UploadJob(note_id or uuid.uuid4().hex, path, app_name=app_name)
             self.jobs.add(job)
+            self.updates.refresh_menu()
         process = lambda: self.processor.process_file(path, app_name=app_name, note_id=job.id, notify_when_ready=False)
         if background:
             threading.Thread(target=self._execute, args=(job, process), name=f"callscribe-process-{job.id}", daemon=True).start()
@@ -201,14 +229,17 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
 
     def submit_recording(self, recording: RecordingFiles, app_name: str) -> UploadJob:
         with self.mutation_lock:
+            self.require_not_installing()
             job = UploadJob(uuid.uuid4().hex, recording.mixed, app_name=app_name)
             self.jobs.add(job)
+            self.updates.refresh_menu()
         process = lambda: self.processor.process_channels(recording, app_name=app_name, note_id=job.id)
         threading.Thread(target=self._execute, args=(job, process), name="callscribe-process-recording", daemon=True).start()
         return job
 
     def resummarize(self, note_id: str) -> UploadJob:
         with self.mutation_lock:
+            self.require_not_installing()
             previous = self.jobs.get(note_id)
             if previous and previous.status == "processing":
                 raise RuntimeError("This call is still processing.")
@@ -216,6 +247,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
             call = self.notes.read(path)
             job = UploadJob(note_id, path, app_name=call["app_name"], stage="summarizing", created_at=call["created_at"])
             self.jobs.add(job)
+            self.updates.refresh_menu()
             threading.Thread(target=self._execute, args=(job, lambda: self.processor.resummarize(path)),
                              name="callscribe-resummarize", daemon=True).start()
             return job
@@ -270,10 +302,12 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         return {**state, "text": text, "processing_count": len(jobs), "whisper_model": self.config.model,
                 "downloads": {"whisper": download.snapshot() if download else None,
                               "ollama": self.ollama_pull.progress.snapshot()},
+                "updates": self.updates.snapshot(),
                 "error": getattr(self.controller, "last_error", None)}
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         with self.mutation_lock:
+            self.require_not_installing()
             if self.setup_wizard.busy or self.status()["recording"] or any(job.status == "processing" for job in self.jobs.all()):
                 raise RuntimeError("Stop recording and wait for processing before changing settings.")
             updated = self.config.with_settings(values)
@@ -329,6 +363,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
 
     def setup_action(self, values: dict[str, Any]) -> dict[str, Any]:
         with self.mutation_lock:
+            self.require_not_installing()
             if self.status()["recording"] or any(job.status == "processing" for job in self.jobs.all()):
                 raise RuntimeError("Stop recording and wait for processing before running setup.")
             action = values.get("action")
@@ -554,6 +589,8 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                              "apps": [{"id": app.id, "label": app.label} for app in APPS]})
         elif path == "/api/status":
             self._json(200, self.app.status())
+        elif path == "/api/updates":
+            self._json(200, self.app.updates.snapshot())
         elif path == "/api/diagnostics":
             self._json(200, {"ollama": diagnostics.ollama_status(self.app.config),
                              "loopback": diagnostics.loopback_status(self.app.config)})
@@ -680,6 +717,10 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                 self._upload(desktop=True)
             elif path == "/api/setup" and self.command == "POST":
                 self._json(200, self.app.setup_action(self._body_json()))
+            elif path in {"/api/updates/check", "/api/updates/install"} and self.command == "POST":
+                self._body_json()
+                action = self.app.updates.check_now if path.endswith("/check") else self.app.updates.update_now
+                self._json(202, action())
             elif path == "/api/settings" and self.command in {"PUT", "PATCH", "POST"}:
                 self._json(200, self.app.save_settings(self._body_json()))
             elif path == "/api/settings/token/regenerate" and self.command == "POST":
@@ -713,6 +754,7 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
                     raise RuntimeError("Start callscribe app to use recording controls.")
                 with self.app.mutation_lock:
                     if path.endswith("/start"):
+                        self.app.require_not_installing()
                         if self.app.setup_wizard.busy:
                             raise RuntimeError("Wait for the setup test or download to finish.")
                         values = self._body_json()
