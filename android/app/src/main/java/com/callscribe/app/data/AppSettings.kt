@@ -88,7 +88,7 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_SHIZUKU, value).apply()
 
     var selfAdbEnabled: Boolean
-        get() = prefs.getBoolean("selfAdbEnabled", true)
+        get() = prefs.getBoolean("selfAdbEnabled", false)
         set(value) = prefs.edit().putBoolean("selfAdbEnabled", value).apply()
 
     var testCallType: CallType

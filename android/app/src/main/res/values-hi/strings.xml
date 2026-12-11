@@ -404,7 +404,7 @@
     <string name="detection_healthy">कॉल पहचान कनेक्ट है और जवाब दे रही है।</string>
     <string name="call_notification_access">कॉल नोटिफिकेशन (वैकल्पिक)</string>
     <string name="better_call_audio">बेहतर कॉल ऑडियो (ऐप में)</string>
-    <string name="adb_recommended">सुझाया गया · Android 11+</string>
+    <string name="adb_recommended">वैकल्पिक · Android 11+ · Developer options ज़रूरी</string>
     <string name="adb_description">स्पीकर बंद रखकर दोनों तरफ़ की आवाज़ जाँचें। CallScribe में शामिल; रूट या दूसरे ऐप की ज़रूरत नहीं।</string>
     <string name="adb_connected">कनेक्ट है</string>
     <string name="adb_needs_wifi">वाई-फ़ाई चाहिए</string>
@@ -431,5 +431,5 @@
     <string name="adb_reconnect">दोबारा कनेक्ट करें</string>
     <string name="adb_reconnect_help">वाई-फ़ाई और Wireless debugging चालू रखें। रीबूट के बाद फ़ोन एक बार अनलॉक करें; CallScribe अपने आप कनेक्ट करने की कोशिश करेगा। Android पेयरिंग भूल जाए तो दोबारा पेयर करें। Wireless debugging बंद होने पर ऐप वाला ऑडियो रुक जाएगा।</string>
     <string name="adb_capture_error">ऐप वाला ऑडियो डिस्कनेक्ट हुआ। Accessibility के साथ माइक्रोफ़ोन इस्तेमाल होगा।</string>
-    <string name="setup_self_adb_reason">ऐप में शामिल · सुझाया गया</string>
+    <string name="setup_self_adb_reason">वैकल्पिक · Developer options ज़रूरी</string>
 </resources>

@@ -2,6 +2,8 @@
 
 CallScribe is a personal-use Android call recorder that encrypts AAC `.m4a` recordings locally and can send them to a securely paired CallScribe Desktop for summaries.
 
+> Known issues (WhatsApp auto-record on vivo, banking apps vs Developer options, Accessibility): see [../KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
+
 ## Build
 
 ```bash

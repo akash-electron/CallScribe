@@ -28,10 +28,12 @@ class SelfAdbLifecycleTest {
             map[name] = context.getSharedPreferences("selfadb-lifecycle-$name", Context.MODE_PRIVATE)
         }
     }
-    @Test fun builtInIsRecommendedByDefaultAndShizukuRemainsOptIn() {
+    @Test fun builtInAndShizukuAreOptInSoDeveloperOptionsCanStayOff() {
         val settings = AppSettings(context)
-        assertTrue(settings.selfAdbEnabled)
+        assertFalse(settings.selfAdbEnabled)
         assertFalse(settings.shizukuEnabled)
+        settings.selfAdbEnabled = true
+        assertTrue(AppSettings(context).selfAdbEnabled)
         settings.selfAdbEnabled = false
         assertFalse(AppSettings(context).selfAdbEnabled)
         assertFalse(settings.shizukuEnabled)
@@ -39,6 +41,7 @@ class SelfAdbLifecycleTest {
     @Test fun noWifiShowsFallbackStateWithoutLaunchingAHelper() {
         // Robolectric supplies a Wi-Fi network by default, so make the scenario explicit.
         shadowOf(context.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
+        AppSettings(context).selfAdbEnabled = true
         SelfAdbController.initialize(context)
         assertEquals(SelfAdbState.NEEDS_WIFI, SelfAdbController.status.value.state)
         assertNull(SelfAdbController.status.value.uid)
