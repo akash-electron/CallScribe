@@ -33,6 +33,8 @@ import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.CallerIdentity
+import com.callscribe.app.data.CallerResolution
 import com.callscribe.app.shizuku.ShellCaptureStatus
 import com.callscribe.app.shizuku.ShizukuController
 import com.callscribe.app.shizuku.ShizukuRecorderClient
@@ -86,6 +88,7 @@ class RecordingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         serviceActive = true
         com.callscribe.app.updates.UpdateInstaller.deferForCall(this)
         store = RecordingStore(this)
@@ -187,10 +190,16 @@ class RecordingService : Service() {
         val output = store.newFile(id)
         activeRecording = Recording(id, output.absolutePath, System.currentTimeMillis(), source = normalSource, callType = type,
             callerLabel = intent.getStringExtra(EXTRA_CALLER_LABEL) ?: "Unknown caller",
-            callApp = intent.getStringExtra(EXTRA_CALL_APP))
+            callApp = intent.getStringExtra(EXTRA_CALL_APP), callerName = intent.getStringExtra(EXTRA_CALLER_NAME),
+            callerNumber = intent.getStringExtra(EXTRA_CALLER_NUMBER))
+        val app = CallApp.entries.find { it.name == activeRecording?.callApp }
+        CallConsentCoordinator.caller(app, intent.getStringExtra(EXTRA_CALL_SESSION))?.let { caller ->
+            activeRecording = activeRecording?.withCaller(caller)
+        }
         store.save(activeRecording!!)
         startedAt = System.currentTimeMillis()
-        mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.callerLabel, SystemClock.elapsedRealtime())
+        mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.displayCaller, SystemClock.elapsedRealtime(),
+            callerNumber = activeRecording?.secondaryCallerNumber)
         routeMonitor = AudioRouteMonitor(getSystemService(AudioManager::class.java), ::audioRouteChanged)
         routeMonitor?.start()
 
@@ -492,7 +501,8 @@ class RecordingService : Service() {
                         store.discardCapture(recording)
                         store.all().filter { it.id in callPortions }.forEach(store::delete)
                     } else {
-                        val finished = store.seal(recording.copy(durationMs = duration))
+                        val finished = store.seal(CallerResolution.resolve(this@RecordingService, recording.copy(durationMs = duration)))
+                        if (finished.callApp == CallApp.PHONE.name) CallerResolution.enqueue(this@RecordingService, finished.id)
                         com.callscribe.app.upload.RecordingProcessing.enqueueIfConfigured(this@RecordingService, finished)
                         store.all().filter { it.id in callPortions }.forEach {
                             com.callscribe.app.upload.RecordingProcessing.enqueueIfConfigured(this@RecordingService, it)
@@ -518,6 +528,19 @@ class RecordingService : Service() {
 
     private fun speakerAllowed(): Boolean =
         SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording)
+
+    private fun applyCaller(id: String, caller: CallerIdentity) {
+        val recording = activeRecording?.takeIf { it.id == id } ?: return
+        if (recording.withCaller(recording.caller.keepFirstGood(caller)) == recording) return
+        scope.launch { operations.withLock {
+            // Serialise with sealing/fallback, and update current metadata so a late label cannot restore a staging path.
+            val updated = store.update(id) { current -> current.withCaller(current.caller.keepFirstGood(caller)) } ?: return@withLock
+            activeRecording?.takeIf { it.id == id }?.let { activeRecording = it.withCaller(updated.caller) }
+            mutableActiveCall.value?.takeIf { it.id == id }?.let { call ->
+                mutableActiveCall.value = call.copy(callerLabel = updated.displayCaller, callerNumber = updated.secondaryCallerNumber)
+            }
+        } }
+    }
 
     private fun audioRouteChanged(route: AudioRoute) {
         val recording = activeRecording ?: return
@@ -640,6 +663,7 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         recorder?.restoreHints()
         captureJob?.cancel()
         testJob?.cancel()
@@ -659,6 +683,8 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private var instance: RecordingService? = null
+        fun updateCaller(id: String, caller: CallerIdentity) { instance?.applyCaller(id, caller) }
         @Volatile var serviceActive: Boolean = false
             private set
         private val mutableRecording = MutableStateFlow(false)
@@ -683,6 +709,8 @@ class RecordingService : Service() {
         const val EXTRA_SPEAKER_OFF_CONFIRMED = "speakerOffConfirmed"
         const val EXTRA_CALL_TYPE = "callType"
         const val EXTRA_CALLER_LABEL = "callerLabel"
+        const val EXTRA_CALLER_NAME = "callerName"
+        const val EXTRA_CALLER_NUMBER = "callerNumber"
         const val EXTRA_CALL_APP = "callApp"
         const val EXTRA_CALL_SESSION = "callSession"
         const val EXTRA_MANUAL = "manual"

@@ -12,6 +12,7 @@ import com.callscribe.app.core.CallScreenDetection
 import com.callscribe.app.core.CallScreenNode
 import com.callscribe.app.core.CallSignals
 import com.callscribe.app.core.DetectedCall
+import com.callscribe.app.core.CallerIdentity
 import com.callscribe.app.core.SpeakerDecision
 import com.callscribe.app.core.SpeakerToggle
 import com.callscribe.app.core.SpeakerToggleState
@@ -108,10 +109,13 @@ class CallAccessibilityService : AccessibilityService() {
         try {
             val packageName = root?.packageName?.toString()
             val app = CallPackageResolver.fromPackage(packageName)?.takeIf { it in settings.selectedApps }
-            val screen = if (root != null && app != null) CallScreenDetection.detect(
-                CallPackageResolver.detectionPackage(packageName), collectNodes(root)) else null
+            val nodes = if (root != null && app != null) collectNodes(root) else emptyList()
+            val screen = CallScreenDetection.detect(CallPackageResolver.detectionPackage(packageName), nodes)
+            val incoming = CallScreenDetection.incoming(CallPackageResolver.detectionPackage(packageName), nodes)
+            val notifications = CallNotifications.calls.values.filter { it.app in settings.selectedApps }.groupBy { it.app }
+                .mapValues { (_, calls) -> calls.fold(CallerIdentity()) { caller, call -> caller.keepFirstGood(call.caller) } }
             val detected = signals.update(audioSignals?.communicating == true, app, screen,
-                CallNotifications.calls.values.filter { it in settings.selectedApps }.toSet(), audioSignals?.activeApps().orEmpty())
+                notifications.keys, audioSignals?.activeApps().orEmpty(), notifications, incoming)
                 ?.takeIf { it.app in settings.selectedApps }
             when {
                 detected == null && callActive -> stopRecording()
@@ -130,14 +134,16 @@ class CallAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun collectNodes(root: AccessibilityNodeInfo): List<CallScreenNode> = buildList { appendNodes(root, this, false) }
+    internal fun collectNodes(root: AccessibilityNodeInfo): List<CallScreenNode> = buildList { appendNodes(root, this, false, null) }
 
-    private fun appendNodes(node: AccessibilityNodeInfo, output: MutableList<CallScreenNode>, parentClickable: Boolean) {
+    private fun appendNodes(node: AccessibilityNodeInfo, output: MutableList<CallScreenNode>, parentClickable: Boolean, parentIndex: Int?) {
         val clickable = node.isClickable || parentClickable
-        output += CallScreenNode(node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(), node.viewIdResourceName.orEmpty(), clickable)
+        val index = output.size
+        output += CallScreenNode(node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(), node.viewIdResourceName.orEmpty(), clickable,
+            node.isVisibleToUser, parentIndex)
         for (index in 0 until node.childCount) node.getChild(index)?.let { child ->
             try {
-                appendNodes(child, output, clickable)
+                appendNodes(child, output, clickable, index)
             } finally {
                 child.recycle()
             }

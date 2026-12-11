@@ -41,13 +41,18 @@ object PhoneNumbers {
 fun normalizedCallerName(value: String?): String? = value?.let {
     Normalizer.normalize(it, Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 }?.takeIf { it.isNotEmpty() && it !in setOf("unknown", "unknown caller", "unknown number", "private", "private caller",
-    "private number", "anonymous", "withheld", "hidden number", "restricted", "restricted number", "no caller id", "unavailable", "अज्ञात") }
+    "private number", "anonymous", "withheld", "hidden number", "restricted", "restricted number", "no caller id", "unavailable", "अज्ञात", "अनजान", "अनजान कॉलर", "अज्ञात कॉलर", "अज्ञात नंबर", "अनजान नंबर") && !CallerLabels.isStatus(it) }
 
 data class CallerIdentity(val number: String? = null, val name: String? = null) {
     val normalizedNumber: String? get() = PhoneNumbers.normalize(number)
     val normalizedName: String? get() = normalizedCallerName(name)
     val isUnknown: Boolean get() = normalizedNumber == null && normalizedName == null
     val label: String get() = name?.takeIf { normalizedName != null } ?: normalizedNumber ?: "Unknown caller"
+
+    /** A later timer, status or minimised window must not replace the first usable identity. */
+    fun keepFirstGood(next: CallerIdentity) = CallerIdentity(
+        normalizedNumber ?: next.normalizedNumber,
+        name?.trim()?.takeIf { normalizedName != null } ?: next.name?.trim()?.takeIf { next.normalizedName != null })
 }
 
 enum class RuleMode(val label: String) {

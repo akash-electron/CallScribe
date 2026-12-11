@@ -2,6 +2,8 @@ package com.callscribe.app.data
 
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.AudioRouteChange
+import com.callscribe.app.core.CallerIdentity
+import com.callscribe.app.core.CallerLabels
 
 enum class RecordingStatus { RECORDED, UPLOADING, SUMMARIZED, FAILED }
 enum class EnhancementStatus { NONE, PENDING, READY, FAILED }
@@ -29,5 +31,16 @@ data class Recording(
     val enhancedFilePath: String? = null,
     val enhancementStatus: EnhancementStatus = EnhancementStatus.NONE,
     val earbudsNote: String? = null,
-    val routeTimeline: List<AudioRouteChange> = emptyList()
-)
+    val routeTimeline: List<AudioRouteChange> = emptyList(),
+    val callerName: String? = null,
+    val callerNumber: String? = null,
+    val importedFileName: String? = null
+) {
+    val caller: CallerIdentity get() = CallerIdentity(callerNumber, callerName).keepFirstGood(
+        if (callerLabel == "Manual recording") CallerIdentity() else CallerLabels.identity(callerLabel))
+    val displayCaller: String get() = if (callerLabel == "Manual recording") callerLabel else caller.label
+    val secondaryCallerNumber: String? get() = caller.normalizedNumber?.takeIf { caller.normalizedName != null }
+
+    fun withCaller(identity: CallerIdentity): Recording = copy(callerLabel = identity.label,
+        callerName = identity.name?.takeIf { identity.normalizedName != null }, callerNumber = identity.normalizedNumber)
+}

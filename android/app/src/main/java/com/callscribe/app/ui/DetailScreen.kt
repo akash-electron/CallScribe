@@ -94,7 +94,10 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
                         CallAppBadge(recording.callApp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                            Text(callerLabel(recording.callerLabel), style = MaterialTheme.typography.titleLarge)
+                            Text(callerLabel(recording.displayCaller), style = MaterialTheme.typography.titleLarge)
+                            recording.secondaryCallerNumber?.let { number ->
+                                Text(number, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Text(recordingAppLabel(recording.callApp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

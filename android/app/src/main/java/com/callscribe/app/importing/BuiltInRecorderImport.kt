@@ -29,6 +29,7 @@ import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.SecureStorage
+import com.callscribe.app.data.CallerResolution
 import com.callscribe.app.upload.RecordingProcessing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -196,10 +197,10 @@ object BuiltInRecorderImport {
             } finally { metadata.release() }
             check(duration > 0)
             val parsed = BuiltInRecordings.parseFilename(item.name)
-            return store.seal(Recording(id, file.absolutePath, parsed?.time ?: item.addedAt, durationMs = duration,
+            return store.seal(CallerResolution.resolve(context, Recording(id, file.absolutePath, parsed?.time ?: item.addedAt, durationMs = duration,
                 source = BUILT_IN_SOURCE, callType = CallType.PHONE, callApp = CallApp.PHONE.name,
                 callerLabel = parsed?.caller ?: item.name.substringBeforeLast('.'),
-                captureNote = context.getString(R.string.builtin_capture_note)))
+                importedFileName = item.name, captureNote = context.getString(R.string.builtin_capture_note))))
         } finally { store.finishImportStaging(file) }
     }
 
@@ -236,6 +237,15 @@ object BuiltInRecorderImport {
             File(Environment.getExternalStorageDirectory(), BuiltInRecordings.folders.first()).isDirectory
 
     private fun preferences(context: Context) = SecureStorage.preferences(context.applicationContext, "built-in-import")
+
+    /** Correlate pre-upgrade encrypted copies without importing or opening any audio. */
+    internal fun callerFilenames(context: Context): Map<String, String> {
+        if (!hasPermission(context)) return emptyMap()
+        return query(context).flatMap { item -> listOf(item.key, item.legacyKey).map { key ->
+            UUID.nameUUIDFromBytes(key.toByteArray(Charsets.UTF_8)).toString() to item.name
+        } }.toMap()
+    }
+
     const val BUILT_IN_SOURCE = -14
 }
 

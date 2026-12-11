@@ -106,21 +106,18 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
             .onFailure { message(R.string.contact_picker_failed, true) }
     }
     val contactPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) pickContact() else message(R.string.contacts_denied, true)
+        if (granted) { com.callscribe.app.data.CallerResolution.enqueue(context); pickContact() } else message(R.string.contacts_denied, true)
     }
-    val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants[Manifest.permission.READ_PHONE_STATE] == true || allowed(Manifest.permission.READ_PHONE_STATE)) {
-            val caller = grants[Manifest.permission.READ_CALL_LOG] == true || allowed(Manifest.permission.READ_CALL_LOG)
-            update(state.copy(apps = state.apps + CallApp.PHONE, callerPermission = caller))
-            message(if (caller) R.string.caller_matching_enabled else R.string.caller_matching_off)
-        } else message(R.string.phone_permission_needed, true)
+    val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        update(state.copy(callerPermission = granted))
+        if (granted) com.callscribe.app.data.CallerResolution.enqueue(context)
+        message(if (granted) R.string.caller_matching_enabled else R.string.caller_matching_off)
     }
-    fun requestPhone() { phonePermission.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)) }
+    fun requestPhone() { phonePermission.launch(Manifest.permission.READ_CALL_LOG) }
     SettingsPage(
         state = state, onChange = ::update, onBack = onBack, onSetup = onSetup,
         onAppChange = { app, checked ->
-            if (app == CallApp.PHONE && checked && (!allowed(Manifest.permission.READ_PHONE_STATE) || !allowed(Manifest.permission.READ_CALL_LOG))) requestPhone()
-            else update(state.copy(apps = if (checked) state.apps + app else state.apps - app))
+            update(state.copy(apps = if (checked) state.apps + app else state.apps - app))
         },
         onPhonePermission = ::requestPhone,
         onPickContact = { if (allowed(Manifest.permission.READ_CONTACTS)) pickContact() else contactPermission.launch(Manifest.permission.READ_CONTACTS) },

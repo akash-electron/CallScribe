@@ -77,8 +77,8 @@
     <string name="setup_why_notifications">रिकॉर्डिंग की सूचना दिखाता है</string>
     <string name="setup_why_detection">WhatsApp कॉल पहचानता है</string>
     <string name="setup_why_battery">बैकग्राउंड में चालू रखता है</string>
-    <string name="setup_why_caller">नंबर से नियमों का मिलान</string>
-    <string name="setup_why_contacts">नंबर की जगह नाम दिखें</string>
+    <string name="setup_why_caller">यह दिखाने के लिए कि कॉल किसके साथ थी</string>
+    <string name="setup_why_contacts">नंबर के साथ संपर्क का नाम दिखाता है। वैकल्पिक।</string>
     <string name="setup_why_autostart">कॉल पहचान उपलब्ध रखता है</string>
     <string name="setup_why_shizuku">Shizuku मोड</string>
     <string name="setup_why_desktop">नोट्स के लिए कॉल भेजें</string>
@@ -187,7 +187,7 @@
     <string name="rule_allowlist">सिर्फ़ अनुमति वाली सूची</string>
     <string name="rule_ask">हर बार मुझसे पूछें</string>
     <string name="unknown_callers">अनजान कॉलर रिकॉर्ड करें</string>
-    <string name="caller_permission_help">कॉलर ID की अनुमति न हो तो अनजान कॉलर वाला नियम लागू होगा।</string>
+    <string name="caller_permission_help">वैकल्पिक कॉल लॉग अनुमति से ऐप की फ़ोन रिकॉर्डिंग में कॉलर दिखता है। संपर्क अनुमति से नाम जुड़ता है। दोनों छोड़ी जा सकती हैं; फ़ोन की बनी रिकॉर्डिंग में फ़ाइल का नाम इस्तेमाल होता है।</string>
     <string name="caller_matching">फ़ोन के कॉलर की पहचान चालू करें</string>
     <string name="consent_timeout">सहमति नोटिफ़िकेशन की समय सीमा (सेकंड, 1–120)</string>
     <string name="consent_default">जवाब नहीं देने पर:</string>
@@ -305,7 +305,7 @@
     <string name="licences_body">CallScribe में AndroidX / Compose, Kotlin, kotlinx.coroutines, WorkManager, Jetpack Security, Google Tink, libphonenumber, ZXing, Shizuku और Conscrypt Apache License 2.0 के तहत हैं। ऐप का ADB प्रोटोकॉल AOSP/BoringSSL (Apache 2.0) पर आधारित है; EdDSA-Java CC0 के तहत है। Material Symbols © Google, Apache 2.0 के तहत हैं। सिस्टम फ़ॉन्ट Android देता है। पूरी कानूनी जानकारी नीचे है।</string>
     <string name="phone_permission_needed">फ़ोन कॉल पहचानने के लिए फ़ोन की अनुमति दें।</string>
     <string name="caller_matching_enabled">कॉलर का मिलान चालू है।</string>
-    <string name="caller_matching_off">फ़ोन कॉल चालू हैं। Caller ID के बिना कॉलर का मिलान उपलब्ध नहीं है।</string>
+    <string name="caller_matching_off">कॉल लॉग अनुमति छोड़ दी गई। रिकॉर्डिंग उपलब्ध है; कॉलर के लिए पहले से मिली जानकारी इस्तेमाल होगी।</string>
     <string name="contacts_denied">संपर्क चुनने की अनुमति दें या जानकारी भरें।</string>
     <string name="contact_added">संपर्क जोड़ दिया।</string>
     <string name="contact_name_added">संपर्क का नाम जोड़ दिया।</string>

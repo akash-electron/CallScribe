@@ -173,6 +173,9 @@ class RecordingStore(private val context: Context) {
                 put("peakLevel", item.peakLevel)
                 put("themPeakLevel", item.themPeakLevel)
                 put("callerLabel", item.callerLabel)
+                put("callerName", item.callerName)
+                put("callerNumber", item.callerNumber)
+                put("importedFileName", item.importedFileName)
                 put("callApp", item.callApp)
                 put("audioDeleted", item.audioDeleted)
                 put("actionChecks", JSONObject(item.actionChecks))
@@ -212,6 +215,9 @@ class RecordingStore(private val context: Context) {
                         peakLevel = item.optInt("peakLevel"),
                         themPeakLevel = item.optInt("themPeakLevel"),
                         callerLabel = item.optString("callerLabel", "Unknown caller"),
+                        callerName = item.optString("callerName").takeIf { it.isNotBlank() && it != "null" },
+                        callerNumber = item.optString("callerNumber").takeIf { it.isNotBlank() && it != "null" },
+                        importedFileName = item.optString("importedFileName").takeIf { it.isNotBlank() && it != "null" },
                         callApp = item.optString("callApp").takeIf { it.isNotBlank() && it != "null" },
                         audioDeleted = item.optBoolean("audioDeleted"),
                         actionChecks = item.optJSONObject("actionChecks")?.let { checks ->

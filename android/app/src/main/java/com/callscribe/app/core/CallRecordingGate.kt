@@ -29,12 +29,11 @@ class CallRecordingGate {
         val nameChanged = previous?.caller?.normalizedName?.let { old -> caller.normalizedName?.let { old != it } } == true &&
             (previous?.caller?.normalizedNumber == null || caller.normalizedNumber == null)
         val newRingingCall = app == CallApp.PHONE && previous?.connected == true && !connected
-        val session = if (previous == null || numberChanged || nameChanged || newRingingCall) {
+        val session = if (previous == null || (app == CallApp.PHONE && (numberChanged || nameChanged)) || newRingingCall) {
             Session(UUID.randomUUID().toString(), app, caller, connected, now, rules)
         } else {
             previous.copy(
-                caller = CallerIdentity(caller.normalizedNumber ?: previous.caller.number,
-                    caller.name?.takeIf { caller.normalizedName != null } ?: previous.caller.name),
+                caller = previous.caller.keepFirstGood(caller),
                 connected = previous.connected || connected,
                 rules = rules
             )

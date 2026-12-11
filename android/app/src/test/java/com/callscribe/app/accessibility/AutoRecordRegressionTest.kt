@@ -41,8 +41,55 @@ class AutoRecordRegressionTest {
         val field = SecureStorage::class.java.getDeclaredField("preferences").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
         val preferences = field.get(null) as MutableMap<String, android.content.SharedPreferences>
-        for (name in listOf("settings", "detection-diagnostics")) {
+        for (name in listOf("settings", "detection-diagnostics", "recordings")) {
             preferences[name] = context.getSharedPreferences("regression-$name", Context.MODE_PRIVATE)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun realIncomingNodeTreeRetainsCallerThroughAnswerAndMinimising() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.mode = AudioManager.MODE_NORMAL
+        val controller = Robolectric.buildService(CallAccessibilityService::class.java).create()
+        val service = controller.get()
+        val application = shadowOf(context as android.app.Application)
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        fun node(text: String = "", id: String = "", clickable: Boolean = false, visible: Boolean = true) =
+            AccessibilityNodeInfo.obtain().apply {
+                packageName = "com.whatsapp"; this.text = text; viewIdResourceName = "com.whatsapp:id/$id"
+                isVisibleToUser = visible; isClickable = clickable
+            }
+        val root = node(id = "call_screen_root")
+        val header = node(id = "header")
+        shadowOf(root).addChild(header)
+        shadowOf(header).addChild(node("प्रिया शर्मा", "title"))
+        shadowOf(header).addChild(node("WhatsApp वॉइस कॉल", "subtitle"))
+        shadowOf(root).addChild(node("जवाब दें", "accept_call_button", clickable = true))
+        shadowOf(root).addChild(node("अस्वीकार करें", "decline_call_button", clickable = true))
+        shadowOf(root).addChild(node("Unrelated hidden contact", "contact_name", visible = false))
+        try {
+            shadowOf(service).setRootInActiveWindow(root)
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertNull(application.nextStartedService)
+            assertEquals("प्रिया शर्मा", CallScreenDetection.incoming("com.whatsapp", service.collectNodes(root))?.caller?.name)
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            service.onAccessibilityEvent(event)
+            val start = application.nextStartedService
+            assertEquals("प्रिया शर्मा", start.getStringExtra(RecordingService.EXTRA_CALLER_NAME))
+            assertEquals("प्रिया शर्मा", start.getStringExtra(RecordingService.EXTRA_CALLER_LABEL))
+            shadowOf(service).setRootInActiveWindow(null)
+            service.onAccessibilityEvent(event)
+            assertNull(application.nextStartedService)
+            val gate = ReflectionHelpers.getField<CallRecordingGate>(CallConsentCoordinator, "gate")
+            assertEquals("प्रिया शर्मा", gate.current(CallApp.WHATSAPP)?.caller?.name)
+            audio.mode = AudioManager.MODE_NORMAL
+            service.onAccessibilityEvent(event)
+            assertNull(gate.current(CallApp.WHATSAPP))
+        } finally {
+            controller.destroy()
+            CallConsentCoordinator.endAll(context)
+            event.recycle()
         }
     }
 

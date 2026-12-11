@@ -2,9 +2,77 @@ package com.callscribe.app.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CallScreenDetectionTest {
+    @Test fun incomingOutgoingAndMinimisedTreesKeepEnglishAndHindiCallerNames() {
+        for (app in CallApp.entries.filter { it != CallApp.PHONE }) for (pkg in app.packages) {
+            for ((name, status, answer, decline, back) in listOf(
+                listOf("Priya Sharma", "Incoming voice call", "Answer", "Decline call", "Tap to return to call"),
+                listOf("प्रिया शर्मा", "आने वाली वॉइस कॉल", "जवाब दें", "अस्वीकार करें", "कॉल पर वापस जाएँ"))) {
+                // Flattened realistic root/header/actions tree, as collected by Accessibility.
+                val header = listOf(CallScreenNode(viewId = "$pkg:id/call_screen_root"),
+                    CallScreenNode(viewId = "$pkg:id/header", parentIndex = 0),
+                    CallScreenNode(text = name, parentIndex = 1), // No ID on some incoming layouts.
+                    CallScreenNode(text = status, viewId = "$pkg:id/subtitle", parentIndex = 1),
+                    CallScreenNode(text = "End-to-end encrypted", parentIndex = 1),
+                    CallScreenNode(viewId = "$pkg:id/actions", parentIndex = 0))
+                val ringing = header + listOf(
+                    CallScreenNode(description = answer, viewId = "$pkg:id/accept_call_button", clickable = true, parentIndex = 5),
+                    CallScreenNode(description = decline, viewId = "$pkg:id/decline_call_button", clickable = true, parentIndex = 5))
+                assertEquals("$pkg/$status", name, CallScreenDetection.incoming(pkg, ringing)?.caller?.name)
+                assertNull("Ringing must not start recording", CallScreenDetection.detect(pkg, ringing))
+                val connected = header + listOf(CallScreenNode(description = "End call", clickable = true, parentIndex = 5),
+                    CallScreenNode(description = "Mute", clickable = true, parentIndex = 5))
+                assertEquals(name, CallScreenDetection.detect(pkg, connected)?.caller?.name)
+                val outgoing = listOf(CallScreenNode(description = if (name == "Priya Sharma") "voice call with $name" else "$name के साथ वॉइस कॉल",
+                    viewId = "$pkg:id/title"), CallScreenNode(text = if (name == "Priya Sharma") "Ringing" else "घंटी बज रही है"),
+                    CallScreenNode(description = "End call"), CallScreenNode(description = "Mute"))
+                assertEquals(name, CallScreenDetection.detect(pkg, outgoing)?.caller?.name)
+                val minimised = listOf(CallScreenNode(viewId = "$pkg:id/ongoing_call", clickable = true),
+                    CallScreenNode(text = name, viewId = "$pkg:id/contact_name", clickable = true, parentIndex = 0),
+                    CallScreenNode(text = back, clickable = true, parentIndex = 0), CallScreenNode(text = "00:42", parentIndex = 0))
+                assertEquals(name, CallScreenDetection.detect(pkg, minimised)?.caller?.name)
+            }
+        }
+    }
+
+    @Test fun statusOnlyOrHiddenIdentityNeverBecomesACallerAndNamesAndNumbersCoexist() {
+        for (status in listOf("WhatsApp voice call", "Ringing", "Ringing…", "Incoming voice call", "WhatsApp वॉइस कॉल", "घंटी बज रही है", "इनकमिंग वॉइस कॉल")) {
+            val screen = listOf(CallScreenNode(text = status, viewId = "id/title"),
+                CallScreenNode(text = "Old chat name", viewId = "id/contact_name", visible = false),
+                CallScreenNode(description = "Mute"), CallScreenNode(description = "End call"))
+            assertTrue(status, CallScreenDetection.detect("com.whatsapp", screen)!!.caller.isUnknown)
+        }
+        val caller = CallScreenDetection.detect("com.whatsapp", listOf(
+            CallScreenNode(text = "Priya", viewId = "id/contact_name"),
+            CallScreenNode(text = "9876543210", viewId = "id/phone_number"),
+            CallScreenNode(description = "Mute"), CallScreenNode(description = "End call")))!!.caller
+        assertEquals("Priya", caller.name)
+        assertEquals("+919876543210", caller.number)
+    }
+
+    @Test fun incomingRootCanReadTheNameWhileSwipeControlsHaveNoAccessibleLabels() {
+        val nodes = listOf(CallScreenNode(viewId = "id/call_screen_root"),
+            CallScreenNode(text = "Priya", viewId = "id/title", parentIndex = 0),
+            CallScreenNode(text = "WhatsApp voice call", viewId = "id/subtitle", parentIndex = 0))
+        assertEquals("Priya", CallScreenDetection.incoming("com.whatsapp", nodes)?.caller?.name)
+        assertNull(CallScreenDetection.detect("com.whatsapp", nodes))
+    }
+
+    @Test fun incomingCallerTitleIsNotConfusedWithWhatsAppCallStatus() {
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val result = CallScreenDetection.detect(pkg, listOf(
+                CallScreenNode(viewId = "$pkg:id/call_screen_root"),
+                CallScreenNode(text = "Priya Sharma", viewId = "$pkg:id/title"),
+                CallScreenNode(text = "WhatsApp voice call", viewId = "$pkg:id/subtitle"),
+                CallScreenNode(description = "Microphone", viewId = "$pkg:id/mute_button", clickable = true),
+                CallScreenNode(description = "Leave call", viewId = "$pkg:id/end_call_button", clickable = true)))
+            assertEquals(pkg, "Priya Sharma", result?.caller?.name)
+        }
+    }
+
     @Test fun detectsCapturedWhatsApp2026CallScreenAndCaller() {
         val result = CallScreenDetection.detect("com.whatsapp", listOf(
             CallScreenNode(viewId = "com.whatsapp:id/call_screen_root"),

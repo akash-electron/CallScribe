@@ -77,8 +77,8 @@
     <string name="setup_why_notifications">Shows when recording</string>
     <string name="setup_why_detection">Detects WhatsApp calls</string>
     <string name="setup_why_battery">Keeps it running in background</string>
-    <string name="setup_why_caller">Matches numbers to your rules</string>
-    <string name="setup_why_contacts">Show names, not numbers</string>
+    <string name="setup_why_caller">To show who the call was with</string>
+    <string name="setup_why_contacts">Shows contact names alongside numbers. Optional.</string>
     <string name="setup_why_autostart">Keeps call detection available</string>
     <string name="setup_why_shizuku">Shizuku mode</string>
     <string name="setup_why_desktop">Sends calls for notes</string>
@@ -187,7 +187,7 @@
     <string name="rule_allowlist">Only an allowlist</string>
     <string name="rule_ask">Ask me each time</string>
     <string name="unknown_callers">Record unknown callers</string>
-    <string name="caller_permission_help">Without caller ID permission, phone calls use your unknown-caller rule.</string>
+    <string name="caller_permission_help">Optional call-log access shows who an app-made phone recording was with. Contact access adds names. Both can be skipped; built-in recordings use their filename.</string>
     <string name="caller_matching">Enable phone caller matching</string>
     <string name="consent_timeout">Consent notification timeout (seconds, 1–120)</string>
     <string name="consent_default">If you do not respond:</string>
@@ -305,7 +305,7 @@
     <string name="licences_body">CallScribe uses AndroidX / Compose, Kotlin, kotlinx.coroutines, WorkManager, Jetpack Security, Google Tink, libphonenumber, ZXing, Shizuku and Conscrypt under Apache License 2.0. Built-in ADB protocol references are AOSP/BoringSSL (Apache 2.0); EdDSA-Java is CC0. Material Symbols are © Google, Apache 2.0. Android supplies system fonts. Full notices follow.</string>
     <string name="phone_permission_needed">Allow phone access to detect phone calls.</string>
     <string name="caller_matching_enabled">Caller matching is enabled.</string>
-    <string name="caller_matching_off">Phone calls enabled. Caller matching is unavailable without Caller ID access.</string>
+    <string name="caller_matching_off">Call-log access skipped. Recording stays available; caller details use the data already known.</string>
     <string name="contacts_denied">Allow contacts access to pick a contact, or enter their details.</string>
     <string name="contact_added">Contact added.</string>
     <string name="contact_name_added">Contact name added.</string>

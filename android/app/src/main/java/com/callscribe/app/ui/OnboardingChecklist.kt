@@ -225,8 +225,9 @@ private fun SetupChecklistCard(
         permission != null && permissionDestination(item.granted,
             settings.permissionRequested(permission), activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, permission) } == true) == PermissionDestination.APP_INFO
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permission?.let(settings::markPermissionRequested)
+        if (granted && item.id in setOf(SetupItemId.CALLER_ID, SetupItemId.CONTACTS)) com.callscribe.app.data.CallerResolution.enqueue(context)
         permissionRevision++
         onRefresh()
     }
@@ -234,6 +235,7 @@ private fun SetupChecklistCard(
     var confirmAutostart by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionRevision++
+        if (item.id == SetupItemId.CALLER_ID) com.callscribe.app.data.CallerResolution.enqueue(context)
         if (awaitingAutostart) { awaitingAutostart = false; confirmAutostart = true }
     }
     if (confirmAutostart) AlertDialog(

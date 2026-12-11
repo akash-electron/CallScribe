@@ -53,6 +53,7 @@ object CallConsentCoordinator {
         if (WhatsAppAudioTest.onDetected(context, app, connected) || WhatsAppAudioTest.blocksRecording) return null
         val previous = gate.current(app)
         val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())
+        RecordingService.updateCaller(call.id, call.caller)
         if (previous != null && previous.id != call.id) {
             cancelNotification(context, previous.id)
             stopRecording(context, app)
@@ -117,6 +118,8 @@ object CallConsentCoordinator {
                     .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
                     .putExtra(RecordingService.EXTRA_SPEAKER_CONFIRMED, speakerConfirmed)
                     .putExtra(RecordingService.EXTRA_CALLER_LABEL, start.caller.label)
+                    .putExtra(RecordingService.EXTRA_CALLER_NAME, start.caller.name)
+                    .putExtra(RecordingService.EXTRA_CALLER_NUMBER, start.caller.normalizedNumber)
                     .putExtra(RecordingService.EXTRA_MANUAL, false)
             check(CallAccessibilityService.startAutomatic(intent)) { "Call detection service is not connected" }
             DetectionDiagnostics.record(DetectionEvent.START_REQUESTED, start.app)
@@ -169,6 +172,8 @@ object CallConsentCoordinator {
     fun endAll(context: Context) { CallApp.entries.forEach { end(context, it) } }
 
     fun hasOngoingCall(): Boolean = WhatsAppAudioTest.state.value.callApp != null || CallApp.entries.any { gate.current(it) != null }
+
+    fun caller(app: CallApp?, id: String?): CallerIdentity? = app?.let { gate.current(it) }?.takeIf { it.id == id }?.caller
 
     const val CONSENT_ID = EXTRA_ID
 }

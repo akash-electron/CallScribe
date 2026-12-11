@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CallRecordingGateTest {
+    @Test fun voipFirstNameIsRetainedWithoutResettingConsentWhenWindowLabelsChange() {
+        val gate = CallRecordingGate()
+        val first = gate.observe(CallApp.WHATSAPP, CallerIdentity(name = "Priya"), RecordingRules(), true, 0)
+        gate.requestStart(first.app, first.id, RecordingRules(), apps)
+        for (name in listOf("Ringing", "घंटी बज रही है", "Other label", "Unknown caller")) {
+            val next = gate.observe(first.app, CallerIdentity(name = name, number = "+919876543210"), RecordingRules(), true, 1)
+            assertEquals(first.id, next.id)
+            assertEquals("Priya", next.caller.name)
+            assertEquals("+919876543210", next.caller.number)
+            assertTrue(next.startRequested)
+        }
+    }
+
     private val caller = CallerIdentity(number = "+919876543210")
     private val apps = CallApp.entries.toSet()
     private val ask = RecordingRules(mode = RuleMode.ASK)

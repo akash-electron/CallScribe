@@ -152,6 +152,7 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
             if (isRecording) {
                 Text(call?.callerLabel?.let { callerLabel(it) } ?: stringResource(R.string.manual_recording),
                     Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.titleLarge)
+                call?.callerNumber?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(formatCallDuration(elapsedMs), style = MaterialTheme.typography.displayMedium.copy(
                     fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp))
                 call?.route?.let { LiveAudioRouteChip(it) }
@@ -223,7 +224,10 @@ internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, w
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
             CallAppBadge(recording.callApp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
-                Text(callerLabel(recording.callerLabel), style = MaterialTheme.typography.titleMedium)
+                Text(callerLabel(recording.displayCaller), style = MaterialTheme.typography.titleMedium)
+                recording.secondaryCallerNumber?.let { number ->
+                    Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(stringResource(R.string.call_metadata, recordingAppLabel(recording.callApp), relativeCallDate(recording.createdAt)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
