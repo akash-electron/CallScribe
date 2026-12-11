@@ -10,7 +10,7 @@
 ## About screen
 - App logo, version, "Made with ❤️ · Built by Electron".
 - Links, opened in the browser:
-  - GitHub repo https://github.com/akash-electron/CallScribe ("Star on GitHub");
+  - Downloads page https://github.com/akash-electron/CallScribe-releases ("Star on GitHub");
   - GitHub profile https://github.com/akash-electron ("Follow");
   - Instagram https://instagram.com/dev_electron.
 - Licences (open-source notices), privacy note ("Everything stays on your phone"), Check for updates (existing updater).

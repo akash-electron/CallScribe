@@ -39,3 +39,24 @@ Constraints: turn limit, so be focused. android/ only (not spike-passthrough). N
 - Show it in call detail ("Audio device") and as a small icon + name in the Calls list row.
 - Needs BLUETOOTH_CONNECT on API 31+ for names. Request it in the permission cards as optional ("Show earbuds name"); without it, show "Bluetooth earbuds".
 - Unit test the label formatting and the route-change list.
+
+## Addition: update and news notifications (the owner asked)
+- "App update available": when the existing daily update check finds a new release, post a notification ("CallScribe vX.Y.Z is ready: what's new…"). Tapping it opens the in-app update screen. Never during a call. One notification per version.
+- "News from Electron": the owner's announcements about his new apps/projects.
+  - Source: a static JSON file in this repo, `news/news.json`, fetched read-only from https://raw.githubusercontent.com/akash-electron/CallScribe/main/news/news.json on the same daily check.
+  - No server, no tracking, no user data sent.
+  - Schema: `[{id, date, title_en, title_hi, body_en, body_hi, url}]`.
+  - Show each new id once as a notification and in a "News" list in About. The url opens in the browser and is HTTPS only.
+  - Create news/news.json with one welcome item.
+  - Its own channel "News from Electron" that the user can turn off, plus a switch in Settings.
+- Unit tests: new-id detection, language pick, HTTPS-only url, and bad JSON ignored.
+- Also fetch news on app open (throttled to once per 6 h). Document how to post an announcement (edit news/news.json, push) in news/README.md. No Firebase/FCM: free/OSS only.
+
+## Addition: move downloads to the public releases repo (the owner decided the source repo goes private)
+- In updates/UpdatePolicy.kt:
+  - LATEST_URL = https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest
+  - REPOSITORY = https://github.com/akash-electron/CallScribe-releases
+  - Keep the allowed download hosts (github.com, objects.githubusercontent.com, release-assets.githubusercontent.com) and the signer check unchanged.
+  - Update the tests.
+- News URL: https://raw.githubusercontent.com/akash-electron/CallScribe-releases/main/news/news.json. That repo already exists with this schema; do NOT create news/ in this repo.
+- Any in-app link to the source repo → the releases repo.
