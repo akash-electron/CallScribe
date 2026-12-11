@@ -41,6 +41,15 @@ Last updated: 11 December 2026. Everything below is still open. Finished work is
 
 ## 4. Other Android items
 
+- App hardening (owner's request, later): if Developer options / USB debugging / a debugger / root / hooking (Frida, Xposed) / emulator / a tampered signature is detected, refuse to open, except on the owner's own device (allowlist by a signed owner token, not by a hardcoded ID).
+  Notes before building:
+  - Many normal users keep Developer options ON, so a hard block on that alone would lock them out. Prefer: block debugger, root/hooks and tampered APKs; show a warning for Developer options.
+  - The v0.1.5 earbuds pass-through helper needs Wireless debugging, so this conflicts with it; decide which wins.
+  - Idea to ask the owner about (not requested yet): an optional app lock (fingerprint / PIN) when opening CallScribe, so recordings stay private.
+  - The repo is open source, so anyone can rebuild without the checks. The checks protect the official signed APK only (signature check + Play Integrity is not free/OSS, so use local checks).
+- WhatsApp recording starts while the call is still ringing; record only from answer (brief: android/FIX-V014-ANSWER-START.md, after UI v2).
+- UI v2 (theme, intro, flow, Phone/WhatsApp sections, contact rules, About, audio device name): briefs in android/ui-v2/, in progress.
+
 - [ ] "Share to CallScribe": import any audio file shared from another app.
 - [ ] Quick Settings tile: start or stop recording by hand.
 - [ ] Unanswered remaining spike checks on vivo:
