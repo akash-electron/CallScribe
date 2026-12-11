@@ -225,6 +225,8 @@ choosing the optional Claude provider sends transcript text to Anthropic.
 
 See **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)** for current problems and workarounds. The most important ones:
 
+What is still left to build: [TODO.md](TODO.md).
+
 - **Android, WhatsApp auto-record:** v0.1.3 still fails on some vivo / Android 16 phones (under investigation). For now, start the recording by hand. Please export Settings → Diagnostics → Detection log and attach it to an issue.
 - **Banking/UPI apps refuse to open:** this happens while Developer options / USB debugging are on, or sometimes while an Accessibility service from outside the Play Store is on. Turn **Developer options off**: CallScribe needs them only for the optional "Better call audio" mode.
 - **WhatsApp recording is unavailable in normal mode:** during a voice/VoIP call Android gives audio to the call app. Only Accessibility apps or pre-installed apps with `CAPTURE_AUDIO_OUTPUT` can capture alongside it. CallScribe is not a pre-installed system app.
