@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.callscribe.passthrough.tone">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="37" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <application android:label="PassThrough emulator tone" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".ToneActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
