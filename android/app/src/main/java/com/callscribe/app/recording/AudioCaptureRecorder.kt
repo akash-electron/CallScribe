@@ -11,46 +11,57 @@ class AudioCaptureRecorder(
     private val audioSource: Int,
     private val sampleRate: Int = 44_100,
     gain: Int = 1,
-    private val hints: (() -> AutoCloseable)? = null
+    private val hints: (() -> AutoCloseable)? = null,
+    private val silenceSources: List<Int>? = null,
+    private val onSilenceSwitch: (Int, Int) -> Unit = { _, _ -> }
 ) {
     private val hintLock = Any()
     private var hintLease: AutoCloseable? = null
     private var hintsStopped = false
+    @Volatile private var fallbackInput: SilenceFallbackPcmInput? = null
     private val capture = PcmAacRecorder(sampleRate, createInput = {
+        if (silenceSources == null) openInput(audioSource) else
+            SilenceFallbackPcmInput(silenceSources, ::openInput, onSilenceSwitch).also { fallbackInput = it }
+    }, createMuxer = {
+        output.parentFile?.mkdirs()
+        MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    }, gain = gain)
+
+    private fun openInput(source: Int): PcmInput {
         val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "Unsupported audio format" }
         val audio = try {
-            AudioRecord(audioSource, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 8_192))
+            AudioRecord(source, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 8_192))
         } catch (denied: SecurityException) {
             throw IllegalStateException("Allow microphone permission in Android Settings, then try again", denied)
         }
+        var lease: AutoCloseable? = null
         try {
             check(audio.state == AudioRecord.STATE_INITIALIZED) { "Audio source unavailable" }
             audio.startRecording()
             check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Audio source could not start" }
             synchronized(hintLock) {
                 check(!hintsStopped) { "Recording stopped" }
-                hintLease = hints?.invoke() // Hints are applied only after AudioRecord is recording.
+                lease = hints?.invoke() // Hints are applied only after AudioRecord is recording.
+                hintLease = lease
             }
         } catch (failure: Exception) {
-            restoreHints()
+            releaseHints(lease)
             runCatching { audio.stop() }
             audio.release()
             throw failure
         }
-        object : PcmInput {
+        return object : PcmInput {
             override val channels = 1
             override fun read(buffer: ShortArray) = audio.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
             override fun stop() { runCatching { audio.stop() } }
             override fun close() {
-                try { stop(); audio.release() } finally { restoreHints() }
+                try { stop(); audio.release() } finally { releaseHints(lease) }
             }
         }
-    }, createMuxer = {
-        output.parentFile?.mkdirs()
-        MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-    }, gain = gain)
+    }
 
+    val source: Int get() = fallbackInput?.source ?: audioSource
     val hasAudio: Boolean get() = capture.hasAudio && output.length() >= 32
     val error: String? get() = capture.error
     val peak: Int get() = capture.peak
@@ -67,5 +78,10 @@ class AudioCaptureRecorder(
         hintsStopped = true
         hintLease?.close()
         hintLease = null
+    }
+
+    private fun releaseHints(lease: AutoCloseable?) = synchronized(hintLock) {
+        lease?.close()
+        if (hintLease === lease) hintLease = null
     }
 }

@@ -111,8 +111,23 @@ After hangup, return to this screen. Each finalized segment is exported as **AAC
 or failure, outcome, gain, RMS/peak and captured duration. A shortened last segment
 is marked partial. Playback and **Use this setup** become available after the call;
 listen to a clip to the end before choosing it. No volume score chooses for you.
-Only that explicit choice saves source + hints + gain for the normal WhatsApp
-Accessibility capture path. Existing defaults remain in effect until then.
+That explicit choice saves source + hints + gain and takes priority for WhatsApp
+Accessibility capture. Without a saved setup, the default is the owner's approved
+clip 02: **VOICE_RECOGNITION + hints ON + gain x1**, at 48 kHz mono. A source explicitly
+saved in the older manual tester also keeps priority with its original hints-off,
+gain-x1 behavior. Reading the default does not save an owner choice.
+
+Each ordinary WhatsApp call produces **one microphone m4a**, including the other side
+as the microphone hears it, and automatically appears in **Calls** when it ends.
+WhatsApp uses this mic path even when a shell helper is enabled, so it never creates
+separate shell/continuation files. If an input's first **3 seconds** are digital
+silence (**peak == 0**, including no PCM frames), the watchdog releases that input
+and advances **VOICE_RECOGNITION → MIC → VOICE_COMMUNICATION**. A saved source starts
+first; the watchdog advances from its position in that order (or into the order
+after another saved source). It never loops. Any nonzero sample, even ±1, prevents
+switching for that input. The same AAC encoder, timestamps and output file continue;
+hints are restored before each replacement and reapplied according to the selected
+setup. Detection log records each successful silence switch and its destination.
 
 **These test exports are intentionally public and retained**, including after
 playback or leaving the screen. They never enter Calls or automatic upload. The app
@@ -231,9 +246,9 @@ Each shell option is listed separately next to the ordinary sources, with its ow
 
 The Shizuku **UserService** runs as ADB shell and creates audio with `com.android.shell` package/attribution, following [scrcpy's shell audio approach](https://github.com/Genymobile/scrcpy/tree/master/server/src/main/java/com/genymobile/scrcpy/audio). It receives an app-opened `ParcelFileDescriptor`, encodes PCM to AAC `.m4a`, and reports the chosen source and peak levels over AIDL. The app never makes its private storage globally readable. AudioRecord, registered playback policies, the file descriptor and service connection are released on stop, test completion or owner death.
 
-On vivo/iQOO, WhatsApp uses the Accessibility-assisted microphone immediately. Its direct VoIP route makes output-copy capture silent, so shell call-output sources are skipped for WhatsApp in automatic recording and source tests, even when an old shell preference was saved. Speaker fallback remains off unless explicitly enabled. Other devices retain the existing shell source order: phone calls try VOICE_CALL, split telephony, remote submix, then playback capture; WhatsApp tries VOICE_CALL, remote submix, playback capture, then split telephony. A saved shell choice goes first; unsupported choices are skipped. If Shizuku is missing, stopped or not granted, CallScribe immediately uses the normal accessibility-assisted recorder. Shell startup failure or a remote peak at/below 64/32768 (about −54 dBFS) throughout the first five seconds also triggers normal fallback. A loud local mic cannot mask a silent remote stream. If a phone cannot expose the separate VOICE_CALL downlink meter, automatic recording conservatively falls back after five seconds; the test screen explains this so another shell source can be chosen.
+WhatsApp automatic recording uses the single-file Accessibility-assisted microphone path on every device. On vivo/iQOO, its direct VoIP route also makes output-copy capture silent, so shell call-output sources remain skipped in WhatsApp source tests. Speaker fallback remains off unless explicitly enabled. Phone calls retain the shell source order: VOICE_CALL, split telephony, remote submix, then playback capture. A saved shell choice goes first; unsupported choices are skipped. If Shizuku is missing, stopped or not granted, CallScribe immediately uses the normal accessibility-assisted recorder. Shell startup failure or a remote peak at/below 64/32768 (about −54 dBFS) throughout the first five seconds also triggers normal fallback. A loud local mic cannot mask a silent remote stream. If a phone cannot expose the separate VOICE_CALL downlink meter, automatic recording conservatively falls back after five seconds; the test screen explains this so another shell source can be chosen.
 
-Normal fallback tries the saved ordinary source for that call type, then voice recognition, voice communication, mic, camcorder and supported unprocessed, without duplicates. **Recording details** show the actual source and fallback reason. When capture falls back after it has started, the shell portion and normal continuation are saved separately to preserve any captured audio despite their different AAC formats; an unfinalized shell portion is marked failed. A later Shizuku disconnection also triggers fallback. Speaker is never enabled by fallback unless its independent setting was explicitly enabled.
+Normal phone fallback tries the saved ordinary source, then voice recognition, voice communication, mic, camcorder and supported unprocessed, without duplicates. **Recording details** show the actual source and fallback reason. For phone calls, when capture falls back after it has started, the shell portion and normal continuation are saved separately to preserve any captured audio despite their different AAC formats; an unfinalized shell portion is marked failed. A later Shizuku disconnection also triggers fallback. WhatsApp microphone source switches keep one output file as described above. Speaker is never enabled by fallback unless its independent setting was explicitly enabled.
 
 Android and OEM policies can reject or silence even shell audio, particularly VoIP audio on older Android releases. Build/unit tests cannot establish that a specific phone captures both sides: compare and listen during an actual call. Sources are remembered separately for phone and WhatsApp calls; test clips and review state are held separately for each call type during the current app process.
 

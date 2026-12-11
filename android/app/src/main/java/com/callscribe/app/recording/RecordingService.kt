@@ -24,6 +24,7 @@ import com.callscribe.app.core.CallType
 import com.callscribe.app.core.ShizukuRecordingDecision
 import com.callscribe.app.core.ShizukuSources
 import com.callscribe.app.core.SpeakerDecision
+import com.callscribe.app.core.WhatsAppRecording
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStore
@@ -178,7 +179,10 @@ class RecordingService : Service() {
         val status = ShizukuController.status(this)
         val savedSource = settings.savedSource(type)
         val builtIn = settings.selfAdbEnabled && SelfAdbController.status.value.state == SelfAdbState.CONNECTED
-        val shellSources = ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT, Build.MANUFACTURER)
+        // WhatsApp uses one mono mic file, including the other side only as the mic hears it.
+        // Shell fallback can need separate AAC portions, so it is reserved for phone calls.
+        val shellSources = if (type == CallType.WHATSAPP) emptyList() else
+            ShizukuSources.fallbackOrder(type, settings.preferredSource(type), Build.VERSION.SDK_INT, Build.MANUFACTURER)
         val candidates = buildList<ShellRecorderClient> {
             if (shellSources.isNotEmpty()) {
                 if (builtIn) add(SelfAdbRecorderClient())
@@ -203,7 +207,7 @@ class RecordingService : Service() {
             client.close()
             shellRecorder = null
         }
-        if (candidates.isEmpty() && settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
+        if (type != CallType.WHATSAPP && candidates.isEmpty() && settings.shizukuEnabled && (savedSource == null || ShizukuSources.isShizuku(savedSource))) {
             fallbackNote(status.label)
         }
         startNormal(output, type)
@@ -274,22 +278,35 @@ class RecordingService : Service() {
             stopSelf()
             return
         }
-        val setup = if (type == CallType.WHATSAPP) settings.whatsAppAudioSetup else null
-        val order = ShizukuRecordingDecision.normalOrder(setup?.source ?: settings.normalSource(type), AudioSourceSupport.available(this))
+        val setup = if (type == CallType.WHATSAPP) settings.whatsAppRecordingSetup else null
+        val available = AudioSourceSupport.available(this)
+        val order = if (setup != null) WhatsAppRecording.sourceOrder(setup.source, available)
+            else ShizukuRecordingDecision.normalOrder(settings.normalSource(type), available)
+        val callApp = CallApp.entries.find { it.name == activeRecording?.callApp }
         val failures = mutableListOf<String>()
-        for (source in order) {
-            val chosen = setup?.takeIf { it.source == source }
+        // WhatsApp handles startup failures and silence inside one PCM input and one muxer.
+        for (source in if (setup != null) order.take(1) else order) {
             val capture = AudioCaptureRecorder(output, source,
-                sampleRate = if (chosen != null) 48_000 else 44_100, gain = chosen?.gain ?: 1,
-                hints = if (chosen?.hints == true) ({ VendorAudioHints.lease(this) }) else null)
+                sampleRate = if (setup != null) 48_000 else 44_100, gain = setup?.gain ?: 1,
+                hints = if (setup?.hints == true) ({ VendorAudioHints.lease(this) }) else null,
+                silenceSources = order.takeIf { setup != null }, onSilenceSwitch = { _, next ->
+                    DetectionDiagnostics.silenceSwitch(next, callApp)
+                })
             recorder = capture
             if (withContext(Dispatchers.IO) { capture.start() }) {
                 DetectionDiagnostics.record(DetectionEvent.RECORDING_STARTED)
-                activeRecording = activeRecording?.copy(source = source, captureNote = "Normal accessibility-assisted audio capture", peakLevel = 0, themPeakLevel = 0)
+                activeRecording = activeRecording?.copy(source = capture.source,
+                    captureNote = if (setup != null) "Mono microphone capture; includes the other side as the microphone hears it" else "Normal accessibility-assisted audio capture",
+                    peakLevel = 0, themPeakLevel = 0)
                 activeRecording?.let(store::save)
                 meterJob?.cancel()
                 meterJob = scope.launch {
                     while (recorder === capture && mutableRecording.value) {
+                        if (activeRecording?.source != capture.source) {
+                            activeRecording = activeRecording?.copy(source = capture.source,
+                                fallbackReason = "Digital silence for the first 3 seconds; switched to ${AudioSources.name(capture.source)} in the same audio file.")
+                            activeRecording?.let(store::save)
+                        }
                         publishLevel(capture.level)
                         delay(150)
                     }
@@ -425,6 +442,7 @@ class RecordingService : Service() {
                 withContext(Dispatchers.IO) { normal?.stop() }
                 activeRecording = activeRecording?.let { recording ->
                     if (normal == null) recording else recording.copy(
+                        source = normal.source,
                         peakLevel = normal.peak,
                         status = if (normal.hasAudio) recording.status else RecordingStatus.FAILED,
                         error = if (normal.hasAudio) recording.error else normal.error ?: recording.error ?: "Audio source produced no usable recording"

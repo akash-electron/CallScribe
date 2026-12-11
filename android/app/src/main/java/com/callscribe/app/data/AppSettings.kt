@@ -12,6 +12,7 @@ import com.callscribe.app.core.RuleMode
 import com.callscribe.app.core.RuleDecision
 import com.callscribe.app.core.DesktopPairing
 import com.callscribe.app.core.WhatsAppAudioSetup
+import com.callscribe.app.core.WhatsAppRecording
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -106,9 +107,10 @@ class AppSettings(context: Context) {
 
     fun savedSource(type: CallType): Int? = if (prefs.contains("preferredSource.${type.name}")) preferredSource(type) else null
 
-    fun normalSource(type: CallType): Int = prefs.getInt("normalSource.${type.name}", audioSource)
+    fun normalSource(type: CallType): Int = if (type == CallType.WHATSAPP) whatsAppRecordingSetup.source
+        else prefs.getInt("normalSource.${type.name}", audioSource)
 
-    /** Absent until the owner explicitly chooses a matrix sample. Legacy defaults stay intact. */
+    /** Absent until the owner explicitly chooses a matrix sample. Reading defaults never saves a choice. */
     var whatsAppAudioSetup: WhatsAppAudioSetup?
         get() = runCatching {
             val value = prefs.getString("whatsAppAudioSetup", null) ?: return null
@@ -125,6 +127,13 @@ class AppSettings(context: Context) {
             }
             check(editor.commit()) { "Could not save audio setup" }
         }
+
+    /** Keep both explicit matrix choices and the older source tester ahead of the approved default. */
+    val whatsAppRecordingSetup: WhatsAppAudioSetup
+        get() = whatsAppAudioSetup
+            ?: savedSource(CallType.WHATSAPP)?.takeIf { it in AudioSources.fallbackOrder(true) }
+                ?.let { WhatsAppAudioSetup(it, hints = false) }
+            ?: WhatsAppRecording.defaultSetup
 
     fun saveSpeakerFreeSource(source: Int) {
         saveSpeakerFreeSource(source, testCallType)

@@ -4,6 +4,7 @@ import android.content.Context
 import com.callscribe.app.core.AudioSources
 import com.callscribe.app.core.CallType
 import com.callscribe.app.core.WhatsAppAudioSetup
+import com.callscribe.app.core.WhatsAppRecording
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.SecureStorage
 import org.junit.Assert.*
@@ -28,19 +29,41 @@ class WhatsAppAudioSettingsTest {
         prefs["settings"] = context.getSharedPreferences("matrix-settings", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
     }
 
-    @Test fun noSetupIsChosenUntilOwnerSavesAndPhoneDefaultsArePreserved() {
+    @Test fun approvedDefaultIsUsedWithoutSavingAChoiceOrChangingPhoneSettings() {
         val settings = AppSettings(context)
         settings.audioSource = AudioSources.VOICE_COMMUNICATION
         settings.autoSpeaker = true
         assertNull(settings.whatsAppAudioSetup)
-        assertEquals(AudioSources.VOICE_COMMUNICATION, settings.normalSource(CallType.WHATSAPP))
+        assertEquals(WhatsAppAudioSetup(AudioSources.VOICE_RECOGNITION, true, 1), settings.whatsAppRecordingSetup)
+        assertEquals(AudioSources.VOICE_RECOGNITION, settings.normalSource(CallType.WHATSAPP))
+        assertNull(settings.savedSource(CallType.WHATSAPP))
+        assertEquals(AudioSources.VOICE_COMMUNICATION, settings.normalSource(CallType.PHONE))
+        assertTrue(settings.autoSpeaker)
+    }
+
+    @Test fun savedUseThisSetupChoiceKeepsSourceHintsAndGainAcrossReloads() {
+        val settings = AppSettings(context)
+        settings.audioSource = AudioSources.VOICE_COMMUNICATION
+        settings.autoSpeaker = true
         settings.whatsAppAudioSetup = WhatsAppAudioSetup(AudioSources.CAMCORDER, true, 4)
         val reloaded = AppSettings(context)
         assertEquals(WhatsAppAudioSetup(5, true, 4), reloaded.whatsAppAudioSetup)
+        assertEquals(WhatsAppAudioSetup(5, true, 4), reloaded.whatsAppRecordingSetup)
         assertEquals(5, reloaded.normalSource(CallType.WHATSAPP))
         assertEquals(5, reloaded.savedSource(CallType.WHATSAPP))
         assertEquals(7, reloaded.normalSource(CallType.PHONE))
         assertTrue(reloaded.autoSpeaker)
+    }
+
+    @Test fun savedHintsOffAndUnityGainOverrideTheApprovedDefault() {
+        val settings = AppSettings(context)
+        settings.whatsAppAudioSetup = WhatsAppAudioSetup(AudioSources.VOICE_COMMUNICATION, false, 1)
+        assertEquals(WhatsAppAudioSetup(AudioSources.VOICE_COMMUNICATION, false, 1), AppSettings(context).whatsAppRecordingSetup)
+    }
+
+    @Test fun malformedSavedSetupFallsBackToTheApprovedDefault() {
+        SecureStorage.preferences(context, "settings").edit().putString("whatsAppAudioSetup", "invalid").commit()
+        assertEquals(WhatsAppRecording.defaultSetup, AppSettings(context).whatsAppRecordingSetup)
     }
 
     @Test fun choosingTheOlderTesterExplicitlyReplacesTheMatrixChoice() {
@@ -49,6 +72,7 @@ class WhatsAppAudioSettingsTest {
         settings.saveSpeakerFreeSource(1, CallType.WHATSAPP)
         assertNull(settings.whatsAppAudioSetup)
         assertEquals(1, settings.normalSource(CallType.WHATSAPP))
+        assertEquals(WhatsAppAudioSetup(1, false, 1), settings.whatsAppRecordingSetup)
     }
 
     @Test fun publicReportKeepsFailuresAndVolumeSeparateFromHumanAudioJudgement() {

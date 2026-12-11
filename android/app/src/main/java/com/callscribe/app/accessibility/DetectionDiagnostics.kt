@@ -3,6 +3,7 @@ package com.callscribe.app.accessibility
 import android.content.Context
 import android.os.SystemClock
 import com.callscribe.app.core.CallApp
+import com.callscribe.app.core.AudioSources
 import com.callscribe.app.data.SecureStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,8 @@ enum class DetectionEvent {
     CONNECTED, DISCONNECTED, INTERRUPTED, HEARTBEAT, COMMUNICATION_MODE, NORMAL_MODE,
     CALL_DETECTED, CALL_ENDED, CALL_NOTIFICATION, NOTIFICATION_REMOVED, AUDIO_UID_VISIBLE,
     AUDIO_UID_HIDDEN, RULES_BLOCKED, CONSENT_PENDING, START_REQUESTED, RECORDING_STARTED,
-    FGS_START_BLOCKED, MICROPHONE_PERMISSION_BLOCKED, START_FAILED
+    FGS_START_BLOCKED, MICROPHONE_PERMISSION_BLOCKED, START_FAILED,
+    SILENCE_SWITCH_TO_VOICE_RECOGNITION, SILENCE_SWITCH_TO_MIC, SILENCE_SWITCH_TO_VOICE_COMMUNICATION
 }
 data class DetectionEntry(val time: Long, val event: DetectionEvent, val app: CallApp? = null)
 data class DetectionHealth(val connected: Boolean = false, val heartbeat: Long = 0,
@@ -49,6 +51,13 @@ object DetectionDiagnostics {
         }
         if (event == DetectionEvent.RECORDING_STARTED) mutableHealth.value = mutableHealth.value.copy(failure = null)
     }
+
+    fun silenceSwitch(source: Int, app: CallApp?) = record(when (source) {
+        AudioSources.VOICE_RECOGNITION -> DetectionEvent.SILENCE_SWITCH_TO_VOICE_RECOGNITION
+        AudioSources.MIC -> DetectionEvent.SILENCE_SWITCH_TO_MIC
+        AudioSources.VOICE_COMMUNICATION -> DetectionEvent.SILENCE_SWITCH_TO_VOICE_COMMUNICATION
+        else -> error("Invalid silence fallback source")
+    }, app)
 
     fun connected(value: Boolean) {
         mutableHealth.value = DetectionHealth(value, if (value) SystemClock.elapsedRealtime() else 0)
