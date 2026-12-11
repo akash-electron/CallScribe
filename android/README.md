@@ -77,13 +77,69 @@ Audio stays in app storage until you share or upload it. The ongoing recording n
 - Recording metadata, note text, transcripts, tokens and caller rules use `EncryptedSharedPreferences`. Legacy private preferences and audio are migrated; key/storage failures never fall back to plaintext storage.
 - Upload decrypts into a private temporary cache file, streams it over pinned HTTPS, and deletes it in `finally`, including connection/setup failures. New WorkManager requests contain recording IDs; credentials come from encrypted settings. Worker status updates preserve the latest encrypted audio path and retention state.
 - Share decrypts only the chosen recording into the dedicated cache directory exposed by FileProvider. A cleanup request is scheduled after 16 minutes to remove cache files older than 15 minutes; cleanup also runs at startup/daily. Android may delay background work. Upload cache is also swept after interruptions.
-- Test clips are deleted after playback, stopped/failed playback, failed/interrupted capture and when leaving the test screen. Review results remain available in the current process; replay requires a fresh test.
+- The existing manual source tester deletes clips after playback, stopped/failed playback, failed/interrupted capture and leaving its screen. Review results remain in the current process. The explicitly armed WhatsApp matrix exports described below are retained in public Downloads instead.
 - **Delete audio after N days** defaults to **0 (off)**. Background maintenance removes expired audio and keeps the notes/transcript. Sharing and uploading expired audio are blocked.
 - `checkPrivateLogging` runs before builds and unit tests, rejects production Log/Timber/print calls, and release shrinking strips Android Log calls as an additional safeguard.
 
 The pairing QR contract is `{"v":1,"host":"192.168.x.x","port":8765,"token":"...","sha256":"AB:CD:..."}`. Only the paired leaf certificate's SHA-256 fingerprint is trusted, including a self-signed certificate; certificate validity is checked. Requests also require the exact paired HTTPS host/port and reject redirects. A changing LAN address can be entered again with the same certificate pin.
 
 ## Find a source that works without speaker
+
+### WhatsApp 6-second matrix (v0.1.4 audio test)
+
+Open **Settings → WhatsApp call recording (advanced) → Audio test (during a call)**.
+With Accessibility connected and microphone permission granted, choose software gain
+**x1 / x2 / x4**, confirm consent, then **Arm next WhatsApp call** before calling.
+Both people should speak through the test. Detection starts the foreground test
+without opening any screen. It tries **VOICE_RECOGNITION → VOICE_COMMUNICATION → MIC
+→ CAMCORDER → UNPROCESSED (only if reported supported)**, each with hints **off,
+then on**, for six seconds per setup. Gain stays fixed for that run. x2/x4 apply a
+bounded soft limiter after PCM capture and before AAC encoding; x1 is unchanged.
+
+The hints use only `AudioManager.setParameters` with `INCALL_RECORDING_MODE=ON` and
+`VOICE_RECORDING_MODE=ON`. They may be ignored by an OEM. Both are set OFF in cleanup,
+including partial startup failures and service destruction. A durable marker retries
+OFF at app startup after abrupt process death, when Android cannot run `finally`.
+Testing never changes audio mode or requests audio focus. **Manual speaker for this
+test** is a separate option, off by default, chosen before arming; only that option
+requests speaker routing and restores the prior route on exit. Existing auto-speaker
+is suppressed during the entire test call without changing its saved preference.
+
+After hangup, return to this screen. Each finalized segment is exported as **AAC LC,
+48 kHz, mono m4a** in **Downloads/CallScribe-tests/&lt;timestamp&gt;/**, such as
+`01_VOICE_RECOGNITION_hints-off.m4a`. `results.txt` lists every setup, start success
+or failure, outcome, gain, RMS/peak and captured duration. A shortened last segment
+is marked partial. Playback and **Use this setup** become available after the call;
+listen to a clip to the end before choosing it. No volume score chooses for you.
+Only that explicit choice saves source + hints + gain for the normal WhatsApp
+Accessibility capture path. Existing defaults remain in effect until then.
+
+**These test exports are intentionally public and retained**, including after
+playback or leaving the screen. They never enter Calls or automatic upload. The app
+retains the latest review index across restarts; older folders remain available in
+any file manager. Android 8–9 additionally request legacy write permission to the
+public Downloads folder; Android 10+ use scoped MediaStore Downloads. Stop/call end
+finalizes the current segment, restores hints/speaker and leaves unattempted setups
+listed in the report. Ordinary recording stays suppressed until that call ends.
+
+Emulator-only smoke (all device commands explicitly target `emulator-5554`):
+
+```bash
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest lint assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :voipTest:assembleDebug
+adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5554 install -r voipTest/build/outputs/apk/debug/voipTest-debug.apk
+adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s emulator-5554 shell am instrument -w -e class com.callscribe.app.WhatsAppAudioMatrixDeviceTest com.callscribe.app.dev.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The test exercises actual call detection, the full matrix, no UI/routing changes,
+48 kHz AAC exports, the durable report, playback and explicit setup selection,
+the saved hints in ordinary Accessibility capture, and service destruction during
+hints-on. A second check reopens the persisted results and plays/selects a sample.
+The harness restores settings and disables desktop pairing temporarily for its
+ordinary-recording check, so synthetic test audio cannot be sent to a desktop.
+
+### Existing manual source tester
 
 Some phones capture both sides without speaker, especially while CallScribe's accessibility service remains enabled and connected. CallScribe leaves that service connected throughout normal recording and source tests. The test screen shows its actual connection status and a link to Accessibility settings if it is disconnected; it does not disable or rebind the service to switch audio sources. OEM background restrictions can still interrupt it, so allow the background activity described above.
 

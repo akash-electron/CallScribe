@@ -16,6 +16,8 @@ import com.callscribe.app.core.ShizukuStatus
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.SecureStorage
 import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.recording.WhatsAppAudioTest
+import com.callscribe.app.recording.WhatsAppAudioTestService
 import com.callscribe.app.ui.readOnboardingStatus
 import org.junit.Assert.*
 import org.junit.Test
@@ -92,6 +94,48 @@ class AutoRecordRegressionTest {
             assertNull(CallConsentCoordinator.observe(context, CallApp.PHONE, CallerIdentity(number = "+919876543210"), connected = true))
             assertNull(shadowOf(context as android.app.Application).nextStartedService)
         } finally { settings.builtInImportEnabledAt = 0L }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun armedMatrixReusesDetectionAndHoldsNormalRecordingAndSpeakerUntilHangup() {
+        val settings = AppSettings(context)
+        settings.autoSpeaker = true
+        WhatsAppAudioTest.initialize(context)
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.mode = AudioManager.MODE_NORMAL
+        val controller = Robolectric.buildService(CallAccessibilityService::class.java).create()
+        val service = controller.get()
+        val application = shadowOf(context as android.app.Application)
+        val root = AccessibilityNodeInfo.obtain().apply { packageName = "com.whatsapp"; text = "Connecting" }
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        try {
+            shadowOf(service).setRootInActiveWindow(root)
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            WhatsAppAudioTest.arm()
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            service.onAccessibilityEvent(event)
+            val start = application.nextStartedService
+            assertEquals(WhatsAppAudioTestService::class.java.name, start.component?.className)
+            assertNull(application.nextStartedActivity)
+            assertFalse(audio.isSpeakerphoneOn)
+            assertTrue(settings.autoSpeaker)
+            assertTrue(WhatsAppAudioTest.state.value.running)
+            assertFalse(CallConsentCoordinator.canStart(context, CallApp.WHATSAPP, "anything"))
+            WhatsAppAudioTest.finished() // Simulate completion while the call continues.
+            service.onAccessibilityEvent(event)
+            assertNull(application.nextStartedService)
+            assertTrue(WhatsAppAudioTest.blocksRecording)
+            assertFalse(audio.isSpeakerphoneOn)
+            audio.mode = AudioManager.MODE_NORMAL
+            service.onAccessibilityEvent(event)
+            assertFalse(WhatsAppAudioTest.blocksRecording)
+        } finally {
+            controller.destroy()
+            CallConsentCoordinator.endAll(context)
+            WhatsAppAudioTest.initialize(context)
+            event.recycle()
+        }
     }
 
     @Suppress("DEPRECATION")

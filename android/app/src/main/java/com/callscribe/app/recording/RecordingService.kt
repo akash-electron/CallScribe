@@ -107,6 +107,7 @@ class RecordingService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START_AUDIO_TEST) {
+            if (WhatsAppAudioTest.blocksRecording) { stopSelf(); return START_NOT_STICKY }
             if (testSource != null || captureJob?.isActive == true) return START_NOT_STICKY
             if (!showForegroundNotification()) return START_NOT_STICKY
             captureJob = scope.launch { operations.withLock { startAudioTest(intent) } }
@@ -137,7 +138,7 @@ class RecordingService : Service() {
             }
         }
         if (mutableRecording.value) return START_STICKY
-        if (intent?.action != ACTION_START || AudioTestSession.isActive) {
+        if (intent?.action != ACTION_START || AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -273,10 +274,14 @@ class RecordingService : Service() {
             stopSelf()
             return
         }
-        val order = ShizukuRecordingDecision.normalOrder(settings.normalSource(type), AudioSourceSupport.available(this))
+        val setup = if (type == CallType.WHATSAPP) settings.whatsAppAudioSetup else null
+        val order = ShizukuRecordingDecision.normalOrder(setup?.source ?: settings.normalSource(type), AudioSourceSupport.available(this))
         val failures = mutableListOf<String>()
         for (source in order) {
-            val capture = AudioCaptureRecorder(output, source)
+            val chosen = setup?.takeIf { it.source == source }
+            val capture = AudioCaptureRecorder(output, source,
+                sampleRate = if (chosen != null) 48_000 else 44_100, gain = chosen?.gain ?: 1,
+                hints = if (chosen?.hints == true) ({ VendorAudioHints.lease(this) }) else null)
             recorder = capture
             if (withContext(Dispatchers.IO) { capture.start() }) {
                 DetectionDiagnostics.record(DetectionEvent.RECORDING_STARTED)
@@ -552,6 +557,7 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        recorder?.restoreHints()
         captureJob?.cancel()
         testJob?.cancel()
         speakerSettingObserver?.close()

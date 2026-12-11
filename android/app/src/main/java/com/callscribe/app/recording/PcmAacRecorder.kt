@@ -9,6 +9,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import com.callscribe.app.core.PcmGain
+import com.callscribe.app.core.PcmStatistics
 
 /** A PCM input owns its AudioRecords and any registered playback policy. */
 interface PcmInput : AutoCloseable {
@@ -24,8 +26,12 @@ interface PcmInput : AutoCloseable {
 class PcmAacRecorder(
     private val sampleRate: Int,
     private val createInput: () -> PcmInput,
-    private val createMuxer: () -> MediaMuxer
+    private val createMuxer: () -> MediaMuxer,
+    private val gain: Int = 1
 ) {
+    private val statistics = PcmStatistics()
+    val rms: Double get() = statistics.rms
+    val sampleCount: Long get() = statistics.count
     private val running = AtomicBoolean(false)
     private val ready = CountDownLatch(1)
     private var worker: Thread? = null
@@ -132,6 +138,8 @@ class PcmAacRecorder(
                 val independentRemotePeak = pcmInput.remotePeak
                 var blockPeak = 0
                 for (index in 0 until count) {
+                    pcm[index] = PcmGain.sample(pcm[index], gain)
+                    statistics.add(pcm[index])
                     val level = abs(pcm[index].toInt())
                     blockPeak = maxOf(blockPeak, level)
                     peak = maxOf(peak, level)

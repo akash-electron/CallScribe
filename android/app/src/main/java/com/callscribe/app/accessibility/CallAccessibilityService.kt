@@ -18,6 +18,7 @@ import com.callscribe.app.core.SpeakerToggleState
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.recording.AudioTestSession
 import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.recording.WhatsAppAudioTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -148,7 +149,8 @@ class CallAccessibilityService : AccessibilityService() {
         callPackage = root?.packageName?.toString()?.takeIf { CallPackageResolver.fromPackage(it) == detected.app }
             ?: detected.app.packages.first()
         DetectionDiagnostics.record(DetectionEvent.CALL_DETECTED, detected.app)
-        autoSpeaker = SpeakerDecision.shouldEnable(settings.autoSpeaker, requested = true, testInProgress = AudioTestSession.isActive)
+        autoSpeaker = SpeakerDecision.shouldEnable(settings.autoSpeaker, requested = true,
+            testInProgress = AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording)
         speakerClickAttempted = false
         speakerConfirmed = false
         speakerRetryDeadline = SystemClock.uptimeMillis() + SPEAKER_RETRY_WINDOW_MS
@@ -181,7 +183,7 @@ class CallAccessibilityService : AccessibilityService() {
             SystemClock.uptimeMillis() <= speakerRetryDeadline && speakerAllowed()
 
     private fun speakerAllowed(): Boolean =
-        SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive) &&
+        SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording) &&
             CallPackageResolver.fromPackage(callPackage)?.let { CallConsentCoordinator.canStart(this, it, recordingId) } == true
 
     private fun applySelectedPackages() {

@@ -18,6 +18,7 @@ import com.callscribe.app.core.RuleDecision
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.recording.AudioTestSession
 import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.recording.WhatsAppAudioTest
 
 object CallConsentCoordinator {
     private const val CHANNEL = "call-consent"
@@ -49,6 +50,7 @@ object CallConsentCoordinator {
         val settings = AppSettings(context)
         if (app == CallApp.PHONE && settings.builtInImportEnabledAt > 0) return null
         if (app !in settings.selectedApps || AudioTestSession.isActive) return null
+        if (WhatsAppAudioTest.onDetected(context, app, connected) || WhatsAppAudioTest.blocksRecording) return null
         val previous = gate.current(app)
         val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())
         if (previous != null && previous.id != call.id) {
@@ -102,7 +104,7 @@ object CallConsentCoordinator {
 
     private fun startIfReady(context: Context, call: CallRecordingGate.Session,
                              beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null) {
-        if (AudioTestSession.isActive) return
+        if (AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording) return
         val settings = AppSettings(context)
         val start = gate.requestStart(call.app, call.id, settings.rules, settings.selectedApps) ?: return
         try {
@@ -144,7 +146,7 @@ object CallConsentCoordinator {
 
     fun canStart(context: Context, app: CallApp, sessionId: String?): Boolean {
         val settings = AppSettings(context)
-        return !AudioTestSession.isActive && gate.canStart(app, sessionId, settings.rules, settings.selectedApps)
+        return !AudioTestSession.isActive && !WhatsAppAudioTest.blocksRecording && gate.canStart(app, sessionId, settings.rules, settings.selectedApps)
     }
 
     fun skip(context: Context, app: CallApp, sessionId: String?) {
@@ -153,6 +155,7 @@ object CallConsentCoordinator {
     }
 
     fun end(context: Context, app: CallApp) {
+        WhatsAppAudioTest.onCallEnded(context, app)
         gate.end(app)?.let { cancelNotification(context, it.id) }
         stopRecording(context, app)
     }
@@ -165,7 +168,7 @@ object CallConsentCoordinator {
 
     fun endAll(context: Context) { CallApp.entries.forEach { end(context, it) } }
 
-    fun hasOngoingCall(): Boolean = CallApp.entries.any { gate.current(it) != null }
+    fun hasOngoingCall(): Boolean = WhatsAppAudioTest.state.value.callApp != null || CallApp.entries.any { gate.current(it) != null }
 
     const val CONSENT_ID = EXTRA_ID
 }

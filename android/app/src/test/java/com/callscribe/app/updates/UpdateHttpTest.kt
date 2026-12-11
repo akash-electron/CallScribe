@@ -29,7 +29,7 @@ class UpdateHttpTest {
         val opened = mutableListOf<Response>()
         val http = UpdateHttp(connect = { url ->
             Response(url, status = if (opened.isEmpty()) 302 else 200,
-                location = "https://objects.githubusercontent.com/update").also(opened::add)
+                location = "https://release-assets.githubusercontent.com/update").also(opened::add)
         })
         assertArrayEquals(byteArrayOf(1, 2, 3), http.read(github, 3, 3) { it.readBytes() })
         assertEquals(2, opened.size)
@@ -38,7 +38,8 @@ class UpdateHttpTest {
     }
 
     @Test fun rejectsUntrustedOrCleartextRedirectBeforeConnectingToIt() {
-        for (destination in listOf("http://github.com/update", "https://attacker.test/update", "https://release-assets.githubusercontent.com/update")) {
+        for (destination in listOf("http://github.com/update", "https://attacker.test/update", "http://release-assets.githubusercontent.com/update",
+            "https://release-assets.githubusercontent.com.evil.test/update")) {
             var requests = 0
             val http = UpdateHttp(connect = { url -> requests++; Response(url, status = 302, location = destination) })
             assertThrows(IllegalArgumentException::class.java) { http.read(github, 10) { it.readBytes() } }

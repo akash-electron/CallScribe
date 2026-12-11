@@ -24,7 +24,7 @@ import com.callscribe.app.ui.theme.AppIcons
 
 @Composable
 fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdbSetup: () -> Unit,
-                            onShizukuSetup: () -> Unit, onTest: () -> Unit) {
+                            onShizukuSetup: () -> Unit, onTest: () -> Unit, onMatrixTest: () -> Unit = {}) {
     val context = LocalContext.current
     val navigation = LocalActivity.current ?: context
     var speaker by remember { mutableStateOf(settings.autoSpeaker) }
@@ -61,6 +61,7 @@ fun WhatsAppRecordingScreen(settings: AppSettings, onBack: () -> Unit, onSelfAdb
                     settings.autoSpeaker = it
                 }
                 SettingsAction(stringResource(R.string.test_audio), AppIcons.GraphicEq, onTest)
+                SettingsAction(stringResource(R.string.matrix_title), AppIcons.GraphicEq, onMatrixTest)
             } }
         }
     }

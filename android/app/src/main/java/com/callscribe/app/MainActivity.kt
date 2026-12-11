@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, WHATSAPP_RECORDING, TEST_AUDIO, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB }
+private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, WHATSAPP_RECORDING, TEST_AUDIO, WHATSAPP_AUDIO_TEST, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB }
 
 @Composable
 private fun CallScribeApp() {
@@ -192,7 +192,9 @@ private fun CallScribeApp() {
         Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = { screen = Screen.WHATSAPP_RECORDING }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
             onBetterAudioSetup = { screen = Screen.SELF_ADB })
         Screen.WHATSAPP_RECORDING -> com.callscribe.app.ui.WhatsAppRecordingScreen(settings, onBack = { screen = Screen.SETTINGS },
-            onSelfAdbSetup = { screen = Screen.SELF_ADB }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP }, onTest = { screen = Screen.TEST_AUDIO })
+            onSelfAdbSetup = { screen = Screen.SELF_ADB }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP }, onTest = { screen = Screen.TEST_AUDIO },
+            onMatrixTest = { screen = Screen.WHATSAPP_AUDIO_TEST })
+        Screen.WHATSAPP_AUDIO_TEST -> com.callscribe.app.ui.WhatsAppAudioTestScreen(settings, onBack = { screen = Screen.WHATSAPP_RECORDING })
         Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = { screen = Screen.WHATSAPP_RECORDING }, onTest = { screen = Screen.TEST_AUDIO })
         Screen.DETECTION_LOG -> com.callscribe.app.ui.DetectionLogScreen(onBack = { screen = Screen.SETTINGS })
         Screen.SELF_ADB -> com.callscribe.app.ui.SelfAdbSetupScreen(onBack = { screen = Screen.WHATSAPP_RECORDING }, onTest = { screen = Screen.TEST_AUDIO })

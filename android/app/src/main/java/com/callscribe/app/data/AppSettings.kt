@@ -11,6 +11,7 @@ import com.callscribe.app.core.RecordingRules
 import com.callscribe.app.core.RuleMode
 import com.callscribe.app.core.RuleDecision
 import com.callscribe.app.core.DesktopPairing
+import com.callscribe.app.core.WhatsAppAudioSetup
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -107,12 +108,31 @@ class AppSettings(context: Context) {
 
     fun normalSource(type: CallType): Int = prefs.getInt("normalSource.${type.name}", audioSource)
 
+    /** Absent until the owner explicitly chooses a matrix sample. Legacy defaults stay intact. */
+    var whatsAppAudioSetup: WhatsAppAudioSetup?
+        get() = runCatching {
+            val value = prefs.getString("whatsAppAudioSetup", null) ?: return null
+            val json = JSONObject(value)
+            WhatsAppAudioSetup(json.getInt("source"), json.getBoolean("hints"), json.getInt("gain"))
+        }.getOrNull()
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove("whatsAppAudioSetup") else {
+                editor.putString("whatsAppAudioSetup", JSONObject().put("source", value.source)
+                    .put("hints", value.hints).put("gain", value.gain).toString())
+                editor.putInt("normalSource.${CallType.WHATSAPP.name}", value.source)
+                    .putInt("preferredSource.${CallType.WHATSAPP.name}", value.source)
+            }
+            check(editor.commit()) { "Could not save audio setup" }
+        }
+
     fun saveSpeakerFreeSource(source: Int) {
         saveSpeakerFreeSource(source, testCallType)
     }
 
     fun saveSpeakerFreeSource(source: Int, type: CallType) {
         val editor = prefs.edit().putInt("preferredSource.${type.name}", source).putBoolean(KEY_SPEAKER, false)
+        if (type == CallType.WHATSAPP) editor.remove("whatsAppAudioSetup")
         if (ShizukuSources.isShizuku(source)) {
             // A source is shared by both shell transports. Selecting it while built-in
             // audio is active must not silently enable the optional third-party mode.

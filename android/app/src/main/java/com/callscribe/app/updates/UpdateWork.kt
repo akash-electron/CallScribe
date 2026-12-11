@@ -48,7 +48,7 @@ object UpdateActivityGuard {
         else false
         return UpdatePolicy.deferred(RecordingService.serviceActive, RecordingService.isRecording.value,
             phoneBusy || mode >= AudioManager.MODE_RINGTONE ||
-                CallConsentCoordinator.hasOngoingCall(), AudioTestSession.isActive)
+                CallConsentCoordinator.hasOngoingCall(), AudioTestSession.isActive || com.callscribe.app.recording.WhatsAppAudioTest.blocksRecording)
     }
 }
 

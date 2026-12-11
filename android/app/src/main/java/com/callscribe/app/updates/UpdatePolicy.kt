@@ -64,7 +64,7 @@ object UpdatePolicy {
 
     fun requireDownloadUrl(value: String): URI {
         val uri = URI(value)
-        require(uri.scheme == "https" && uri.host in setOf("github.com", "objects.githubusercontent.com") &&
+        require(uri.scheme == "https" && uri.host in setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com") &&
             uri.rawUserInfo == null && uri.rawFragment == null && uri.port in setOf(-1, 443)) { "Untrusted update URL" }
         return uri
     }

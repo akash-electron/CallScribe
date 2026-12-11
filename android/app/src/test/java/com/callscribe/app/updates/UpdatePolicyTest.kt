@@ -64,7 +64,16 @@ class UpdatePolicyTest {
         }
         for (url in listOf("http://github.com/asset", "https://github.com.attacker.test/asset", "https://attacker.test/asset",
             "https://github.com@attacker.test/asset", "https://user@github.com/asset", "https://github.com:444/asset",
-            "https://objects.githubusercontent.com.evil.test/asset", "https://release-assets.githubusercontent.com/asset", "file:///asset")) {
+            "https://objects.githubusercontent.com.evil.test/asset", "file:///asset")) {
+            assertThrows(url, IllegalArgumentException::class.java) { UpdatePolicy.requireDownloadUrl(url) }
+        }
+    }
+
+    @Test fun acceptsGithubReleaseAssetRedirectsOverHttpsOnly() {
+        UpdatePolicy.requireDownloadUrl("https://release-assets.githubusercontent.com/asset?token=example")
+        for (url in listOf("http://release-assets.githubusercontent.com/asset",
+            "https://release-assets.githubusercontent.com.evil.test/asset", "https://user@release-assets.githubusercontent.com/asset",
+            "https://release-assets.githubusercontent.com:444/asset")) {
             assertThrows(url, IllegalArgumentException::class.java) { UpdatePolicy.requireDownloadUrl(url) }
         }
     }
