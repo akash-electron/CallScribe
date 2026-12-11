@@ -25,10 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 class AutoRecordRegressionTest {
     private val context: Context get() = org.robolectric.RuntimeEnvironment.getApplication()
 

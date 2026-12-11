@@ -12,9 +12,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 class SelfAdbLifecycleTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     @Before fun isolatedSettings() {
