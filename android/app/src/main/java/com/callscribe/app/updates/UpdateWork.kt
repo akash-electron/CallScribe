@@ -250,7 +250,7 @@ object UpdateNotifications {
     fun ready(context: Context) {
         if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
         val language = AppSettings(context).uiLanguage
-        val localized = if (language.isEmpty()) context else context.createConfigurationContext(
+        val localized = if (android.os.Build.VERSION.SDK_INT >= 33 || language.isEmpty()) context else context.createConfigurationContext(
             android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(language)) })
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, localized.getString(R.string.updates_title), NotificationManager.IMPORTANCE_DEFAULT))

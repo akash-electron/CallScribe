@@ -33,13 +33,15 @@ class BuiltInRecordingsTest {
             " 2026-12-11 15-00-00.m4a").forEach { assertNull(BuiltInRecordings.parseFilename(it)) }
     }
 
-    @Test fun enableCutoffExcludesHistoryAndIncludesNewRowsAtSecondPrecision() {
-        val enabled = 10_999L
-        assertTrue(BuiltInRecordings.isOlder(9_000, enabled, false))
-        assertTrue(BuiltInRecordings.isOlder(10_000, enabled, true))
+    @Test fun enableCutoffIncludesTheLast24HoursAtSecondPrecisionAndStaysFixed() {
+        val enabled = 200_000_999L
+        val cutoff = 200_000_000L - 24 * 60 * 60 * 1_000L
+        assertTrue(BuiltInRecordings.isOlder(cutoff - 1_000, enabled, false))
+        assertTrue(BuiltInRecordings.isOlder(cutoff - 1_000, enabled, true))
         assertTrue(BuiltInRecordings.isOlder(0, enabled, false))
-        assertFalse(BuiltInRecordings.isOlder(10_000, enabled, false))
-        assertFalse(BuiltInRecordings.isOlder(11_000, enabled, false))
+        assertFalse(BuiltInRecordings.isOlder(cutoff, enabled, false))
+        assertFalse(BuiltInRecordings.isOlder(enabled - 1_000, enabled, false))
+        assertFalse(BuiltInRecordings.isOlder(enabled + 1_000, enabled, false))
     }
 
     @Test fun sourceIdentitySurvivesMediaStoreReindexWithoutMergingDifferentFilesOrVolumes() {

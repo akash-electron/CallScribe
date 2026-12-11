@@ -443,7 +443,9 @@
     <string name="builtin_recommended">Recommended for SIM calls · automatic import</string>
     <string name="builtin_phone_recorded">Phone calls: recorded by your phone ✓</string>
     <string name="builtin_phone_instructions">Phone app → Settings → Call recording → Auto record all calls</string>
-    <string name="builtin_import_help">Allow audio access to copy new phone recordings into Calls automatically. Existing recordings stay untouched; older calls are imported only when you choose. Google Phone’s private recordings cannot be imported.</string>
+    <string name="setup_recording_steps">Recording setup</string>
+    <string name="builtin_skipped_reminder">Phone call import is off; you can enable it later in Settings.</string>
+    <string name="builtin_import_help">Allow audio access to import the last 24 hours and new phone recordings automatically. Older calls are imported only when you choose. Original files stay untouched. Google Phone’s private recordings cannot be imported.</string>
     <string name="builtin_enable">Enable automatic import</string>
     <string name="builtin_enabling">Enabling import…</string>
     <string name="builtin_enabled">New recordings import automatically</string>
@@ -456,7 +458,7 @@
     <string name="auto_record_whatsapp_chip">WhatsApp · Accessibility</string>
     <string name="auto_record_no_apps">Select Phone calls or WhatsApp in Settings.</string>
     <string name="auto_record_import_disabled">Enable built-in recorder import for automatic phone calls.</string>
-    <string name="auto_record_audio_permission">Audio access is off. Allow Phone calls (built-in recorder) in setup.</string>
+    <string name="auto_record_audio_permission">Phone calls not imported – Allow audio access</string>
     <string name="auto_record_accessibility">WhatsApp Accessibility is off or disconnected. Reconnect it in Advanced.</string>
     <string name="auto_record_call_rules">Caller rules require a choice or skip calls. Review recording rules in Settings.</string>
     <string name="auto_record_fix">Fix</string>

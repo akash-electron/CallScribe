@@ -443,7 +443,9 @@
     <string name="builtin_recommended">SIM कॉल के लिए सुझाया गया · अपने-आप इम्पोर्ट</string>
     <string name="builtin_phone_recorded">फ़ोन कॉल: आपका फ़ोन रिकॉर्ड कर रहा है ✓</string>
     <string name="builtin_phone_instructions">फ़ोन ऐप → सेटिंग्स → कॉल रिकॉर्डिंग → सभी कॉल अपने-आप रिकॉर्ड करें</string>
-    <string name="builtin_import_help">नई फ़ोन रिकॉर्डिंग को अपने-आप कॉल सूची में कॉपी करने के लिए ऑडियो की अनुमति दें। पुरानी रिकॉर्डिंग केवल आपके चुनने पर इम्पोर्ट होंगी। मूल फ़ाइलें नहीं बदलेंगी। Google Phone की निजी रिकॉर्डिंग इम्पोर्ट नहीं हो सकतीं।</string>
+    <string name="setup_recording_steps">रिकॉर्डिंग सेटअप</string>
+    <string name="builtin_skipped_reminder">फ़ोन कॉल इम्पोर्ट बंद है; बाद में सेटिंग्स से चालू कर सकते हैं।</string>
+    <string name="builtin_import_help">पिछले 24 घंटों और नई फ़ोन रिकॉर्डिंग को अपने-आप इम्पोर्ट करने के लिए ऑडियो की अनुमति दें। उससे पुरानी कॉल केवल आपके चुनने पर इम्पोर्ट होंगी। मूल फ़ाइलें नहीं बदलेंगी। Google Phone की निजी रिकॉर्डिंग इम्पोर्ट नहीं हो सकतीं।</string>
     <string name="builtin_enable">अपने-आप इम्पोर्ट चालू करें</string>
     <string name="builtin_enabling">इम्पोर्ट चालू हो रहा है…</string>
     <string name="builtin_enabled">नई रिकॉर्डिंग अपने-आप इम्पोर्ट होंगी</string>
@@ -456,7 +458,7 @@
     <string name="auto_record_whatsapp_chip">WhatsApp · सुलभता</string>
     <string name="auto_record_no_apps">सेटिंग्स में फ़ोन कॉल या WhatsApp चुनें।</string>
     <string name="auto_record_import_disabled">फ़ोन कॉल के लिए फ़ोन रिकॉर्डर का अपने-आप इम्पोर्ट चालू करें।</string>
-    <string name="auto_record_audio_permission">ऑडियो की अनुमति बंद है। सेटअप में फ़ोन कॉल (फ़ोन का रिकॉर्डर) की अनुमति दें।</string>
+    <string name="auto_record_audio_permission">फ़ोन कॉल इम्पोर्ट नहीं हो रहीं – ऑडियो की अनुमति दें</string>
     <string name="auto_record_accessibility">WhatsApp सुलभता बंद है या जुड़ी नहीं है। उन्नत सेटिंग्स में फिर जोड़ें।</string>
     <string name="auto_record_call_rules">कॉलर के नियम चुनाव माँगते हैं या कॉल छोड़ते हैं। सेटिंग्स में रिकॉर्डिंग के नियम जाँचें।</string>
     <string name="auto_record_fix">ठीक करें</string>

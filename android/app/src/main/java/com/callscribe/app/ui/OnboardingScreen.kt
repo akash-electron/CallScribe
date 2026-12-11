@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -26,7 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,10 +69,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun LanguagePicker() {
     val change = LocalLanguageChange.current
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val selected = LocalAppLanguage.current
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.ui_language), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = { change("en") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.language_english)) }
-        OutlinedButton(onClick = { change("hi") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.language_hindi)) }
+        listOf("en" to R.string.language_english, "hi" to R.string.language_hindi).forEach { (tag, label) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = selected == tag,
+                role = Role.RadioButton, onClick = { change(tag) }), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RadioButton(selected = selected == tag, onClick = null)
+                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
     }
 }
 
@@ -84,6 +94,7 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val imported by com.callscribe.app.importing.BuiltInRecorderImport.state.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
     val status = rememberOnboardingStatus(settings, com.callscribe.app.core.ShizukuStatus.NOT_INSTALLED, refresh) { item ->
         scope.launch { snackbar.showSnackbar(resources.getString(R.string.setup_granted_feedback, resources.getString(setupItemTitle(item)))) }
@@ -106,6 +117,7 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
     }
     OnboardingPage(step, status, shortHeight, snackbar, onBack = { move(step - 1) },
         onContinue = { if (step >= 2) onDone() else move(step + 1) }, onLater = onDone,
+        importSkipped = imported.recorderDetected && (!imported.enabled || !imported.permission),
         checklist = {
             setupChecklist(status, settings, onRefresh = { refresh++ }, onDesktop = { detail = "desktop" })
         })
@@ -114,7 +126,8 @@ fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
 @Composable
 internal fun OnboardingPage(step: Int, status: OnboardingStatus, shortHeight: Boolean = false,
                             snackbar: SnackbarHostState = remember { SnackbarHostState() }, onBack: () -> Unit = {},
-                            onContinue: () -> Unit = {}, onLater: () -> Unit = {},
+                             onContinue: () -> Unit = {}, onLater: () -> Unit = {},
+                             importSkipped: Boolean = false,
                             checklist: LazyListScope.() -> Unit = {}, recordingTest: @Composable () -> Unit = { OnboardingRecordingTest() }) {
     Scaffold(topBar = { AppBar(onBack = if (step >= 2) onBack else null, actions = { SetupOverflowMenu() }) },
         bottomBar = {
@@ -151,6 +164,10 @@ internal fun OnboardingPage(step: Int, status: OnboardingStatus, shortHeight: Bo
                 }
                 checklist()
             } else {
+                if (importSkipped) item {
+                    Text(stringResource(R.string.builtin_skipped_reminder), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 item { recordingTest() }
             }
             if (shortHeight) item {

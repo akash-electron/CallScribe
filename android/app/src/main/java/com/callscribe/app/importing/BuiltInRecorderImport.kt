@@ -89,20 +89,26 @@ object BuiltInRecorderImport {
             }
         }
         if (settings.builtInImportEnabledAt > 0) schedule(app)
-        refresh()
+        scanNow(app)
     }
 
     fun refresh() { changes.trySend(Unit) }
+
+    /** Foreground opens bypass the observer debounce and the periodic worker. */
+    fun scanNow(context: Context) { scope.launch { scan(context.applicationContext) } }
 
     suspend fun enable(context: Context) = withContext(Dispatchers.IO) {
         mutex.withLock {
             check(hasPermission(context))
             val settings = AppSettings(context)
             if (settings.builtInImportEnabledAt == 0L) {
-                // Snapshot first: existing files, including same-second rows, are always explicit imports.
-                val existing = query(context, includeUnfinished = true).map { it.key }.toSet()
-                check(preferences(context).edit().putStringSet("presentWhenEnabled", existing).commit())
-                settings.builtInImportEnabledAt = System.currentTimeMillis()
+                val enabledAt = System.currentTimeMillis()
+                // Only history before the 24-hour window belongs in the explicit-import snapshot.
+                val older = query(context, includeUnfinished = true)
+                    .filter { BuiltInRecordings.isOlder(it.addedAt, enabledAt, false) }.map { it.key }.toSet()
+                check(preferences(context).edit().putStringSet("presentWhenEnabled", older)
+                    .putBoolean("recentWindowSnapshot", true).commit())
+                settings.builtInImportEnabledAt = enabledAt
             }
             schedule(context)
         }
@@ -132,11 +138,18 @@ object BuiltInRecorderImport {
                 val prefs = preferences(context)
                 val baseline = prefs.getStringSet("presentWhenEnabled", emptySet()).orEmpty().toMutableSet()
                 val imported = prefs.getStringSet("imported", emptySet()).orEmpty().toMutableSet()
+                // Earlier builds snapshotted every existing row. Release recent rows once on upgrade.
+                val migrateWindow = enabledAt > 0 && allowed && !prefs.getBoolean("recentWindowSnapshot", false)
+                if (migrateWindow) query(context, includeUnfinished = true)
+                    .filter { !BuiltInRecordings.isOlder(it.addedAt, enabledAt, false) }.forEach {
+                        baseline.remove(it.key); baseline.remove(it.legacyKey)
+                    }
                 // Preserve installations created by the initial row-identity importer.
                 val baselineChanged = baseline.addAll(candidates.filter { it.legacyKey in baseline }.map { it.key })
                 val importedChanged = imported.addAll(candidates.filter { it.legacyKey in imported }.map { it.key })
-                if (baselineChanged || importedChanged) check(prefs.edit()
-                    .putStringSet("presentWhenEnabled", baseline.toSet()).putStringSet("imported", imported.toSet()).commit())
+                if (migrateWindow || baselineChanged || importedChanged) check(prefs.edit()
+                    .putStringSet("presentWhenEnabled", baseline.toSet()).putStringSet("imported", imported.toSet())
+                    .putBoolean("recentWindowSnapshot", true).commit())
                 fun older(item: Candidate) = BuiltInRecordings.isOlder(item.addedAt, enabledAt, item.key in baseline || item.legacyKey in baseline)
                 fun alreadyImported(item: Candidate) = item.key in imported || item.legacyKey in imported
                 var failed = false

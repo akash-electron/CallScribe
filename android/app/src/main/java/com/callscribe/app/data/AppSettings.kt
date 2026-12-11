@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class AppSettings(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = SecureStorage.preferences(context.applicationContext, "settings")
 
     var fingerprint: String
@@ -191,8 +192,37 @@ class AppSettings(context: Context) {
     }
 
     var uiLanguage: String
-        get() = prefs.getString("uiLanguage", "").orEmpty().takeIf { it in setOf("en", "hi") }.orEmpty()
-        set(value) { require(value in setOf("en", "hi")); prefs.edit().putString("uiLanguage", value).apply() }
+        get() = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            appContext.getSystemService(android.app.LocaleManager::class.java).applicationLocales
+                .takeUnless { it.isEmpty }?.get(0)?.language.orEmpty().takeIf { it in setOf("en", "hi") }.orEmpty()
+        } else prefs.getString("uiLanguage", "").orEmpty().takeIf { it in setOf("en", "hi") }.orEmpty()
+        set(value) {
+            require(value in setOf("", "en", "hi"))
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                appContext.getSystemService(android.app.LocaleManager::class.java).applicationLocales = android.os.LocaleList.forLanguageTags(value)
+                // Never replay a legacy preference over a later change in Android's App languages.
+                check(prefs.edit().remove("uiLanguage").putBoolean("uiLanguageMigrated", true).commit())
+            } else check(prefs.edit().putString("uiLanguage", value).commit())
+        }
+
+    /** Upgrade the old Compose-only choice once; the framework owns persistence on Android 13+. */
+    fun migrateUiLanguage() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || prefs.getBoolean("uiLanguageMigrated", false)) return
+        val manager = appContext.getSystemService(android.app.LocaleManager::class.java)
+        val legacy = prefs.getString("uiLanguage", "").orEmpty().takeIf { it in setOf("en", "hi") }
+        if (manager.applicationLocales.isEmpty && legacy != null) {
+            manager.applicationLocales = android.os.LocaleList.forLanguageTags(legacy)
+        }
+        check(prefs.edit().remove("uiLanguage").putBoolean("uiLanguageMigrated", true).commit())
+    }
+
+    fun observeLanguage(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "uiLanguage" || key == "uiLanguageMigrated") onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     var darkTheme: Boolean
         get() = prefs.getBoolean("darkTheme", true)

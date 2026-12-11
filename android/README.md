@@ -17,7 +17,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Copy the debug APK to the phone and allow **Install unknown apps** for the file manager.
 2. Install and open CallScribe. The first-run wizard follows the OS language (English/Hindi), lets you change it and saves your current step. Reopen it or change language later in **Settings**. Non-technical English/Hindi installation instructions are in the [root guide](../README.md#download).
-3. In **Phone calls (built-in recorder)**, tap **Enable automatic import** and allow audio access (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` on Android 12 and earlier). Enable **Phone app → Settings → Call recording → Auto record all calls**. Setup recognizes vivo’s call-recording setting or folder. Allow **microphone** and, on Android 13+, **notifications** for manual recording. Phone state and caller ID remain optional.
+3. In **Recording setup**, tap **Enable automatic import** under **Phone calls (built-in recorder)** and allow audio access (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` on Android 12 and earlier). Setup highlights this recommended step when vivo’s call-recording setting or folder is detected. Enable **Phone app → Settings → Call recording → Auto record all calls**. Allow **microphone** and, on Android 13+, **notifications** for manual recording. Import remains optional; skipping it shows a reminder on the final step. Phone state and caller ID remain optional.
 4. In Normal mode, no Accessibility, Developer options, Shizuku or speaker fallback is required. Android does not let a normal app record WhatsApp call audio alongside the call app, so Normal mode cannot record WhatsApp calls.
 5. If you need WhatsApp call recording, open **Settings → WhatsApp call recording (advanced)** and opt into Accessibility. Your voice is clear. The other person is recorded only as loud as your microphone hears the earpiece, unless you turn on the optional speaker fallback. Some banking apps refuse to run while an unknown Accessibility app is on. Developer options are needed only for the optional shell helper.
 6. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
@@ -30,13 +30,35 @@ Accessibility, Better call audio, Shizuku and speaker fallback live in **Setting
 permission and component status. It never copies calls, caller names/numbers,
 tokens, addresses, fingerprints, file contents or custom device identifiers.
 
+### App language
+
+Setup and **Settings → About → App language** show the selected English / हिन्दी
+radio option. On Android 13+, changes use the platform `LocaleManager`, recreate the
+activity with Android's localized resources and persist across restarts. The same
+choice is available in **Android Settings → Apps → CallScribe → Language** and stays
+in sync, including a reset to the device language. `res/xml/locales_config.xml`
+advertises both supported languages. This Compose app uses `ComponentActivity`, so
+it does not use AppCompat delegates or the `autoStoreLocales` metadata service.
+The previous private language preference migrates once without overwriting an
+existing system choice. Android 8–12 retain the saved preference and Compose
+resource context because per-app framework locales are unavailable there.
+
+After building `:app:assembleDebug :app:assembleDebugAndroidTest`, run
+`python3 scripts/verify_v014_language.py`. It targets **emulator-5554** only and
+checks both pickers, translated text, selected/unselected states, activity
+recreation, system locale changes, device-language reset and a force-stop/restart.
+It restores the prior language/wizard state, preserves recordings and saves
+screenshots/XML under `build/language-device-api<SDK>/`. The Robolectric
+`AppLanguageTest` uses `@ConscryptMode(OFF)` and checks API 32/34 persistence and
+one-time migration.
+
 ### Play Protect and Accessibility on Android 13+
 
 On some phones in India, Play Protect may show **“Blocked to protect your device”** for a sideloaded APK that uses Accessibility. Review that warning only when you downloaded the APK from a source you trust. Android 13 and later can also show **Restricted setting** when Accessibility is requested by a sideloaded app. Open **Settings → Apps → CallScribe → App info**, tap **⋮ → Allow restricted settings**, then return to **Accessibility** and enable **CallScribe call detection**. The first-run wizard has an **Open App info** button for this path.
 
 ### Detection health and missed WhatsApp calls
 
-Home shows **Auto-record: ON** with a chip for each available automatic path: **Phone calls · built-in recorder** and/or **WhatsApp · Accessibility**. With no active path it shows a red **Auto-record OFF** card with a reason and **Fix** action. The WhatsApp chip requires a connected, responsive Accessibility service, microphone access, app selection and automatic caller rules. Advanced retains detection health and a **Turn off WhatsApp recording** shortcut. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
+Home shows **Auto-record: ON** with a chip for each available automatic path: **Phone calls · built-in recorder** and/or **WhatsApp · Accessibility**. With no active path it shows a red **Auto-record OFF** card with a reason and **Fix** action. If the phone recorder is detected but audio access is missing, it shows **Phone calls not imported – Allow audio access**, even when setup import was skipped or WhatsApp is working. **Fix** requests audio access directly and enables import on grant; repeated denials offer App info. The WhatsApp chip requires a connected, responsive Accessibility service, microphone access, app selection and automatic caller rules. Advanced retains detection health and a **Turn off WhatsApp recording** shortcut. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
 
 Detection combines accessible call controls/view IDs and the ongoing-call bar with Android's communication audio mode. A recognized owning window or an optional ongoing-call notification lets it keep recording when the call is minimised or answered from a notification; returning to normal audio mode ends that call. Enable **Settings → Recording → Call notifications (optional)** for background notification ownership. Audio playback/recording configurations supply additional UID attribution when Android exposes it; ordinary apps usually receive anonymized configurations, so that attribution is supplementary.
 
@@ -46,9 +68,9 @@ The `voipTest` module builds a separate debug-only VoIP fixture. Its package ove
 
 ### Automatic built-in recorder import
 
-The process observes external audio in MediaStore and coalesces recorder updates. WorkManager repeats the scan every **15 minutes** as a fallback; Android can defer background jobs. No microphone, Accessibility or Developer options are needed for import. The folder allowlist lives in `core/BuiltInRecordings.kt` and covers vivo/iQOO (`Recordings/Record/Call/`), Xiaomi (`MIUI/sound_recorder/call_rec/`), Samsung (`Recordings/Call/`, `Call/`) and OnePlus/Oppo/Realme (`Music/Recordings/Call Recordings/`, `Record/PhoneRecord/`). Google Phone’s private recordings are inaccessible and skipped. These folders are recognized; the app does not enable the OEM recorder itself.
+The process observes external audio in MediaStore and coalesces recorder updates. App opens and audio-permission grants scan immediately. WorkManager repeats the scan every **15 minutes** as a fallback; Android can defer background jobs. No microphone, Accessibility or Developer options are needed for import. The folder allowlist lives in `core/BuiltInRecordings.kt` and covers vivo/iQOO (`Recordings/Record/Call/`), Xiaomi (`MIUI/sound_recorder/call_rec/`), Samsung (`Recordings/Call/`, `Call/`) and OnePlus/Oppo/Realme (`Music/Recordings/Call Recordings/`, `Record/PhoneRecord/`). Google Phone’s private recordings are inaccessible and skipped. These folders are recognized; the app does not enable the OEM recorder itself.
 
-Enabling import saves the time and a snapshot of existing MediaStore entries. Older recordings never populate Calls automatically. **Import older recordings (N)** in setup and Settings is the explicit backfill action. Revoking and restoring permission preserves the original cutoff. Pending, empty and invalid/incomplete audio stays eligible for a later scan. A durable encrypted source ledger and deterministic recording IDs prevent duplicates across observer notifications, worker retries, restarts and local retention/deletion. Original files are read only and never changed or removed.
+Enabling import saves the time and automatically imports recordings from the **last 24 hours**, then new recordings. The cutoff stays fixed at enable time; older history stays behind **Import older recordings (N)** in setup and Settings. A snapshot protects older existing MediaStore entries; upgrades release recent entries from the earlier all-history snapshot without resetting enable time or the imported ledger. Revoking and restoring permission preserves the original cutoff. Pending, empty and invalid/incomplete audio stays eligible for a later scan. A durable encrypted source ledger and deterministic recording IDs prevent duplicates across observer notifications, worker retries, restarts and local retention/deletion. Original files are read only and never changed or removed.
 
 vivo filenames such as `Test Contact 2026-12-11 15-00-00.m4a` supply the caller and local call date; other patterns use the filename and MediaStore date. Audio is copied to private staging, validated, encrypted with the existing RecordingStore and saved as a normal `PHONE` recording. Import enablement gives SIM calls priority over concurrent microphone capture. Selecting Phone calls off pauses automatic import; it does not change the Phone app’s recording setting. Configure OEM call filters in the Phone app; CallScribe caller rules govern live app capture.
 
@@ -58,7 +80,9 @@ In Accessibility mode, WhatsApp, WhatsApp Business and supported VoIP apps read 
 
 Both imported and app-made finalized recordings use `RecordingProcessing` and the existing Wi-Fi/pinned desktop upload → note polling chain when securely paired. Desktop cloud summaries follow the desktop’s existing opt-in configuration. Without a pairing, recordings remain local and can be sent after pairing. No separate Android cloud provider or API key is introduced.
 
-For an emulator-only import check, build `:app:assembleDebugAndroidTest`, then run `python3 scripts/verify_v014_import.py` on a debug installation where import has not yet been enabled. It targets **emulator-5554** explicitly, generates and pushes a tone with the required vivo filename, verifies the observer’s automatic import, encrypted round-trip, untouched originals, duplicate protection and explicit old-file WorkManager import, and saves `ux-review/v014-import-*.png`. Use `--resume` to recheck that validated installation after a build update, preserving its cutoff and fixtures. It preserves app data and never uses a physical phone.
+For an emulator-only import check, build `:app:assembleDebugAndroidTest`, then run `python3 scripts/verify_v014_import.py` on a debug installation where import has not yet been enabled. It targets **emulator-5554** explicitly, generates and pushes a tone with the required vivo filename, verifies import of recent existing rows on enable, the observer’s automatic import, encrypted round-trip, untouched originals and duplicate protection, and saves `ux-review/v014-import-*.png`. Use `--resume` to recheck that validated installation after a build update, preserving its cutoff and fixtures. It preserves app data and never uses a physical phone.
+
+`python3 scripts/verify_v014_import_ux.py` checks the recommended setup step, continuing with import skipped, the final reminder, Home’s direct permission Fix, immediate import on grant and cold-open import on **emulator-5554**. It installs only the debug app/test APKs, resets that emulator debug app’s audio permission for the flow, preserves existing recordings and saves screenshots/XML in `build/import-ux-device/`. Unit tests use fake MediaStore rows to verify the exact 24-hour boundary, older-history counts, explicit backfill and snapshot migration on Android 9/14; MediaStore date columns are read-only on current emulators.
 
 ## Apps and caller rules
 

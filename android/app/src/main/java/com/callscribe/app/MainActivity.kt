@@ -108,7 +108,7 @@ private fun CallScribeApp() {
         val observation = store.observe { refresh++ }
         onDispose { observation.close() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++; com.callscribe.app.importing.BuiltInRecorderImport.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++; com.callscribe.app.importing.BuiltInRecorderImport.scanNow(context) }
     LaunchedEffect(refresh) {
         try {
             recordings = withContext(Dispatchers.IO) { store.all() }

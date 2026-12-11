@@ -45,6 +45,7 @@ import com.callscribe.app.ui.theme.AppSpacing
 @Composable
 fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdvanced: () -> Unit, onFixSettings: () -> Unit) {
     val context = LocalContext.current
+    val importAction = rememberBuiltInImportAction(settings)
     val imported by BuiltInRecorderImport.state.collectAsStateWithLifecycle()
     val health by DetectionDiagnostics.health.collectAsStateWithLifecycle()
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
@@ -53,7 +54,7 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
         val observer = settings.observeRules { revision++ }
         onDispose { observer.close() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { revision++; BuiltInRecorderImport.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { revision++ }
     val status = remember(imported, health, connected, revision) {
         AutoRecordStatus.evaluate(
             phoneSelected = CallApp.PHONE in settings.selectedApps,
@@ -67,20 +68,23 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
         )
     }
     AutoRecordStatusContent(status) {
-        if (status.reason == AutoRecordOffReason.NO_APPS || status.reason == AutoRecordOffReason.CALL_RULES) onFixSettings()
+        if (status.reason == AutoRecordOffReason.AUDIO_PERMISSION) importAction.request()
+        else if (status.reason == AutoRecordOffReason.NO_APPS || status.reason == AutoRecordOffReason.CALL_RULES) onFixSettings()
         else if (status.reason == AutoRecordOffReason.ACCESSIBILITY) onFixAdvanced()
         else onFixSetup()
     }
+    if (importAction.failed) Text(stringResource(R.string.builtin_import_failed), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
 internal fun AutoRecordStatusContent(status: AutoRecordStatus, onFix: () -> Unit = {}) {
+    val warning = !status.on || status.reason == AutoRecordOffReason.AUDIO_PERMISSION
     Surface(shape = RoundedCornerShape(AppRadii.group), modifier = Modifier.fillMaxWidth(),
-        color = if (status.on) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.errorContainer) {
+        color = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             Text(stringResource(if (status.on) R.string.auto_record_on else R.string.auto_record_off),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (status.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onErrorContainer,
+                color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (status.on) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
@@ -94,7 +98,8 @@ internal fun AutoRecordStatusContent(status: AutoRecordStatus, onFix: () -> Unit
                         }
                     }
                 }
-            } else {
+            }
+            if (warning) {
                 Text(stringResource(when (status.reason) {
                     AutoRecordOffReason.NO_APPS -> R.string.auto_record_no_apps
                     AutoRecordOffReason.IMPORT_DISABLED -> R.string.auto_record_import_disabled

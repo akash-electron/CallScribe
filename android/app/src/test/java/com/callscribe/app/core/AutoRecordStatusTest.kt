@@ -38,4 +38,16 @@ class AutoRecordStatusTest {
         assertFalse(status.on)
         assertEquals(AutoRecordOffReason.IMPORT_FAILED, status.reason)
     }
+
+    @Test fun detectedRecorderNeedsAudioAccessEvenWhenAutomaticImportWasSkipped() {
+        val skipped = status(imported = false, permission = false, accessibility = false)
+        assertFalse(skipped.on)
+        assertEquals(AutoRecordOffReason.AUDIO_PERMISSION, skipped.reason)
+        // A working WhatsApp path must not hide the missing Phone permission.
+        val whatsappOnly = status(imported = false, permission = false)
+        assertEquals(listOf(AutoRecordPath.WHATSAPP_ACCESSIBILITY), whatsappOnly.paths)
+        assertEquals(AutoRecordOffReason.AUDIO_PERMISSION, whatsappOnly.reason)
+        assertEquals(AutoRecordOffReason.IMPORT_DISABLED,
+            status(imported = false, permission = false, detected = false, accessibility = false).reason)
+    }
 }

@@ -33,7 +33,7 @@ object BuiltInRecordings {
         }.getOrNull()
     }
 
-    /** DATE_ADDED has second precision. A snapshot excludes files already present in that second. */
+    /** Fixed at enable time, with DATE_ADDED's second precision. Older history stays opt-in. */
     fun isOlder(addedAt: Long, enabledAt: Long, presentWhenEnabled: Boolean): Boolean =
-        presentWhenEnabled || addedAt <= 0 || addedAt < enabledAt - enabledAt % 1_000
+        presentWhenEnabled || addedAt <= 0 || addedAt < enabledAt - enabledAt % 1_000 - 24 * 60 * 60 * 1_000L
 }

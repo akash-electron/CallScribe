@@ -91,9 +91,9 @@ class EmulatorSmoke:
         self.tap(("Continue",), "continue")
         permissions = self.window("permissions")
         texts = {n.get("text") for n in permissions.iter("node")}
-        # The import card can push the microphone "Allow" below the fold on small emulators.
+        # Required permissions and the recommended recorder step share one checklist group.
         actions = {"Allow", "Enable automatic import"}
-        if "Let's get you ready" not in texts or not (actions & texts):
+        if "Let's get you ready" not in texts or "RECORDING SETUP" not in texts or not (actions & texts):
             raise RuntimeError("The permissions onboarding screen did not appear.")
         self.assert_healthy()
         print(f"PASS: release launched and advanced onboarding on {self.serial}.", flush=True)

@@ -162,22 +162,26 @@ fun LazyListScope.setupChecklist(
     onRefresh: () -> Unit,
     onDesktop: () -> Unit
 ) {
-    item(key = "built-in recorder") { BuiltInRecorderCard(settings) }
-    setupChecklistGroups(status) { item ->
+    setupChecklistGroups(status, recommended = { BuiltInRecorderCard(settings, inChecklist = true) }) { item ->
         SetupChecklistCard(item, settings, onRefresh, onDesktop)
     }
 }
 
-internal fun LazyListScope.setupChecklistGroups(status: OnboardingStatus, row: @Composable (SetupItem) -> Unit) {
+internal fun LazyListScope.setupChecklistGroups(status: OnboardingStatus,
+    recommended: (@Composable () -> Unit)? = null, row: @Composable (SetupItem) -> Unit) {
     item(key = "required checklist") {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            SectionTitle(stringResource(R.string.setup_required))
+            SectionTitle(stringResource(if (recommended == null) R.string.setup_required else R.string.setup_recording_steps))
             GroupCard {
                 status.items.filter { it.required }.forEachIndexed { index, item ->
                     if (index > 0) GroupDivider()
                     androidx.compose.runtime.key(item.id) {
                         row(item)
                     }
+                }
+                if (recommended != null) {
+                    GroupDivider()
+                    recommended()
                 }
             }
         }

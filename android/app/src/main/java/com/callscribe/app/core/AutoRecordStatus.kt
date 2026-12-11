@@ -19,10 +19,10 @@ data class AutoRecordStatus(val paths: List<AutoRecordPath> = emptyList(), val r
             }
             val reason = when {
                 !phoneSelected && !whatsAppSelected -> AutoRecordOffReason.NO_APPS
+                phoneSelected && !audioPermission && (phoneRecorderDetected || importEnabled) -> AutoRecordOffReason.AUDIO_PERMISSION
                 whatsAppSelected && accessibilityEnabled && !microphone -> AutoRecordOffReason.MICROPHONE
                 whatsAppSelected && accessibilityEnabled && !automaticRules -> AutoRecordOffReason.CALL_RULES
                 whatsAppSelected && accessibilityEnabled && !accessibilityHealthy -> AutoRecordOffReason.ACCESSIBILITY
-                phoneSelected && importEnabled && !audioPermission -> AutoRecordOffReason.AUDIO_PERMISSION
                 phoneSelected && importEnabled && !importHealthy -> AutoRecordOffReason.IMPORT_FAILED
                 phoneSelected && importEnabled && !phoneRecorderDetected -> AutoRecordOffReason.PHONE_RECORDER
                 phoneSelected -> AutoRecordOffReason.IMPORT_DISABLED

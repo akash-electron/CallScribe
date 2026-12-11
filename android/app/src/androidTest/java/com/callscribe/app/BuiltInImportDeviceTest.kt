@@ -66,13 +66,14 @@ class BuiltInImportDeviceTest {
         settings.onboardingComplete = true
         scan(folder + "Older Contact 2026-12-10 15-00-00.m4a")
         runBlocking { BuiltInRecorderImport.enable(context) }
-        assertEquals(1, BuiltInRecorderImport.state.value.olderCount)
-        assertTrue(RecordingStore(context).all().none { it.callerLabel == "Older Contact" })
+        // The fixture was just added to MediaStore, so the new 24-hour window imports it on enable.
+        assertEquals(0, BuiltInRecorderImport.state.value.olderCount)
+        assertTrue(RecordingStore(context).all().any { it.callerLabel == "Older Contact" })
         launch()
         assertTrue(device.wait(Until.hasObject(By.text("Auto-record: ON")), 10_000))
         screenshot("home-on")
         device.findObject(By.desc("Settings")).click()
-        assertTrue(device.wait(Until.hasObject(By.text("Import older recordings (1)")), 10_000))
+        assertTrue(device.wait(Until.hasObject(By.text("Import older recordings (0)")), 10_000))
         screenshot("older-offered")
     }
 
@@ -93,7 +94,7 @@ class BuiltInImportDeviceTest {
         val exported = store.exportAudio(recording)
         try { assertEquals(before, digest(exported)) } finally { exported.delete() }
         assertEquals(before, digest(original))
-        assertTrue(store.all().none { it.callerLabel == "Older Contact" })
+        assertTrue(store.all().any { it.callerLabel == "Older Contact" })
         launch()
         assertTrue(device.wait(Until.hasObject(By.text("Auto-record: ON")), 10_000))
         device.findObject(By.text("Calls")).click()
@@ -103,9 +104,7 @@ class BuiltInImportDeviceTest {
         runBlocking { assertTrue(BuiltInRecorderImport.scan(context)) }
         assertEquals(1, store.all().count { it.callerLabel == "Test Contact" })
         device.findObject(By.text("Settings")).click()
-        assertTrue(device.wait(Until.hasObject(By.text("Import older recordings (1)")), 10_000))
-        device.findObject(By.text("Import older recordings (1)")).click()
-        await("Explicit older import must finish through WorkManager") { store.all().any { it.callerLabel == "Older Contact" } }
+        assertTrue(device.wait(Until.hasObject(By.text("Import older recordings (0)")), 10_000))
         assertTrue(File(folder + "Older Contact 2026-12-10 15-00-00.m4a").isFile)
         runBlocking { BuiltInRecorderImport.scan(context) }
         assertEquals(0, BuiltInRecorderImport.state.value.olderCount)
