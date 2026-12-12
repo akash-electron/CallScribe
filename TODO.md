@@ -49,6 +49,7 @@ Last updated: 11 December 2026. Everything below is still open. Finished work is
   - [ ] Record only from answer, not during ringing (android/FIX-V014-ANSWER-START.md).
   - [ ] Release, then move downloads to CallScribe-releases, then make the code repo private (owner's "haan" needed for each).
 - NEXT (owner): on-phone automatic summary + smart title for every call, offline.
+  - Optional cloud mode (owner's note: docs/research/groq-audio-to-notes-api.md): Groq free tier (whisper-large-v3-turbo + a chat model) for faster/better transcripts and notes. It's opt-in only, with the user's own API key stored on the device (never in the repo). Show a clear "audio leaves your phone" consent. Handle the 25 MB limit by chunking, and 429 retries.
   - vivo's Recorder AI title (BlueLM) is a private vivo service with no public API, so it can't be used.
   - Plan (free/OSS): whisper.cpp on-device transcription (Hindi/English, base/small model, optional download), then a small open-weight LLM (Gemma 3 1B / Qwen2.5 1.5B via llama.cpp) for the title, summary and action items. Run it after the call when charging or idle, with a fallback to the desktop app.
 - Web version of the intro animation for the website (web/intro/, brief web/INTRO-WEB.md; first run in progress); later a landing/download page around it. Hosting to be decided by the owner.
