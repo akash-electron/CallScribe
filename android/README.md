@@ -81,14 +81,31 @@ scale/fade in, sections resize smoothly, search expands, and Phone/WhatsApp tabs
 use a sliding indicator plus crossfade. Interaction motion is 200–300 ms.
 
 The first process launch shows a tappable, 2.6-second Canvas intro after the
-system splash; later cold starts use the same sequence in 1.2 seconds. Three
-glowing particles orbit twice and spiral into the E, which changes from clay to
-ink/cream. A shine leads the outer circle, orbit and dot; the background and badge
-settle into the selected theme before a fade/slide into the app. All colours use
+system splash; later cold starts use the same sequence in 1.2 seconds. Seven
+glowing particles orbit twice and spiral into the E. Progress uses the Compose
+frame clock with a maximum 32 ms advance per frame, starting after two frame
+callbacks: a dropped frame slows the sequence instead of consuming a phase.
+An independent deadline always opens the app within 4 seconds on first launch
+or 2.5 seconds on repeat, measured from the first intro frame. Tap or Back skips
+immediately, including when the frame clock stalls; frame/draw failures also
+continue. A shine leads the outer circle, orbit and dot. All colours use
 theme tokens. The vector is traced from our own `assets/logo-512.png`; no video
 assets or animation dependencies ship. Returning from another app, changing
 language/theme or rotating does not replay it. **Remove animations** shows the
 completed static logo for 300 ms and disables added screen/list/press motion.
+
+Keystore/preferences and language/theme migration load off the main thread.
+Application maintenance, WorkManager initialization/enqueues, caller resolution,
+imports, news and update checks wait for intro completion/skip, with startup I/O
+on a background-priority executor. The app's navigation/screens are composed only
+after that gate. Paths, morph/orbit samples, particle trails, brushes and strokes
+are cached outside Canvas draw. `app/src/main/baseline-prof.txt` covers startup,
+the intro and generated callbacks; ProfileInstaller and Compose's library profiles
+are merged into the release APK. ART compilation follows the installer's/device's
+profile support and scheduling, so sideloading alone does not guarantee immediate AOT.
+See [`ux-review/INTRO-PERF.md`](ux-review/INTRO-PERF.md) for release measurements
+and recordings. `scripts/measure_intro_release.py <signed-copy.apk> --label after
+--record` captures a cold start on **emulator-5554** without clearing app data.
 
 Validation and emulator evidence are recorded in
 [`ux-review/V2-THEME-INTRO.md`](ux-review/V2-THEME-INTRO.md). Release smoke uses

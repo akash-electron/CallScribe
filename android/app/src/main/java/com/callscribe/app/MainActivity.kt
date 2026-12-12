@@ -20,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -30,7 +29,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,9 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -82,6 +77,7 @@ private object IntroSession { var shown = false }
 class MainActivity : ComponentActivity() {
     private var splashFinished by mutableStateOf(android.os.Build.VERSION.SDK_INT < 31)
     private var notificationIntent by mutableStateOf<Intent?>(null)
+    private var startupReady = false
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -91,10 +87,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        com.callscribe.app.news.NewsScheduler.onOpen(this)
+        if (startupReady) (application as CallScribeApplication).onUiReady(introShown = false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val startup = application as CallScribeApplication
+        startup.onUiStarting()
         setTheme(R.style.Theme_CallScribe)
         super.onCreate(savedInstanceState)
         notificationIntent = intent
@@ -103,13 +101,17 @@ class MainActivity : ComponentActivity() {
             splashScreen.setOnExitAnimationListener { it.remove(); splashFinished = true }
         }
         val introRequested = !IntroSession.shown
-        IntroSession.shown = true
-        val startupSettings = AppSettings(this)
-        val firstLaunch = !startupSettings.introSeen
-        if (introRequested) startupSettings.introSeen = true
         enableEdgeToEdge()
         setContent {
-            val appearance = remember { AppSettings(this@MainActivity) }
+            // Keystore, preferences and legacy migration never run in Activity.onCreate/draw.
+            var loaded by remember { mutableStateOf<AppSettings?>(null) }
+            LaunchedEffect(Unit) { loaded = startup.loadUiSettings() }
+            val appearance = loaded
+            if (appearance == null) {
+                CallScribeTheme { Surface(Modifier.fillMaxSize()) {} }
+                return@setContent
+            }
+            val firstLaunch = remember(appearance) { !appearance.introSeen }
             var mode by remember { mutableStateOf(appearance.themeMode) }
             DisposableEffect(appearance) {
                 val observer = appearance.observeTheme { mode = appearance.themeMode }
@@ -134,17 +136,22 @@ class MainActivity : ComponentActivity() {
                             // Process lifetime, including a process restored from saved state.
                             // Recreating this Activity for theme/language/rotation skips replay.
                             var intro by remember { mutableStateOf(introRequested) }
-                            var reveal by remember { mutableFloatStateOf(if (introRequested) 0f else 1f) }
-                            val motion = LocalMotionEnabled.current
-                            Surface(Modifier.fillMaxSize()) {
-                                Box(Modifier.fillMaxSize()) {
-                                    Box(Modifier.fillMaxSize().graphicsLayer {
-                                        alpha = if (intro) reveal else 1f
-                                        translationY = if (intro && motion) 16.dp.toPx() * (1f - reveal) else 0f
-                                    }.then(if (intro) Modifier.clearAndSetSemantics {} else Modifier)) { CallScribeApp(notificationIntent) }
-                                    if (intro) IntroScreen(ready = splashFinished, firstLaunch = firstLaunch,
-                                        onReveal = { reveal = it }, onFinished = { reveal = 1f; intro = false })
+                            DisposableEffect(Unit) {
+                                // Mark the process once the intro is installed, so rotation/locale
+                                // recreation never starts another intro or resets its deadline.
+                                IntroSession.shown = true
+                                onDispose { }
+                            }
+                            LaunchedEffect(intro) {
+                                if (!intro) {
+                                    startupReady = true
+                                    startup.onUiReady(introShown = introRequested)
                                 }
+                            }
+                            Surface(Modifier.fillMaxSize()) {
+                                if (intro) IntroScreen(ready = splashFinished, firstLaunch = firstLaunch,
+                                    onFinished = { intro = false })
+                                else CallScribeApp(notificationIntent)
                             }
                         }
                     }

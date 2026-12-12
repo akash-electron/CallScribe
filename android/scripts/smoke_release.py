@@ -108,7 +108,8 @@ class EmulatorSmoke:
         raise RuntimeError("Could not reopen the Language page without clearing application data.")
 
     def skip_intro(self, launch_started: float):
-        # A cold start has a 2.6s first / 1.2s repeat Compose intro. Tap its accessible
+        # Capped frame progress has a 4s first / 2.5s repeat hard deadline from first draw.
+        # Tap its accessible
         # control if it is still present; a completed/reduced-motion intro is fine.
         window = self.window("intro")
         labels = {"Tap anywhere to skip", "Skip intro", "छोड़ने के लिए कहीं भी टैप करें", "इंट्रो छोड़ें"}
@@ -127,7 +128,7 @@ class EmulatorSmoke:
                 x1, y1, x2, y2 = map(int, bounds.groups())
                 self.adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
                 break
-        time.sleep(2.8)  # Bounded fallback covering the full first-launch sequence.
+        time.sleep(max(0, 4.5 - (time.monotonic() - launch_started)))
 
     def run(self, apk: Path):
         if self.adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() != "1":
