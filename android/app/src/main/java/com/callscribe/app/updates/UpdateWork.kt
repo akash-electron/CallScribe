@@ -61,7 +61,8 @@ class UpdateTasks(
     private val download: (AndroidRelease, File) -> ByteArray,
     private val verifyApk: (File) -> Unit,
     private val notifyReady: () -> Unit,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val notifyAvailable: (AndroidRelease) -> Boolean = { false }
 ) {
     private fun idle() { if (busy()) throw UpdateDeferred() }
 
@@ -99,6 +100,10 @@ class UpdateTasks(
             store.ready -> UpdateStatus.READY
             store.offered -> UpdateStatus.AVAILABLE
             else -> UpdateStatus.CURRENT
+        }
+        if (store.offered && release != null && release.tag !in store.notifiedVersions) {
+            idle()
+            if (notifyAvailable(release)) store.notifiedVersions = store.notifiedVersions + release.tag
         }
         store.pendingAutomaticCheck = false
     }
@@ -176,11 +181,10 @@ object UpdateScheduler {
 
     fun schedule(context: Context) {
         val manager = WorkManager.getInstance(context)
-        if (AppSettings(context).autoUpdateCheck) {
-            manager.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
+        // The shared daily job also refreshes public news when update checks are switched off.
+        manager.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<UpdateWorker>(24, TimeUnit.HOURS).setConstraints(network)
                     .setInputData(workDataOf("action" to AUTO)).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build())
-        } else manager.cancelUniqueWork(PERIODIC)
     }
 
     fun enqueue(context: Context, action: String) {
@@ -209,7 +213,8 @@ object UpdateScheduler {
                     }
                 }
                 digest.digest()
-            }, { UpdateInstaller.verifyArchive(context, it) }, { UpdateNotifications.ready(context) })
+            }, { UpdateInstaller.verifyArchive(context, it) }, { UpdateNotifications.ready(context) },
+            notifyAvailable = { UpdateNotifications.available(context, it) })
     }
 }
 
@@ -220,6 +225,16 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             val action = inputData.getString("action") ?: UpdateScheduler.AUTO
             try {
                 val tasks = UpdateScheduler.tasks(applicationContext) { coroutineContext.ensureActive() }
+                if (action == UpdateScheduler.AUTO) {
+                    // A bad/offline news feed must not break release checking. Calls defer both.
+                    try {
+                        com.callscribe.app.news.NewsWorker.lock.withLock {
+                            com.callscribe.app.news.NewsScheduler.check(applicationContext) { coroutineContext.ensureActive() }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (deferred: UpdateDeferred) { throw deferred }
+                    catch (_: Exception) { }
+                }
                 when (action) {
                     UpdateScheduler.AUTO, UpdateScheduler.CHECK -> tasks.check(action == UpdateScheduler.CHECK, AppSettings(applicationContext).autoUpdateCheck)
                     UpdateScheduler.DOWNLOAD -> tasks.prepare()
@@ -247,6 +262,24 @@ object UpdateNotifications {
     private const val ID = 1404
     private const val CHANNEL = "app-updates"
     fun cancel(context: Context) { context.getSystemService(NotificationManager::class.java).cancel(ID) }
+    fun available(context: Context, release: AndroidRelease): Boolean {
+        if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
+        com.callscribe.app.notifications.AppNotifications.channels(context)
+        if (!com.callscribe.app.notifications.AppNotifications.allowed(context, CHANNEL)) return false
+        val strings = com.callscribe.app.notifications.AppNotifications.localized(context)
+        val notes = release.notes.lineSequence().filter(String::isNotBlank).take(3).joinToString(" ")
+            .replace(Regex("[#*`]"), "").take(240)
+        try {
+            context.getSystemService(NotificationManager::class.java).notify(ID,
+                NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+                    .setOnlyAlertOnce(true)
+                    .setContentTitle(strings.getString(R.string.update_available_title))
+                    .setContentText(strings.getString(R.string.update_available_notification, release.tag, notes))
+                    .setContentIntent(com.callscribe.app.notifications.AppNotifications.destination(context,
+                        com.callscribe.app.notifications.AppNotifications.DEST_UPDATE)).setAutoCancel(true).build())
+        } catch (_: SecurityException) { return false }
+        return true
+    }
     fun ready(context: Context) {
         if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
         val language = AppSettings(context).uiLanguage
@@ -254,7 +287,7 @@ object UpdateNotifications {
             android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(language)) })
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, localized.getString(R.string.updates_title), NotificationManager.IMPORTANCE_DEFAULT))
-        if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (!com.callscribe.app.notifications.AppNotifications.allowed(context, CHANNEL)) return
         val intent = PendingIntent.getActivity(context, ID, Intent(context, UpdateInstallActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(ID, NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)

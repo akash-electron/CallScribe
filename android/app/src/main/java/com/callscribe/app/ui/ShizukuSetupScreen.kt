@@ -14,17 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Button
+import com.callscribe.app.ui.theme.MotionButton as Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callscribe.app.ui.theme.AppIcons
+import com.callscribe.app.ui.theme.modalEnter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -82,7 +83,7 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
         SettingsToggle(stringResource(R.string.shizuku_mode), shizukuLabel(status), enabled) { enabled = it; settings.shizukuEnabled = it }
         SettingsAction(stringResource(R.string.shizuku_setup), AppIcons.GraphicEq) { details = true }
     }
-    if (details) ModalBottomSheet(onDismissRequest = { details = false }, containerColor = MaterialTheme.colorScheme.surface,
+    if (details) ModalBottomSheet(onDismissRequest = { details = false }, modifier = Modifier.modalEnter(), containerColor = MaterialTheme.colorScheme.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

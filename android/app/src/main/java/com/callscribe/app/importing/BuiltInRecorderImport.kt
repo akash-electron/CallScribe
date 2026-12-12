@@ -62,6 +62,7 @@ object BuiltInRecorderImport {
     private var initialized = false
     private var observer: ContentObserver? = null
     private var settingsObserver: AutoCloseable? = null
+    private var rulesObserver: AutoCloseable? = null
 
     @Suppress("InlinedApi") // The parameter permits unit testing the API 33 boundary.
     fun permission(sdk: Int = Build.VERSION.SDK_INT): String =
@@ -82,6 +83,7 @@ object BuiltInRecorderImport {
             app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer!!)
         } catch (_: RuntimeException) { mutableState.value = mutableState.value.copy(failed = true) }
         settingsObserver = settings.observeSetupStatus { refresh() }
+        rulesObserver = settings.observeRules { refresh() }
         scope.launch {
             for (ignored in changes) {
                 delay(750) // Coalesce the insert / pending / finalized notifications.
@@ -152,25 +154,27 @@ object BuiltInRecorderImport {
                     .putBoolean("recentWindowSnapshot", true).commit())
                 fun older(item: Candidate) = BuiltInRecordings.isOlder(item.addedAt, enabledAt, item.key in baseline || item.legacyKey in baseline)
                 fun alreadyImported(item: Candidate) = item.key in imported || item.legacyKey in imported
+                fun permitted(item: Candidate) = settings.rules.allowsImport(importMetadata(context, item, "").caller)
                 var failed = false
                 if (enabledAt > 0 && allowed) {
                     val store = RecordingStore(context)
                     for (item in candidates) {
                         if (alreadyImported(item) || (older(item) && !importOlder) ||
-                            (!importOlder && CallApp.PHONE !in settings.selectedApps)) continue
+                            (!importOlder && CallApp.PHONE !in settings.selectedApps) || !permitted(item)) continue
                         try {
-                            val recording = importOne(context, store, item)
+                            val recording = importOne(context, store, item) ?: continue
                             // Enqueue before ledger commit. Unique work and deterministic IDs cover interruptions.
                             RecordingProcessing.enqueueIfConfigured(context, recording)?.result?.get()
                             imported.add(item.key)
-                            check(prefs.edit().putStringSet("imported", imported.toSet()).commit())
+                             check(prefs.edit().putStringSet("imported", imported.toSet()).commit())
+                             com.callscribe.app.notifications.AppNotifications.saved(context, recording)
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { failed = true } // Leave source eligible for the next scan.
                     }
                 }
                 val detected = candidates.isNotEmpty() || vivoRecorderEnabled(context)
                 mutableState.value = BuiltInImportState(enabledAt > 0, allowed, detected,
-                    if (enabledAt > 0 && allowed) candidates.count { !alreadyImported(it) && older(it) } else 0,
+                    if (enabledAt > 0 && allowed) candidates.count { !alreadyImported(it) && older(it) && permitted(it) } else 0,
                     failed = failed)
                 !failed
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -188,7 +192,14 @@ object BuiltInRecorderImport {
         val legacyKey: String get() = "$uri@$addedAt"
     }
 
-    private fun importOne(context: Context, store: RecordingStore, item: Candidate): Recording {
+    private fun importMetadata(context: Context, item: Candidate, id: String): Recording {
+        val parsed = BuiltInRecordings.parseFilename(item.name)
+        return CallerResolution.resolve(context, Recording(id, "", parsed?.time ?: item.addedAt,
+            source = BUILT_IN_SOURCE, callType = CallType.PHONE, callApp = CallApp.PHONE.name,
+            callerLabel = parsed?.caller ?: item.name.substringBeforeLast('.'), importedFileName = item.name))
+    }
+
+    private fun importOne(context: Context, store: RecordingStore, item: Candidate): Recording? {
         val id = UUID.nameUUIDFromBytes(item.key.toByteArray(Charsets.UTF_8)).toString()
         val legacyId = UUID.nameUUIDFromBytes(item.legacyKey.toByteArray(Charsets.UTF_8)).toString()
         store.all().find { it.id == id || it.id == legacyId }?.let { return store.seal(it) }
@@ -209,11 +220,11 @@ object BuiltInRecorderImport {
                 metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
             } finally { metadata.release() }
             check(duration > 0)
-            val parsed = BuiltInRecordings.parseFilename(item.name)
-            return store.seal(CallerResolution.resolve(context, Recording(id, file.absolutePath, parsed?.time ?: item.addedAt, durationMs = duration,
-                source = BUILT_IN_SOURCE, callType = CallType.PHONE, callApp = CallApp.PHONE.name,
-                callerLabel = parsed?.caller ?: item.name.substringBeforeLast('.'),
-                importedFileName = item.name, captureNote = context.getString(R.string.builtin_capture_note))))
+            val recording = CallerResolution.resolve(context, importMetadata(context, item, id).copy(filePath = file.absolutePath,
+                durationMs = duration, captureNote = context.getString(R.string.builtin_capture_note)))
+            // Recheck after copying: a rule or a late local caller lookup may have changed.
+            if (!AppSettings(context).rules.allowsImport(recording.caller)) return null
+            return store.seal(recording.copy(routeTimeline = com.callscribe.app.recording.PhoneAudioDevices.forImport(context, recording.createdAt, duration)))
         } finally { store.finishImportStaging(file) }
     }
 

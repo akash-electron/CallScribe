@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioDeviceSnapshot
 
 /** Observe connections AND selected communication-device changes without opening an activity. */
 internal class AudioRouteMonitor(
@@ -16,6 +17,9 @@ internal class AudioRouteMonitor(
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var last: AudioRoute? = null
+    private var lastDevice: AudioDeviceSnapshot? = null
+    var bluetoothNamesAllowed: () -> Boolean = { Build.VERSION.SDK_INT < 31 }
+    var onDeviceChanged: ((AudioDeviceSnapshot) -> Unit)? = null
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
@@ -46,7 +50,9 @@ internal class AudioRouteMonitor(
 
     fun refresh() {
         if (!running) return
-        val route = ActiveAudioRoute.current(audio)
+        val device = ActiveAudioRoute.device(audio, bluetoothNamesAllowed())
+        val route = device.route
+        if (device != lastDevice) { lastDevice = device; onDeviceChanged?.invoke(device) }
         if (route == last) return
         last = route
         changed(route)

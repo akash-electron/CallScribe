@@ -1,5 +1,6 @@
 package com.callscribe.app.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -9,59 +10,60 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// The owner's monochrome mark, with teal as the single brand accent. No dynamic colour.
+// Monochrome base surfaces keep splash, intro and app chrome on one surface.
+// Warm containers/clay emphasis remain; small clay labels still meet WCAG AA.
 internal val LightColors = lightColorScheme(
-    primary = Color(0xFF08786B), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD3F3EE), onPrimaryContainer = Color(0xFF003D37),
-    inversePrimary = Color(0xFF86D5CA),
-    secondary = Color(0xFF505B59), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6ECEA), onSecondaryContainer = Color(0xFF242C2A),
-    tertiary = Color(0xFF42645F), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD3F3EE), onTertiaryContainer = Color(0xFF003D37),
-    background = Color(0xFFF6F6F7), onBackground = Color(0xFF18181B),
-    surface = Color.White, onSurface = Color(0xFF18181B),
-    surfaceVariant = Color(0xFFEAEAEC), onSurfaceVariant = Color(0xFF61616A),
-    surfaceTint = Color(0xFF0D766F), inverseSurface = Color(0xFF2E3131), inverseOnSurface = Color(0xFFF0F2F1),
-    surfaceDim = Color(0xFFD8DCDB), surfaceBright = Color(0xFFFAFBFB),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainer = Color(0xFFF0F0F2), surfaceContainerHigh = Color(0xFFEAEAEC),
-    surfaceContainerHighest = Color(0xFFE2E2E6),
-    outline = Color(0xFF74747D), outlineVariant = Color(0xFFDCDCE1),
-    error = Color(0xFFBA1A1A), onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002), scrim = Color.Black,
-    primaryFixed = Color(0xFFD3F3EE), primaryFixedDim = Color(0xFF86D5CA),
-    onPrimaryFixed = Color(0xFF00201D), onPrimaryFixedVariant = Color(0xFF005049),
-    secondaryFixed = Color(0xFFE6ECEA), secondaryFixedDim = Color(0xFFBBC9C5),
-    onSecondaryFixed = Color(0xFF161D1B), onSecondaryFixedVariant = Color(0xFF3B4945),
-    tertiaryFixed = Color(0xFFD3F3EE), tertiaryFixedDim = Color(0xFF86D5CA),
-    onTertiaryFixed = Color(0xFF00201D), onTertiaryFixedVariant = Color(0xFF005049)
+    primary = Color(0xFF97452F), onPrimary = Color(0xFFFFFAF5),
+    primaryContainer = Color(0xFFF3DED3), onPrimaryContainer = Color(0xFF592817),
+    inversePrimary = Color(0xFFE69B7D),
+    secondary = Color(0xFF5D5147), onSecondary = Color(0xFFFFFAF5),
+    secondaryContainer = Color(0xFFEAE2D6), onSecondaryContainer = Color(0xFF3F352C),
+    tertiary = Color(0xFF465C4A), onTertiary = Color(0xFFFFFAF5),
+    tertiaryContainer = Color(0xFFE0E8DA), onTertiaryContainer = Color(0xFF293D2C),
+    background = Color.White, onBackground = Color.Black,
+    surface = Color.White, onSurface = Color.Black,
+    surfaceVariant = Color(0xFFEAE4D9), onSurfaceVariant = Color(0xFF60594F),
+    surfaceTint = Color(0xFFC96442), inverseSurface = Color(0xFF32302C), inverseOnSurface = Color(0xFFF5F0E7),
+    surfaceDim = Color(0xFFE3DBCE), surfaceBright = Color(0xFFFFFEFB),
+    surfaceContainerLowest = Color(0xFFFFFEFB), surfaceContainerLow = Color(0xFFF5F1EA),
+    surfaceContainer = Color(0xFFF0EBE2), surfaceContainerHigh = Color(0xFFEAE4D9),
+    surfaceContainerHighest = Color(0xFFE3DBCE),
+    outline = Color(0xFF817568), outlineVariant = Color(0xFFD6CDBF),
+    error = Color(0xFF9C302C), onError = Color(0xFFFFFAF5),
+    errorContainer = Color(0xFFF5DEDA), onErrorContainer = Color(0xFF62201E), scrim = Color.Black,
+    primaryFixed = Color(0xFFF3DED3), primaryFixedDim = Color(0xFFE6BBA5),
+    onPrimaryFixed = Color(0xFF3F1B10), onPrimaryFixedVariant = Color(0xFF642F1E),
+    secondaryFixed = Color(0xFFEAE2D6), secondaryFixedDim = Color(0xFFD2C3AF),
+    onSecondaryFixed = Color(0xFF2C251E), onSecondaryFixedVariant = Color(0xFF514337),
+    tertiaryFixed = Color(0xFFE0E8DA), tertiaryFixedDim = Color(0xFFBFCEB8),
+    onTertiaryFixed = Color(0xFF1D2D1F), onTertiaryFixedVariant = Color(0xFF354A38)
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFF2DD4BF), onPrimary = Color(0xFF04201C),
-    primaryContainer = Color(0xFF102D29), onPrimaryContainer = Color(0xFF2DD4BF),
-    inversePrimary = Color(0xFF0D766F),
-    secondary = Color(0xFF9A9AA2), onSecondary = Color(0xFF151517),
-    secondaryContainer = Color(0xFF1F1F23), onSecondaryContainer = Color(0xFFF4F4F5),
-    tertiary = Color(0xFFA1CFC6), onTertiary = Color(0xFF093B34),
-    tertiaryContainer = Color(0xFF004F48), onTertiaryContainer = Color(0xFFB7F1E7),
-    background = Color(0xFF0B0B0C), onBackground = Color(0xFFF4F4F5),
-    surface = Color(0xFF151517), onSurface = Color(0xFFF4F4F5),
-    surfaceVariant = Color(0xFF1F1F23), onSurfaceVariant = Color(0xFF9A9AA2),
-    surfaceTint = Color(0xFF2DD4BF), inverseSurface = Color(0xFFF4F4F5), inverseOnSurface = Color(0xFF18181B),
-    surfaceDim = Color(0xFF0B0B0C), surfaceBright = Color(0xFF2A2A2E),
-    surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF151517),
-    surfaceContainer = Color(0xFF151517), surfaceContainerHigh = Color(0xFF1F1F23),
-    surfaceContainerHighest = Color(0xFF2A2A2E),
-    outline = Color(0xFF777780), outlineVariant = Color(0xFF232326),
-    error = Color(0xFFFCA5A5), onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF351B1E), onErrorContainer = Color(0xFFFCA5A5), scrim = Color.Black,
-    primaryFixed = Color(0xFFD3F3EE), primaryFixedDim = Color(0xFF86D5CA),
-    onPrimaryFixed = Color(0xFF00201D), onPrimaryFixedVariant = Color(0xFF005049),
-    secondaryFixed = Color(0xFFE6ECEA), secondaryFixedDim = Color(0xFFBBC9C5),
-    onSecondaryFixed = Color(0xFF161D1B), onSecondaryFixedVariant = Color(0xFF3B4945),
-    tertiaryFixed = Color(0xFFD3F3EE), tertiaryFixedDim = Color(0xFF86D5CA),
-    onTertiaryFixed = Color(0xFF00201D), onTertiaryFixedVariant = Color(0xFF005049)
+    primary = Color(0xFFE69B7D), onPrimary = Color(0xFF351C12),
+    primaryContainer = Color(0xFF513328), onPrimaryContainer = Color(0xFFF4CDBB),
+    inversePrimary = Color(0xFF97452F),
+    secondary = Color(0xFFD5C4AF), onSecondary = Color(0xFF30271F),
+    secondaryContainer = Color(0xFF423A31), onSecondaryContainer = Color(0xFFEDE1D1),
+    tertiary = Color(0xFFBDCEB6), onTertiary = Color(0xFF233426),
+    tertiaryContainer = Color(0xFF344637), onTertiaryContainer = Color(0xFFDFEBD9),
+    background = Color.Black, onBackground = Color.White,
+    surface = Color.Black, onSurface = Color.White,
+    surfaceVariant = Color(0xFF36332E), onSurfaceVariant = Color(0xFFC6BDB0),
+    surfaceTint = Color(0xFFE69B7D), inverseSurface = Color(0xFFF1EDE4), inverseOnSurface = Color(0xFF2B2A27),
+    surfaceDim = Color(0xFF1F1E1C), surfaceBright = Color(0xFF3B3731),
+    surfaceContainerLowest = Color(0xFF191816), surfaceContainerLow = Color(0xFF262624),
+    surfaceContainer = Color(0xFF2C2B27), surfaceContainerHigh = Color(0xFF33312C),
+    surfaceContainerHighest = Color(0xFF3B3731),
+    outline = Color(0xFF9B8F80), outlineVariant = Color(0xFF514A40),
+    error = Color(0xFFF1ADA2), onError = Color(0xFF4B1D18),
+    errorContainer = Color(0xFF51302B), onErrorContainer = Color(0xFFFFDAD3), scrim = Color.Black,
+    primaryFixed = LightColors.primaryFixed, primaryFixedDim = LightColors.primaryFixedDim,
+    onPrimaryFixed = LightColors.onPrimaryFixed, onPrimaryFixedVariant = LightColors.onPrimaryFixedVariant,
+    secondaryFixed = LightColors.secondaryFixed, secondaryFixedDim = LightColors.secondaryFixedDim,
+    onSecondaryFixed = LightColors.onSecondaryFixed, onSecondaryFixedVariant = LightColors.onSecondaryFixedVariant,
+    tertiaryFixed = LightColors.tertiaryFixed, tertiaryFixedDim = LightColors.tertiaryFixedDim,
+    onTertiaryFixed = LightColors.onTertiaryFixed, onTertiaryFixedVariant = LightColors.onTertiaryFixedVariant
 )
 
 data class SetupStatusColors(
@@ -70,28 +72,29 @@ data class SetupStatusColors(
 )
 
 // Semantic permission colours preserve the onboarding checklist's granted/needed feedback.
-internal val LightStatusColors = SetupStatusColors(Color(0xFFDCF5E2), Color(0xFF14532D), Color(0xFFFFEBC2), Color(0xFF663C00))
-internal val DarkStatusColors = SetupStatusColors(Color(0xFF112C23), Color(0xFF34D399), Color(0xFF302715), Color(0xFFFBBF24))
+internal val LightStatusColors = SetupStatusColors(Color(0xFFE4EBDE), Color(0xFF34543A), Color(0xFFF3E7CC), Color(0xFF634716))
+internal val DarkStatusColors = SetupStatusColors(Color(0xFF2A372B), Color(0xFFC0D3B6), Color(0xFF3B3121), Color(0xFFE7C88E))
 val LocalSetupStatusColors = staticCompositionLocalOf { LightStatusColors }
 
 data class BrandColors(
     val success: Color, val warning: Color, val recordingDot: Color,
     val recordingStart: Color, val recordingBorder: Color,
-    val button: Color, val onButton: Color, val disabledButton: Color, val onDisabledButton: Color
+    val button: Color, val onButton: Color, val disabledButton: Color, val onDisabledButton: Color,
+    val clay: Color
 )
 
-private val DarkBrand = BrandColors(
-    Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFEF4444), Color(0xFF101A19), Color(0xFF1E3A37),
-    Color.White, Color.Black, Color(0xFF2A2A2E), Color(0xFF888891)
+internal val DarkBrand = BrandColors(
+    Color(0xFFBDCEB6), Color(0xFFE7C88E), Color(0xFFF1ADA2), Color(0xFF322A25), Color(0xFF655044),
+    Color(0xFFEAE2D6), Color(0xFF2B2A27), Color(0xFF3B3731), Color(0xFFBDB3A5), Color(0xFFE69B7D)
 )
-private val LightBrand = BrandColors(
-    Color(0xFF087C55), Color(0xFF8A5800), Color(0xFFDC2626), Color(0xFFEAF7F3), Color(0xFFB4DAD2),
-    Color(0xFF18181B), Color.White, Color(0xFFE2E2E6), Color(0xFF74747D)
+internal val LightBrand = BrandColors(
+    Color(0xFF34543A), Color(0xFF634716), Color(0xFF9C302C), Color(0xFFF3E9DF), Color(0xFFD6BFAE),
+    Color(0xFF2B2A27), Color(0xFFFAF9F5), Color(0xFFE3DBCE), Color(0xFF60594F), Color(0xFFC96442)
 )
 val LocalBrandColors = staticCompositionLocalOf { DarkBrand }
 
 @Composable
-fun CallScribeTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
+fun CallScribeTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalSetupStatusColors provides if (darkTheme) DarkStatusColors else LightStatusColors,
         LocalBrandColors provides if (darkTheme) DarkBrand else LightBrand,

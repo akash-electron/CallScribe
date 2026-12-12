@@ -34,7 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import com.callscribe.app.core.OnboardingStatus
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.AppRadii
+import com.callscribe.app.ui.theme.tapScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.R
 import com.callscribe.app.data.AppSettings
@@ -73,7 +74,7 @@ fun LanguagePicker() {
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.ui_language), style = MaterialTheme.typography.titleMedium)
         listOf("en" to R.string.language_english, "hi" to R.string.language_hindi).forEach { (tag, label) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = selected == tag,
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tapScale().selectable(selected = selected == tag,
                 role = Role.RadioButton, onClick = { change(tag) }), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RadioButton(selected = selected == tag, onClick = null)
@@ -86,41 +87,7 @@ fun LanguagePicker() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(settings: AppSettings, onDone: () -> Unit) {
-    val resources = LocalResources.current
-    val windowSize = LocalWindowInfo.current.containerSize
-    val shortHeight = with(LocalDensity.current) { windowSize.height.toDp() < 480.dp }
-    // Old saved wizard steps all resume at the new checklist.
-    var step by rememberSaveable { mutableIntStateOf(if (settings.setupStep == 0) 0 else 1) }
-    var detail by rememberSaveable { mutableStateOf<String?>(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val imported by com.callscribe.app.importing.BuiltInRecorderImport.state.collectAsStateWithLifecycle()
-    var refresh by remember { mutableIntStateOf(0) }
-    val status = rememberOnboardingStatus(settings, com.callscribe.app.core.ShizukuStatus.NOT_INSTALLED, refresh) { item ->
-        scope.launch { snackbar.showSnackbar(resources.getString(R.string.setup_granted_feedback, resources.getString(setupItemTitle(item)))) }
-    }
-    fun move(value: Int) { step = value; settings.setupStep = value }
-    BackHandler(enabled = detail != null || step > 0) {
-        if (detail != null) detail = null else move(step - 1)
-    }
-    if (detail == "desktop") {
-        Scaffold(topBar = {
-            AppBar(stringResource(R.string.setup_desktop), onBack = { detail = null })
-        }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                DesktopPairingCard(settings, onPaired = { detail = null })
-                TextButton(onClick = { detail = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
-            }
-        }
-        return
-    }
-    OnboardingPage(step, status, shortHeight, snackbar, onBack = { move(step - 1) },
-        onContinue = { if (step >= 2) onDone() else move(step + 1) }, onLater = onDone,
-        importSkipped = imported.recorderDetected && (!imported.enabled || !imported.permission),
-        checklist = {
-            setupChecklist(status, settings, onRefresh = { refresh++ }, onDesktop = { detail = "desktop" })
-        })
+    FlowOnboarding(settings, onDone)
 }
 
 @Composable

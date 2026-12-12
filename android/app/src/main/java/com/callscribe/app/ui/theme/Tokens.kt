@@ -1,6 +1,7 @@
 package com.callscribe.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
@@ -34,8 +35,8 @@ object AppRadii {
     val tile = 10.dp
     val medium = 16.dp
     val group = 18.dp
-    val recording = 22.dp
-    val large = 24.dp
+    val recording = 20.dp
+    val large = 20.dp
     val pill = 48.dp
 }
 
@@ -46,8 +47,12 @@ object AppElevation {
 }
 
 object AppMotion {
-    const val quick = 160
-    const val standard = 240
+    const val quick = 200
+    const val standard = 250
+    const val introFirst = 2600
+    const val introRepeat = 1200
+    const val introStatic = 300
+    val emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 
 internal val AppShapes = Shapes(

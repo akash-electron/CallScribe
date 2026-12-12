@@ -37,16 +37,18 @@ class CallAccessibilityService : AccessibilityService() {
     private var speakerRetryDeadline = 0L
     private val signals = CallSignals()
     private var audioSignals: CallAudioSignals? = null
-    private var lastHeartbeatLog = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val heartbeat = object : Runnable {
         override fun run() {
             if (instance !== this@CallAccessibilityService) return
             DetectionDiagnostics.beat()
-            if (SystemClock.elapsedRealtime() - lastHeartbeatLog >= 30_000) {
-                DetectionDiagnostics.record(DetectionEvent.HEARTBEAT)
-                lastHeartbeatLog = SystemClock.elapsedRealtime()
-            }
+            DetectionDiagnostics.record(DetectionEvent.HEARTBEAT)
+            handler.postDelayed(this, DetectionHealth.HEARTBEAT_INTERVAL_MS)
+        }
+    }
+    private val signalPoll = object : Runnable {
+        override fun run() {
+            if (instance !== this@CallAccessibilityService) return
             sampleSignals()
             handler.postDelayed(this, 1_000)
         }
@@ -95,7 +97,9 @@ class CallAccessibilityService : AccessibilityService() {
         audioSignals?.close()
         audioSignals = CallAudioSignals(this, handler) { sampleSignals() }
         handler.removeCallbacks(heartbeat)
-        handler.post(heartbeat)
+        handler.postDelayed(heartbeat, DetectionHealth.HEARTBEAT_INTERVAL_MS)
+        handler.removeCallbacks(signalPoll)
+        handler.post(signalPoll)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -307,6 +311,7 @@ class CallAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
         DetectionDiagnostics.connected(false)
         handler.removeCallbacks(heartbeat)
+        handler.removeCallbacks(signalPoll)
         audioSignals?.close()
         audioSignals = null
     }

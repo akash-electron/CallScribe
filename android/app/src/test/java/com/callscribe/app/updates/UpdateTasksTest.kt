@@ -50,7 +50,7 @@ class UpdateTasksTest {
         store.partial.delete()
     }
 
-    private fun tasks(current: String = "0.1.3", active: () -> Boolean = { busy }) = UpdateTasks(store, current, active,
+    private fun tasks(current: String = "0.1.3", active: () -> Boolean = { busy }, available: (AndroidRelease) -> Boolean = { false }) = UpdateTasks(store, current, active,
         { url, _ ->
             requests++
             if (failNetwork) error("Offline")
@@ -64,7 +64,22 @@ class UpdateTasksTest {
         }, {
             verifications++
             UpdatePolicy.requireIdentity("app", "app", setOf("installed"), setOf(if (signerMatches) "installed" else "other"))
-        }, { notifications++ }, { now })
+        }, { notifications++ }, { now }, available)
+
+    @Test fun dailyAvailabilityNotifiesOncePerVersionAndNeverWhileACallIsActive() {
+        var available = 0
+        val notify: (AndroidRelease) -> Boolean = { available++; true }
+        tasks(available = notify).check(false, true)
+        assertEquals(1, available)
+        assertEquals(setOf("v0.1.4"), UpdateStore(context).notifiedVersions)
+        now += UpdatePolicy.DAY_MS
+        tasks(available = notify).check(false, true)
+        assertEquals(1, available)
+        store.notifiedVersions = emptySet()
+        busy = true
+        assertThrows(UpdateDeferred::class.java) { tasks(available = notify).check(true, true) }
+        assertEquals(1, available)
+    }
 
     @Test fun switchDefaultsOnAndAutomaticRequestsStayDailyAcrossStoreRecreation() {
         assertTrue(AppSettings(context).autoUpdateCheck)

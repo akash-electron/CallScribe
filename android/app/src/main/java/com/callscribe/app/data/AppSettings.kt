@@ -40,23 +40,33 @@ class AppSettings(context: Context) {
     var rules: RecordingRules
         get() {
             val json = runCatching { JSONObject(prefs.getString("rules", "{}").orEmpty()) }.getOrDefault(JSONObject())
-            val entries = json.optJSONArray("entries") ?: JSONArray()
+            fun contacts(key: String): List<ContactRule> {
+                val array = json.optJSONArray(key) ?: return emptyList()
+                return (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.let {
+                    val name = it.optString("name").takeIf(String::isNotBlank)
+                    val number = com.callscribe.app.core.PhoneNumbers.normalize(it.optString("number"))
+                    if (name == null && number == null) null else ContactRule(it.optString("id", "legacy-$index"), name, number)
+                } }
+            }
+            val oldMode = RuleMode.entries.find { it.name == json.optString("mode") } ?: RuleMode.EVERYONE
+            val legacy = if (json.optInt("schema") < 2) contacts("entries") else emptyList()
             return RecordingRules(
-                mode = RuleMode.entries.find { it.name == json.optString("mode") } ?: RuleMode.EVERYONE,
+                mode = if (oldMode == RuleMode.BLOCKLIST) RuleMode.EVERYONE else oldMode,
                 recordUnknown = json.optBoolean("unknown", true),
-                entries = (0 until entries.length()).map { index -> entries.getJSONObject(index).let {
-                    ContactRule(it.getString("id"), it.optString("name").takeIf(String::isNotBlank), it.optString("number").takeIf(String::isNotBlank))
-                } },
                 askSeconds = json.optInt("seconds", 10).coerceIn(1, 120),
-                askDefault = if (json.optString("default") == "RECORD") RuleDecision.RECORD else RuleDecision.SKIP
+                askDefault = if (json.optString("default") == "RECORD") RuleDecision.RECORD else RuleDecision.SKIP,
+                neverRecord = contacts("neverRecord") + if (oldMode == RuleMode.BLOCKLIST) legacy else emptyList(),
+                alwaysRecord = contacts("alwaysRecord") + if (oldMode == RuleMode.ALLOWLIST) legacy else emptyList()
             )
         }
         set(value) {
-            val json = JSONObject().put("mode", value.mode.name).put("unknown", value.recordUnknown)
+            fun contacts(entries: List<ContactRule>) = JSONArray().apply { entries.forEach {
+                put(JSONObject().put("id", it.id).put("name", it.name.orEmpty()).put("number", it.number.orEmpty()))
+            } }
+            val json = JSONObject().put("schema", 2)
+                .put("mode", if (value.mode == RuleMode.BLOCKLIST) RuleMode.EVERYONE.name else value.mode.name).put("unknown", value.recordUnknown)
                 .put("seconds", value.askSeconds.coerceIn(1, 120)).put("default", value.askDefault.name)
-                .put("entries", JSONArray().apply { value.entries.forEach {
-                    put(JSONObject().put("id", it.id).put("name", it.name.orEmpty()).put("number", it.number.orEmpty()))
-                } })
+                .put("neverRecord", contacts(value.excludedContacts)).put("alwaysRecord", contacts(value.selectedContacts))
             prefs.edit().putString("rules", json.toString()).apply()
         }
 
@@ -170,8 +180,8 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING, value).apply()
 
     var setupStep: Int
-        get() = prefs.getInt("setupStep", 0).coerceIn(0, 4)
-        set(value) = prefs.edit().putInt("setupStep", value.coerceIn(0, 4)).apply()
+        get() = prefs.getInt("setupStep", 0).coerceIn(0, 5)
+        set(value) = prefs.edit().putInt("setupStep", value.coerceIn(0, 5)).apply()
 
     var autostartConfirmed: Boolean
         get() = prefs.getBoolean("autostartConfirmed", false)
@@ -224,16 +234,49 @@ class AppSettings(context: Context) {
         return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
+    var themeMode: ThemeMode
+        get() = ThemeMode.entries.find { it.name == prefs.getString("themeMode", null) }
+            // Preserve an explicit choice from the old two-state control on upgrade.
+            ?: if (prefs.contains("darkTheme")) {
+                if (prefs.getBoolean("darkTheme", false)) ThemeMode.DARK else ThemeMode.LIGHT
+            } else ThemeMode.SYSTEM
+        set(value) {
+            prefs.edit().putString("themeMode", value.name).remove("darkTheme").apply()
+            syncApplicationTheme()
+        }
+
+    /** Persist the resource qualifier in Android too: the system draws the splash before Compose. */
+    fun syncApplicationTheme() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            appContext.getSystemService(android.app.UiModeManager::class.java).setApplicationNightMode(when (themeMode) {
+                ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+                // AUTO clears the app override, inheriting the device's actual night configuration.
+                ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+            })
+        }
+    }
+
+    var introSeen: Boolean
+        get() = prefs.getBoolean("introSeen", false)
+        set(value) = prefs.edit().putBoolean("introSeen", value).apply()
+
+    /** Compatibility for existing device checks; the UI uses the three-way choice. */
     var darkTheme: Boolean
-        get() = prefs.getBoolean("darkTheme", true)
-        set(value) = prefs.edit().putBoolean("darkTheme", value).apply()
+        get() = themeMode.isDark(appContext.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+        set(value) { themeMode = if (value) ThemeMode.DARK else ThemeMode.LIGHT }
 
     var autoUpdateCheck: Boolean
         get() = prefs.getBoolean("autoUpdateCheck", true)
         set(value) = prefs.edit().putBoolean("autoUpdateCheck", value).apply()
 
+    var newsNotifications: Boolean
+        get() = prefs.getBoolean("newsNotifications", true)
+        set(value) = prefs.edit().putBoolean("newsNotifications", value).apply()
+
     fun observeTheme(onChanged: () -> Unit): AutoCloseable {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "darkTheme") onChanged() }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "themeMode" || key == "darkTheme") onChanged() }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }

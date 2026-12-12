@@ -61,9 +61,9 @@ enum class RuleMode(val label: String) {
 }
 
 data class ContactRule(val id: String, val name: String? = null, val number: String? = null) {
-    fun matches(caller: CallerIdentity, app: CallApp): Boolean {
+    fun matches(caller: CallerIdentity, app: CallApp, matchPhoneNames: Boolean = false): Boolean {
         val numberMatch = PhoneNumbers.normalize(number)?.let { candidate -> caller.normalizedNumber?.let { it == candidate } } == true
-        val nameMatch = app != CallApp.PHONE && normalizedCallerName(name)?.let { candidate -> caller.normalizedName?.let { it == candidate } } == true
+        val nameMatch = (app != CallApp.PHONE || matchPhoneNames) && normalizedCallerName(name)?.let { candidate -> caller.normalizedName?.let { it == candidate } } == true
         return numberMatch || nameMatch
     }
 }
@@ -75,18 +75,26 @@ data class RecordingRules(
     val recordUnknown: Boolean = true,
     val entries: List<ContactRule> = emptyList(),
     val askSeconds: Int = 10,
-    val askDefault: RuleDecision = RuleDecision.SKIP
+    val askDefault: RuleDecision = RuleDecision.SKIP,
+    val neverRecord: List<ContactRule> = emptyList(),
+    val alwaysRecord: List<ContactRule> = emptyList()
 ) {
-    fun decide(caller: CallerIdentity, app: CallApp): RuleDecision {
+    // Legacy fields remain readable so upgrading cannot silently grant recording consent.
+    val excludedContacts: List<ContactRule> get() = neverRecord + if (mode == RuleMode.BLOCKLIST) entries else emptyList()
+    val selectedContacts: List<ContactRule> get() = alwaysRecord + if (mode == RuleMode.ALLOWLIST) entries else emptyList()
+
+    fun decide(caller: CallerIdentity, app: CallApp, matchPhoneNames: Boolean = false): RuleDecision {
+        if (excludedContacts.any { it.matches(caller, app, matchPhoneNames) }) return RuleDecision.SKIP
         if (caller.isUnknown && !recordUnknown) return RuleDecision.SKIP
-        val matched = entries.any { it.matches(caller, app) }
         return when (mode) {
-            RuleMode.EVERYONE -> RuleDecision.RECORD
-            RuleMode.BLOCKLIST -> if (matched) RuleDecision.SKIP else RuleDecision.RECORD
-            RuleMode.ALLOWLIST -> if (matched) RuleDecision.RECORD else RuleDecision.SKIP
+            RuleMode.EVERYONE, RuleMode.BLOCKLIST -> RuleDecision.RECORD
+            RuleMode.ALLOWLIST -> if (selectedContacts.any { it.matches(caller, app, matchPhoneNames) }) RuleDecision.RECORD else RuleDecision.SKIP
             RuleMode.ASK -> RuleDecision.ASK
         }
     }
+
+    /** Imported SIM filenames can carry a name even without contacts/call-log access. */
+    fun allowsImport(caller: CallerIdentity): Boolean = decide(caller, CallApp.PHONE, matchPhoneNames = true) == RuleDecision.RECORD
 
     fun afterAsk(elapsedMs: Long, choice: RuleDecision? = null): RuleDecision {
         if (choice == RuleDecision.RECORD || choice == RuleDecision.SKIP) return choice

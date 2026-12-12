@@ -17,13 +17,13 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Copy the debug APK to the phone and allow **Install unknown apps** for the file manager.
 2. Install and open CallScribe. The first-run wizard follows the OS language (English/Hindi), lets you change it and saves your current step. Reopen it or change language later in **Settings**. Non-technical English/Hindi installation instructions are in the [root guide](../README.md#download).
-3. In **Recording setup**, tap **Enable automatic import** under **Phone calls (built-in recorder)** and allow audio access (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` on Android 12 and earlier). Setup highlights this recommended step when vivo’s call-recording setting or folder is detected. Enable **Phone app → Settings → Call recording → Auto record all calls**. Allow **microphone** and, on Android 13+, **notifications** for manual recording. Import remains optional; skipping it shows a reminder on the final step. Phone state and caller ID remain optional.
+3. The pager has Language → Welcome → Permissions → Keep CallScribe running → optional WhatsApp Accessibility guide → Done. Every step permits **Continue / Later**, including denied permissions. On **Permissions**, allow **Music & audio** to enable phone-recording import (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` earlier). Enable **Phone app → Settings → Call recording → Auto record all calls**. Microphone supports manual capture; notification access shows recording/saved alerts. Contacts, call log and **Show earbuds name** (`BLUETOOTH_CONNECT` on Android 12+) are optional. Setup can be reopened from Settings.
 4. In Normal mode, no Accessibility, Developer options, Shizuku or speaker fallback is required. Android does not let a normal app record WhatsApp call audio alongside the call app, so Normal mode cannot record WhatsApp calls.
 5. If you need WhatsApp call recording, open **Settings → WhatsApp call recording (advanced)** and opt into Accessibility. Your voice is clear. The other person is recorded only as loud as your microphone hears the earpiece, unless you turn on the optional speaker fallback. Some banking apps refuse to run while an unknown Accessibility app is on. Developer options are needed only for the optional shell helper.
 6. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
 7. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
 8. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
-9. For summaries, scan any CallScribe desktop's HTTPS pairing QR in onboarding or Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
+9. For summaries, scan any CallScribe desktop's HTTPS pairing QR in Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
 
 Accessibility, Better call audio, Shizuku and speaker fallback live in **Settings → WhatsApp call recording (advanced)** and are off by default.
 **Settings → Copy diagnostics** copies app/Android versions, a generic device type,
@@ -32,7 +32,7 @@ tokens, addresses, fingerprints, file contents or custom device identifiers.
 
 ### App language
 
-Setup and **Settings → About → App language** show the selected English / हिन्दी
+Setup and **Settings → App language** show the selected English / हिन्दी
 radio option. On Android 13+, changes use the platform `LocaleManager`, recreate the
 activity with Android's localized resources and persist across restarts. The same
 choice is available in **Android Settings → Apps → CallScribe → Language** and stays
@@ -52,13 +52,89 @@ screenshots/XML under `build/language-device-api<SDK>/`. The Robolectric
 `AppLanguageTest` uses `@ConscryptMode(OFF)` and checks API 32/34 persistence and
 one-time migration.
 
+### Appearance and startup motion (UI v2)
+
+**Settings → Appearance → System / Light / Dark** controls the warm paper/clay
+and charcoal/cream palettes. New installs follow Android; an explicitly saved
+legacy Light/Dark preference is preserved. The choice is private and persists
+across restarts. Android 12+ persists the matching resource appearance for the
+system splash, including explicit app choices opposite to the device theme.
+Screen/setup transitions share a 250 ms emphasized slide/fade, list rows stagger
+their first fade-in, buttons/chips scale with Material ripples, dialogs/sheets
+scale/fade in, sections resize smoothly, search expands, and Phone/WhatsApp tabs
+use a sliding indicator plus crossfade. Interaction motion is 200–300 ms.
+
+The first process launch shows a tappable, 2.6-second Canvas intro after the
+system splash; later cold starts use the same sequence in 1.2 seconds. Three
+glowing particles orbit twice and spiral into the E, which changes from clay to
+ink/cream. A shine leads the outer circle, orbit and dot; the background and badge
+settle into the selected theme before a fade/slide into the app. All colours use
+theme tokens. The vector is traced from our own `assets/logo-512.png`; no video
+assets or animation dependencies ship. Returning from another app, changing
+language/theme or rotating does not replay it. **Remove animations** shows the
+completed static logo for 300 ms and disables added screen/list/press motion.
+
+Validation and emulator evidence are recorded in
+[`ux-review/V2-THEME-INTRO.md`](ux-review/V2-THEME-INTRO.md). Release smoke uses
+`scripts/smoke_release.py` to skip an intro that is still visible before checking
+onboarding. All device checks must select an emulator explicitly. Run
+`python3 scripts/verify_v2_intro_motion.py --serial emulator-5554` after building
+debug/test APKs for four cold-start videos/contact sheets and the navigation
+video in `ux-review/v2b-*`. It tests explicit themes against the opposite OS theme,
+restores settings, and removes only its own sample call. See
+[`ux-review/V2B-INTRO-MOTION.md`](ux-review/V2B-INTRO-MOTION.md) for current evidence.
+
+### Setup, Calls and notifications (UI v2)
+
+Setup uses one six-page swipe pager with progress, Back, Continue and Later. It
+keeps language changes immediate and persists the current page. Permission status
+refreshes on return from Android settings; denying access never blocks setup.
+The background guide tries OEM intents safely and falls back to App info. vivo /
+iQOO instructions include i Manager → App manager → Autostart and Background
+power consumption → Allow. Accessibility has three illustrated steps, including
+Allow restricted settings for sideloaded installs, and a live service status.
+
+Home retains automatic-recording status and shows recent calls and quick totals.
+Calls separates **Phone calls** from **WhatsApp** (including Business, Telegram,
+Meet and Signal), with independent search queries and local-date groups. Call
+detail includes the player, Enhanced/Original for VoIP, capture method, audio
+device history, notes, sharing and confirmed deletion. Device changes preserve
+ordered product names; missing Bluetooth permission uses “Bluetooth earbuds”.
+SIM phone-state events also keep an encrypted, bounded 48-hour route-only history
+for matching the phone recorder's imports by call time and duration. Ambiguous,
+unobserved and older imports show unavailable rather than the device connected
+at import time. Phone access is needed to observe these SIM events.
+
+Notification channels are Recording in progress (low importance, ongoing, Stop),
+Call saved (opens that call), Updates, and News from Electron. Daily update alerts
+appear once per version, defer during calls and open the in-app update screen.
+Downloads and in-app repository links use **CallScribe-releases**. Download-host
+validation, checksums and installed-signer verification remain in place.
+News is cached for About and uses the same daily check plus app-open checks at
+most every six hours. See [NEWS.md](NEWS.md) for publishing/schema instructions.
+Flow validation and emulator screenshots are in
+[`ux-review/V2-FLOW-CALLS.md`](ux-review/V2-FLOW-CALLS.md).
+
+The final per-requirement audit is in [`ux-review/v2-checklist.md`](ux-review/v2-checklist.md).
+After building `:app:assembleDebug :app:assembleDebugAndroidTest`, run
+`python3 scripts/verify_v2_final.py --serial emulator-5554` to capture all main
+screens in both themes as `ux-review/v2-final-*.png`. The instrumentation test
+creates its own sample calls/news, exercises the real enhanced-audio player and
+restores the previous settings/news, deleting only its own sample recordings.
+`--class FlowCallsDeviceTest` runs the bilingual setup, section-search and
+notification-destination checks. All device operations reject physical devices.
+Release smoke can also reopen setup on an existing install without clearing its
+data: `python3 scripts/smoke_release.py <signed-release.apk> --serial emulator-5554`.
+
 ### Play Protect and Accessibility on Android 13+
 
 On some phones in India, Play Protect may show **“Blocked to protect your device”** for a sideloaded APK that uses Accessibility. Review that warning only when you downloaded the APK from a source you trust. Android 13 and later can also show **Restricted setting** when Accessibility is requested by a sideloaded app. Open **Settings → Apps → CallScribe → App info**, tap **⋮ → Allow restricted settings**, then return to **Accessibility** and enable **CallScribe call detection**. The first-run wizard has an **Open App info** button for this path.
 
 ### Detection health and missed WhatsApp calls
 
-Home shows **Auto-record: ON** with a chip for each available automatic path: **Phone calls · built-in recorder** and/or **WhatsApp · Accessibility**. With no active path it shows a red **Auto-record OFF** card with a reason and **Fix** action. If the phone recorder is detected but audio access is missing, it shows **Phone calls not imported – Allow audio access**, even when setup import was skipped or WhatsApp is working. **Fix** requests audio access directly and enables import on grant; repeated denials offer App info. The WhatsApp chip requires a connected, responsive Accessibility service, microphone access, app selection and automatic caller rules. Advanced retains detection health and a **Turn off WhatsApp recording** shortcut. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
+Home shows **Auto-record: ON** with a chip for each available automatic path: **Phone calls · built-in recorder** and/or **WhatsApp · Accessibility**. With no active path it shows a red **Auto-record OFF** card with a reason and **Fix** action. If the phone recorder is detected but audio access is missing, it shows **Phone calls not imported – Allow audio access**, even when setup import was skipped or WhatsApp is working. **Fix** requests audio access directly and enables import on grant; repeated denials offer App info. The WhatsApp chip requires a connected Accessibility service enabled in settings, microphone access, app selection and automatic caller rules. Advanced retains detection health and a **Turn off WhatsApp recording** shortcut. On vivo/iQOO, allow **Autostart** and **High background power consumption** / background activity, and lock CallScribe in Recents. Menu names vary across FuntouchOS versions.
+
+Home, Detection log and WhatsApp recording share one detection status with a **3-second debounce**. Detection is active while the service is connected, enabled in Accessibility settings and has microphone access; an idle screen or previous recording-start error cannot turn it off. A separate Handler heartbeat runs every **30 seconds** while connected, independently of accessibility events and the existing call-signal poll. A heartbeat **more than 2 minutes** old shows **“Detection may be paused by the system”** after the same debounce, keeping the WhatsApp path on. A fresh heartbeat clears the warning after 3 seconds. Recording failures remain in the detection log.
 
 Detection combines accessible call controls/view IDs and the ongoing-call bar with Android's communication audio mode. A recognized owning window or an optional ongoing-call notification lets it keep recording when the call is minimised or answered from a notification; returning to normal audio mode ends that call. Enable **Settings → Recording → Call notifications (optional)** for background notification ownership. Audio playback/recording configurations supply additional UID attribution when Android exposes it; ordinary apps usually receive anonymized configurations, so that attribution is supplementary.
 
@@ -72,7 +148,7 @@ The process observes external audio in MediaStore and coalesces recorder updates
 
 Enabling import saves the time and automatically imports recordings from the **last 24 hours**, then new recordings. The cutoff stays fixed at enable time; older history stays behind **Import older recordings (N)** in setup and Settings. A snapshot protects older existing MediaStore entries; upgrades release recent entries from the earlier all-history snapshot without resetting enable time or the imported ledger. Revoking and restoring permission preserves the original cutoff. Pending, empty and invalid/incomplete audio stays eligible for a later scan. A durable encrypted source ledger and deterministic recording IDs prevent duplicates across observer notifications, worker retries, restarts and local retention/deletion. Original files are read only and never changed or removed.
 
-vivo filenames such as `Test Contact 2026-12-11 15-00-00.m4a` supply the caller and local call date; other patterns use the filename and MediaStore date. Audio is copied to private staging, validated, encrypted with the existing RecordingStore and saved as a normal `PHONE` recording. Import enablement gives SIM calls priority over concurrent microphone capture. Selecting Phone calls off pauses automatic import; it does not change the Phone app’s recording setting. Configure OEM call filters in the Phone app; CallScribe caller rules govern live app capture.
+vivo filenames such as `Test Contact 2026-12-11 15-00-00.m4a` supply the caller and local call date; other patterns use the filename and MediaStore date. Audio is copied to private staging, validated, encrypted with the existing RecordingStore and saved as a normal `PHONE` recording. Import enablement gives SIM calls priority over concurrent microphone capture. Selecting Phone calls off pauses automatic import; it does not change the Phone app’s recording setting. **Settings → Recording rules** also filters SIM imports by number/name before copying and again before saving. OEM call filters remain configurable in the Phone app.
 
 Caller labels use **name → number → Unknown caller**. Calls and call detail show both name and number when known. For imported recordings, the parsed original filename takes priority, including vivo names and `+91` numbers. For app-made SIM recordings, optional **Caller ID → To show who the call was with** (`READ_CALL_LOG`) matches the call by time after hangup; optional **Contact names** (`READ_CONTACTS`) resolves the number to a name. Denying either permission keeps recording available. Existing unknown SIM recordings receive one local metadata backfill, repeated only if optional data access later becomes available; older imports can recover their filename through their existing MediaStore source identity without copying audio again.
 
@@ -161,11 +237,13 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 
 Settings has independent checkboxes for WhatsApp, WhatsApp Business, normal phone calls, Telegram, Google Meet (both supported package names) and Signal. WhatsApp, WhatsApp Business and phone calls are selected initially. Accessibility receives events only from the selected packages, with the filter updated when selection changes. Selecting no apps keeps a restrictive empty-selection filter. Normal calls use Android's protected phone-state broadcast, with action/state validation and sender validation when Android supplies its identity.
 
-Choose **Record everyone**, **Everyone except a blocklist**, **Only an allowlist**, or **Ask me each time**. **Record unknown callers** is a separate control; disabling it skips unidentified callers in every mode. Unknown callers otherwise follow the mode's default: record for everyone/blocklist, skip for an allowlist, or ask. Their recording label is **Unknown caller**.
+**Settings → Recording rules** offers **Record all calls** (the default) or **Record only selected contacts**. **Never record** excludes contacts in both modes and takes priority over **Always record**, which is used in the selected-contact mode. Both lists stay on the phone, encrypted, and survive mode changes. All-calls mode records unidentified callers by default; selected-contact mode waits for a matching identity. Caller labels remain **Unknown caller** when no identity is available.
 
-Add a name or number manually, or use **Pick contact**. Contacts permission is requested through that picker or the optional **Contact names** setup item. Numbers use libphonenumber and are normalized to E.164, with India (`+91`) as the default country. Phone calls match rules by number; the selected VoIP apps also match the caller name on the call screen, ignoring case and repeated whitespace. Ambiguous group/meeting participants remain unknown. Live SIM detection uses optional phone-state access; call-log access adds caller numbers and Settings offers **Enable phone caller matching** separately. App selection and recording import do not require either permission.
+Add a name/number manually or use **Pick contact**, which launches the system `ACTION_PICK` picker and reads only the selected row without requesting `READ_CONTACTS`. If the optional contacts permission is already granted, **Search phone contacts** also offers a searchable in-app list. Numbers use libphonenumber and normalize to E.164, including `+91`, spaces and a leading `0`. SIM imports match caller names/numbers from the filename and available local metadata. WhatsApp and supported VoIP apps match the contact name shown on the call screen using exact Unicode-normalized, case-insensitive names with repeated whitespace collapsed. If an excluded caller is identified after capture starts, the current recording and its earlier portions are stopped and discarded. Original OEM audio is never modified. Live SIM detection uses optional phone-state access; call-log access adds caller numbers and Settings offers **Enable phone caller matching** separately. App selection and recording import do not require either permission.
 
-Ask mode shows **Record / Skip** at call start. Its timeout defaults to 10 seconds, is configurable from 1–120 seconds, and defaults to **Skip** unless you choose **Record**. Incoming phone calls can collect consent while ringing, but the microphone opens only after `OFFHOOK`. Missing numbers in later broadcasts retain the earlier caller identity. Duplicate broadcasts preserve the decision; answered calls also honor a later timeout/action. Ended or replaced calls invalidate their old actions and timers. Explicit/default Skip remains in force for that call. The recording service rechecks the live call session, current app selection and caller rules before capture, including after an asynchronous Shizuku bind.
+Existing blocklists/allowlists migrate to the corresponding new lists. A previously saved **Ask me each time** choice and its timeout/default remain enforced until the owner explicitly selects a new mode; the rules page explains this. Legacy unknown-caller preferences also survive migration. Incoming phone consent never opens the microphone before `OFFHOOK`; missing numbers in later broadcasts retain the earlier identity. Ended/replaced calls invalidate stale actions and timers. The recording service rechecks the live session, current app selection and caller rules before capture, including after an asynchronous Shizuku bind.
+
+**Settings → About** shows the app logo/version, **Made with ❤️ · Built by Electron**, browser links to the public downloads repository, Electron’s GitHub profile and Instagram, bundled open-source notices and **Everything stays on your phone**. **Check for updates** opens the existing updater. The app opens normally without login or email. Review evidence: `ux-review/V2-RULES-ABOUT.md` and `ux-review/v2-rules-*.png`, `ux-review/v2-about.png`.
 
 Other VoIP apps use the audio-source profile saved for WhatsApp; normal phone calls retain their separate source profile.
 

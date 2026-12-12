@@ -8,7 +8,7 @@ import java.security.cert.Certificate
 import javax.net.ssl.HttpsURLConnection
 
 class UpdateHttpTest {
-    private val github = "https://github.com/akash-electron/CallScribe/releases/download/v0.1.4/${UpdatePolicy.APK}"
+    private val github = "https://github.com/akash-electron/CallScribe-releases/releases/download/v0.1.4/${UpdatePolicy.APK}"
     private class Response(url: URI, private val body: ByteArray = byteArrayOf(1, 2, 3),
                            private val status: Int = 200, private val location: String? = null,
                            private val size: Long = -1) : HttpsURLConnection(url.toURL()) {

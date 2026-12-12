@@ -12,7 +12,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +88,8 @@ import com.callscribe.app.shizuku.ShizukuController
 import com.callscribe.app.ui.theme.LocalSetupStatusColors
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
+import com.callscribe.app.ui.theme.modalEnter
+import com.callscribe.app.ui.theme.appAnimateContentSize
 import com.callscribe.app.ui.theme.LocalBrandColors
 
 @Composable
@@ -242,7 +243,7 @@ private fun SetupChecklistCard(
         if (item.id == SetupItemId.CALLER_ID) com.callscribe.app.data.CallerResolution.enqueue(context)
         if (awaitingAutostart) { awaitingAutostart = false; confirmAutostart = true }
     }
-    if (confirmAutostart) AlertDialog(
+    if (confirmAutostart) MotionAlertDialog(
         onDismissRequest = { confirmAutostart = false },
         title = { Text(stringResource(R.string.setup_autostart_confirm_title)) },
         text = { Text(stringResource(R.string.setup_autostart_confirm_help)) },
@@ -268,7 +269,7 @@ private fun SetupChecklistCard(
         else -> R.string.setup_hint_permission
     }
     SetupChecklistRow(item, onAction = { showHelp = true })
-    if (showHelp) ModalBottomSheet(onDismissRequest = { showHelp = false }, containerColor = MaterialTheme.colorScheme.surface,
+    if (showHelp) ModalBottomSheet(onDismissRequest = { showHelp = false }, modifier = Modifier.modalEnter(), containerColor = MaterialTheme.colorScheme.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AppSpacing.large).padding(bottom = AppSpacing.large),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
@@ -296,7 +297,7 @@ private fun SetupChecklistCard(
 internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
     val foreground by animateColorAsState(if (item.granted) LocalBrandColors.current.success else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "permission status")
-    Row(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.small),
+    Row(Modifier.fillMaxWidth().appAnimateContentSize().padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.small),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically) {
         IconTile(when (item.id) {
             SetupItemId.MICROPHONE -> AppIcons.Mic

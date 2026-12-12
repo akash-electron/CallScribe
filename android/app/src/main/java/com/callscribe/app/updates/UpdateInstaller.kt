@@ -21,11 +21,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.callscribe.app.ui.theme.MotionButton as Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -179,7 +179,7 @@ class UpdateInstallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AppLanguage { CallScribeTheme(darkTheme = AppSettings(this).darkTheme) {
+            AppLanguage { CallScribeTheme(darkTheme = AppSettings(this).darkTheme) { com.callscribe.app.ui.theme.AppMotionPolicy {
                 Scaffold { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -195,7 +195,7 @@ class UpdateInstallActivity : ComponentActivity() {
                         TextButton(onClick = { finish() }, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.close)) }
                     }
                 }
-            } }
+            } } }
         }
         handle(intent, fresh = savedInstanceState == null)
     }

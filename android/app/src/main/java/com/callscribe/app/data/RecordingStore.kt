@@ -184,7 +184,8 @@ class RecordingStore(private val context: Context) {
                 put("earbudsNote", item.earbudsNote)
                 put("routeTimeline", JSONArray().apply {
                     item.routeTimeline.forEach { change ->
-                        put(JSONObject().put("offsetMs", change.offsetMs).put("route", change.route.name))
+                        put(JSONObject().put("offsetMs", change.offsetMs).put("route", change.route.name)
+                            .put("deviceName", change.deviceName).put("usb", change.usb))
                     }
                 })
             })
@@ -238,7 +239,8 @@ class RecordingStore(private val context: Context) {
         for (index in 0 until (array?.length() ?: 0)) {
             val item = array?.optJSONObject(index) ?: continue
             val route = runCatching { AudioRoute.valueOf(item.optString("route")) }.getOrNull() ?: continue
-            changes = AudioRouteTimeline.append(changes, route, item.optLong("offsetMs").coerceAtLeast(0))
+            changes = AudioRouteTimeline.append(changes, route, item.optLong("offsetMs").coerceAtLeast(0),
+                item.optString("deviceName").takeIf { it.isNotBlank() && it != "null" }, item.optBoolean("usb"))
         }
         return changes
     }

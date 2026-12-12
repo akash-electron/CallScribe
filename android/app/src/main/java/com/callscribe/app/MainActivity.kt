@@ -7,12 +7,22 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,18 +30,26 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.PrivacyMaintenance
 import com.callscribe.app.data.Recording
@@ -43,29 +61,59 @@ import com.callscribe.app.ui.rememberWaitingForWifi
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.ui.DetailScreen
 import com.callscribe.app.ui.HomeScreen
+import com.callscribe.app.ui.IntroScreen
 import com.callscribe.app.ui.OnboardingScreen
 import com.callscribe.app.ui.SettingsScreen
 import com.callscribe.app.ui.ShizukuSetupScreen
 import com.callscribe.app.ui.TestAudioScreen
 import com.callscribe.app.ui.theme.CallScribeTheme
+import com.callscribe.app.ui.theme.AppMotion
+import com.callscribe.app.ui.theme.AppMotionPolicy
+import com.callscribe.app.ui.theme.LocalMotionEnabled
 import com.callscribe.app.upload.RecordingProcessing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private object IntroSession { var shown = false }
+
 class MainActivity : ComponentActivity() {
+    private var splashFinished by mutableStateOf(android.os.Build.VERSION.SDK_INT < 31)
+    private var notificationIntent by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationIntent = intent
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.callscribe.app.news.NewsScheduler.onOpen(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_CallScribe)
         super.onCreate(savedInstanceState)
+        notificationIntent = intent
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // Remove the platform splash at first draw; no second system exit animation.
+            splashScreen.setOnExitAnimationListener { it.remove(); splashFinished = true }
+        }
+        val introRequested = !IntroSession.shown
+        IntroSession.shown = true
+        val startupSettings = AppSettings(this)
+        val firstLaunch = !startupSettings.introSeen
+        if (introRequested) startupSettings.introSeen = true
         enableEdgeToEdge()
         setContent {
             val appearance = remember { AppSettings(this@MainActivity) }
-            var dark by remember { mutableStateOf(appearance.darkTheme) }
+            var mode by remember { mutableStateOf(appearance.themeMode) }
             DisposableEffect(appearance) {
-                val observer = appearance.observeTheme { dark = appearance.darkTheme }
+                val observer = appearance.observeTheme { mode = appearance.themeMode }
                 onDispose { observer.close() }
             }
-            // Read in this composition scope so theme toggles rerun the window side effect.
-            val darkTheme = dark
+            val darkTheme = mode.isDark(isSystemInDarkTheme())
             SideEffect {
                 val transparent = android.graphics.Color.TRANSPARENT
                 val bars = if (darkTheme) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
@@ -78,27 +126,76 @@ class MainActivity : ComponentActivity() {
             }
             // Keep the onboarding redesign's explicit owners across the localized Context.
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides this@MainActivity, LocalActivity provides this@MainActivity) {
-                AppLanguage { CallScribeTheme(darkTheme = darkTheme) { CallScribeApp() } }
+                AppLanguage {
+                    CallScribeTheme(darkTheme = darkTheme) {
+                        AppMotionPolicy {
+                            // Process lifetime, including a process restored from saved state.
+                            // Recreating this Activity for theme/language/rotation skips replay.
+                            var intro by remember { mutableStateOf(introRequested) }
+                            var reveal by remember { mutableFloatStateOf(if (introRequested) 0f else 1f) }
+                            val motion = LocalMotionEnabled.current
+                            Surface(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(Modifier.fillMaxSize().graphicsLayer {
+                                        alpha = if (intro) reveal else 1f
+                                        translationY = if (intro && motion) 16.dp.toPx() * (1f - reveal) else 0f
+                                    }.then(if (intro) Modifier.clearAndSetSemantics {} else Modifier)) { CallScribeApp(notificationIntent) }
+                                    if (intro) IntroScreen(ready = splashFinished, firstLaunch = firstLaunch,
+                                        onReveal = { reveal = it }, onFinished = { reveal = 1f; intro = false })
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, WHATSAPP_RECORDING, TEST_AUDIO, WHATSAPP_AUDIO_TEST, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB }
+private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, RECORDING_RULES, ABOUT, WHATSAPP_RECORDING, TEST_AUDIO, WHATSAPP_AUDIO_TEST, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB, ONBOARDING, UPDATES, NEWS }
 
 @Composable
-private fun CallScribeApp() {
+private fun CallScribeApp(notificationIntent: Intent?) {
     val context = LocalContext.current
     val settings = remember { AppSettings(context) }
     val store = remember { RecordingStore(context) }
     val scope = rememberCoroutineScope()
-    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    val navigation = rememberNavController()
+    val start = remember { if (settings.onboardingComplete) Screen.HOME else Screen.ONBOARDING }
+    val motion = LocalMotionEnabled.current
+    fun show(target: Screen) { navigation.navigate(target.name) { launchSingleTop = true } }
+    fun home() { navigation.navigate(Screen.HOME.name) { popUpTo(navigation.graph.id) { inclusive = true }; launchSingleTop = true } }
+    fun back() { if (!navigation.popBackStack()) home() }
+    fun tab(target: AppTab) {
+        navigation.navigate(when (target) { AppTab.HOME -> Screen.HOME; AppTab.CALLS -> Screen.CALLS; AppTab.SETTINGS -> Screen.SETTINGS }.name) {
+            popUpTo(Screen.HOME.name) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var setupComplete by remember { mutableStateOf(settings.onboardingComplete) }
+    LaunchedEffect(notificationIntent, setupComplete) {
+        val intent = notificationIntent ?: return@LaunchedEffect
+        val notifications = com.callscribe.app.notifications.AppNotifications
+        val target = when (intent.getStringExtra(notifications.EXTRA_DESTINATION)) {
+            notifications.DEST_DETAIL -> {
+                selectedId = intent.getStringExtra(notifications.EXTRA_RECORDING)
+                Screen.DETAIL
+            }
+            notifications.DEST_UPDATE -> Screen.UPDATES
+            notifications.DEST_NEWS -> Screen.NEWS
+            else -> return@LaunchedEffect
+        }
+        if (setupComplete) {
+            show(target)
+            intent.removeExtra(notifications.EXTRA_DESTINATION)
+        }
+    }
     var refresh by remember { mutableIntStateOf(0) }
     var recordings by remember { mutableStateOf(emptyList<Recording>()) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
-    var onboarding by remember { mutableStateOf(!settings.onboardingComplete) }
     val isRecording by RecordingService.isRecording.collectAsStateWithLifecycle()
     val activeCall by RecordingService.activeCall.collectAsStateWithLifecycle()
     val levels by RecordingService.levels.collectAsStateWithLifecycle()
@@ -122,19 +219,28 @@ private fun CallScribeApp() {
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
-    BackHandler(enabled = screen != Screen.HOME) {
-        screen = if (screen == Screen.DETAIL || screen == Screen.SETTINGS || screen == Screen.CALLS) Screen.HOME else Screen.SETTINGS
-    }
-    if (onboarding) {
-        OnboardingScreen(settings, onDone = { settings.onboardingComplete = true; onboarding = false })
-        return
-    }
-    when (screen) {
+    NavHost(navigation, startDestination = start.name, modifier = Modifier.fillMaxSize(),
+        enterTransition = {
+            if (motion) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            else EnterTransition.None
+        }, exitTransition = {
+            if (motion) slideOutHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { -it / 12 } + fadeOut(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            else ExitTransition.None
+        }, popEnterTransition = {
+            if (motion) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { -it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            else EnterTransition.None
+        }, popExitTransition = {
+            if (motion) slideOutHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeOut(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            else ExitTransition.None
+        }) {
+      Screen.entries.forEach { screen -> composable(screen.name) {
+        when (screen) {
+        Screen.ONBOARDING -> OnboardingScreen(settings, onDone = { settings.onboardingComplete = true; setupComplete = true; home() })
         Screen.HOME, Screen.CALLS -> HomeScreen(
             recordings, isRecording, activeCall, loading, failed,
             onRecord = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    settings.setupStep = 1; onboarding = true
+                    settings.setupStep = 2; show(Screen.ONBOARDING)
                     Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show()
                 } else {
                     val intent = Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
@@ -152,25 +258,25 @@ private fun CallScribeApp() {
                 runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP)) }
                     .onFailure { Toast.makeText(context, R.string.record_error, Toast.LENGTH_LONG).show() }
             },
-            onOpen = { selectedId = it; screen = Screen.DETAIL }, onSettings = { screen = Screen.SETTINGS },
-            onTestAudio = { screen = Screen.TEST_AUDIO }, onRetry = { loading = true; refresh++ },
+            onOpen = { selectedId = it; show(Screen.DETAIL) }, onSettings = { tab(AppTab.SETTINGS) },
+            onTestAudio = { show(Screen.TEST_AUDIO) }, onRetry = { loading = true; refresh++ },
             onDiscard = {
                 runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_DISCARD)) }
                     .onFailure { Toast.makeText(context, R.string.discard_error, Toast.LENGTH_LONG).show() }
-            }, onHome = { screen = Screen.HOME }, onCalls = { screen = Screen.CALLS }, callsOnly = screen == Screen.CALLS,
+            }, onHome = { tab(AppTab.HOME) }, onCalls = { tab(AppTab.CALLS) }, callsOnly = screen == Screen.CALLS,
             detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi,
             autoRecordStatus = { com.callscribe.app.ui.AutoRecordStatusCard(settings,
-                onFixSetup = { settings.setupStep = 1; onboarding = true },
-                onFixAdvanced = { screen = Screen.WHATSAPP_RECORDING }, onFixSettings = { screen = Screen.SETTINGS }) }
+                onFixSetup = { settings.setupStep = 2; show(Screen.ONBOARDING) },
+                onFixAdvanced = { show(Screen.WHATSAPP_RECORDING) }, onFixSettings = { tab(AppTab.SETTINGS) }) }
         )
         Screen.DETAIL -> DetailScreen(
             recording = recordings.firstOrNull { it.id == selectedId }, active = isRecording && activeCall?.id == selectedId,
-            onBack = { screen = Screen.HOME }, onShare = { shareRecording(context, it) },
+            onBack = ::back, onShare = { shareRecording(context, it) },
             onSend = { recording ->
                 when {
                     recording.audioDeleted -> Toast.makeText(context, R.string.audio_retained_notes, Toast.LENGTH_SHORT).show()
                     runCatching { settings.pairing() }.isFailure -> {
-                        Toast.makeText(context, R.string.pair_before_send, Toast.LENGTH_SHORT).show(); screen = Screen.SETTINGS
+                        Toast.makeText(context, R.string.pair_before_send, Toast.LENGTH_SHORT).show(); tab(AppTab.SETTINGS)
                     }
                     else -> { RecordingProcessing.enqueue(context, recording); refresh++ }
                 }
@@ -182,22 +288,36 @@ private fun CallScribeApp() {
                         if (id != null) store.update(id) { it.copy(actionChecks = it.actionChecks + (key to checked)) }
                     } }.onFailure { Toast.makeText(context, R.string.action_save_failed, Toast.LENGTH_LONG).show() }
                 }
-            }
+            }, onDelete = { recording -> scope.launch {
+                runCatching { withContext(Dispatchers.IO) {
+                    androidx.work.WorkManager.getInstance(context).cancelUniqueWork("recording-enhance-${recording.id}")
+                    androidx.work.WorkManager.getInstance(context).cancelUniqueWork("recording-processing-${recording.id}")
+                    store.delete(recording)
+                    context.getSystemService(android.app.NotificationManager::class.java).cancel("saved-${recording.id}", 18)
+                } }.onSuccess { refresh++; back() }
+                    .onFailure { Toast.makeText(context, R.string.call_delete_failed, Toast.LENGTH_LONG).show() }
+            } }
         )
-        Screen.SETTINGS -> SettingsScreen(settings, onBack = { screen = Screen.HOME },
-            onDetectionLog = { screen = Screen.DETECTION_LOG },
-            onWhatsAppRecording = { screen = Screen.WHATSAPP_RECORDING },
-            onSetup = { settings.onboardingComplete = false; onboarding = true },
-            onTab = { tab -> screen = when (tab) { AppTab.HOME -> Screen.HOME; AppTab.CALLS -> Screen.CALLS; AppTab.SETTINGS -> Screen.SETTINGS } })
-        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = { screen = Screen.WHATSAPP_RECORDING }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP },
-            onBetterAudioSetup = { screen = Screen.SELF_ADB })
-        Screen.WHATSAPP_RECORDING -> com.callscribe.app.ui.WhatsAppRecordingScreen(settings, onBack = { screen = Screen.SETTINGS },
-            onSelfAdbSetup = { screen = Screen.SELF_ADB }, onShizukuSetup = { screen = Screen.SHIZUKU_SETUP }, onTest = { screen = Screen.TEST_AUDIO },
-            onMatrixTest = { screen = Screen.WHATSAPP_AUDIO_TEST })
-        Screen.WHATSAPP_AUDIO_TEST -> com.callscribe.app.ui.WhatsAppAudioTestScreen(settings, onBack = { screen = Screen.WHATSAPP_RECORDING })
-        Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = { screen = Screen.WHATSAPP_RECORDING }, onTest = { screen = Screen.TEST_AUDIO })
-        Screen.DETECTION_LOG -> com.callscribe.app.ui.DetectionLogScreen(onBack = { screen = Screen.SETTINGS })
-        Screen.SELF_ADB -> com.callscribe.app.ui.SelfAdbSetupScreen(onBack = { screen = Screen.WHATSAPP_RECORDING }, onTest = { screen = Screen.TEST_AUDIO })
+        Screen.SETTINGS -> SettingsScreen(settings, onBack = ::back,
+            onDetectionLog = { show(Screen.DETECTION_LOG) },
+            onWhatsAppRecording = { show(Screen.WHATSAPP_RECORDING) },
+            onSetup = { settings.setupStep = 0; show(Screen.ONBOARDING) }, onTab = ::tab,
+            onRules = { show(Screen.RECORDING_RULES) }, onAbout = { show(Screen.ABOUT) })
+        Screen.RECORDING_RULES -> com.callscribe.app.ui.RecordingRulesScreen(settings, ::back)
+        Screen.ABOUT -> com.callscribe.app.ui.AboutScreen(::back, onUpdates = { show(Screen.UPDATES) }, onNews = { show(Screen.NEWS) })
+        Screen.UPDATES -> com.callscribe.app.ui.UpdatesScreen(settings, ::back)
+        Screen.NEWS -> com.callscribe.app.ui.NewsScreen(::back)
+        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = ::back, onShizukuSetup = { show(Screen.SHIZUKU_SETUP) },
+            onBetterAudioSetup = { show(Screen.SELF_ADB) })
+        Screen.WHATSAPP_RECORDING -> com.callscribe.app.ui.WhatsAppRecordingScreen(settings, onBack = ::back,
+            onSelfAdbSetup = { show(Screen.SELF_ADB) }, onShizukuSetup = { show(Screen.SHIZUKU_SETUP) }, onTest = { show(Screen.TEST_AUDIO) },
+            onMatrixTest = { show(Screen.WHATSAPP_AUDIO_TEST) })
+        Screen.WHATSAPP_AUDIO_TEST -> com.callscribe.app.ui.WhatsAppAudioTestScreen(settings, onBack = ::back)
+        Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) })
+        Screen.DETECTION_LOG -> com.callscribe.app.ui.DetectionLogScreen(onBack = ::back)
+        Screen.SELF_ADB -> com.callscribe.app.ui.SelfAdbSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) })
+        }
+      } }
     }
 }
 

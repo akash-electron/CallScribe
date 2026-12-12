@@ -37,7 +37,7 @@ object CallConsentCoordinator {
                 if (app !in settings.selectedApps || settings.rules.decide(call.caller, app) == RuleDecision.SKIP) {
                     gate.skip(app)
                     cancelNotification(application, call.id)
-                    stopRecording(application, app)
+                    stopRecording(application, app, discard = settings.rules.decide(call.caller, app) == RuleDecision.SKIP, id = call.id)
                 }
             } }
         } }
@@ -54,6 +54,11 @@ object CallConsentCoordinator {
         val previous = gate.current(app)
         val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())
         RecordingService.updateCaller(call.id, call.caller)
+        if (call.startRequested && call.decision == RuleDecision.SKIP && previous?.decision != RuleDecision.SKIP) {
+            gate.skip(app)
+            stopRecording(context, app, discard = true, id = call.id)
+            DetectionDiagnostics.record(DetectionEvent.RULES_BLOCKED, app)
+        }
         if (previous != null && previous.id != call.id) {
             cancelNotification(context, previous.id)
             stopRecording(context, app)
@@ -163,10 +168,11 @@ object CallConsentCoordinator {
         stopRecording(context, app)
     }
 
-    private fun stopRecording(context: Context, app: CallApp) {
+    private fun stopRecording(context: Context, app: CallApp, discard: Boolean = false, id: String? = null) {
         if (RecordingService.isRecording.value) context.startService(
             Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP_CALL)
-                .putExtra(RecordingService.EXTRA_CALL_APP, app.name))
+                .putExtra(RecordingService.EXTRA_CALL_APP, app.name)
+                .putExtra(RecordingService.EXTRA_ID, id).putExtra(RecordingService.EXTRA_DISCARD, discard))
     }
 
     fun endAll(context: Context) { CallApp.entries.forEach { end(context, it) } }

@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.Handler
 import com.callscribe.app.core.CallApp
 
-/** The mode listener is immediate on 31+; the service heartbeat polls older releases. */
+/** The mode listener is immediate on 31+; the service signal poll covers older releases. */
 class CallAudioSignals(private val context: Context, private val handler: Handler, changed: () -> Unit) : AutoCloseable {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var modeListener: AudioManager.OnModeChangedListener? = null

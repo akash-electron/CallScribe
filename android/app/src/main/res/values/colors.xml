@@ -1,6 +1,8 @@
 <resources>
     <color name="transparent">#00000000</color>
     <color name="ic_launcher_background">#000000</color>
-    <color name="brand_accent">#2DD4BF</color>
-    <color name="app_background">#0B0B0C</color>
+    <color name="brand_accent">#97452F</color>
+    <color name="app_background">#FFFFFF</color>
+    <color name="app_ink">#000000</color>
+    <bool name="light_system_bars">true</bool>
 </resources>

@@ -1,10 +1,11 @@
 <resources>
-    <style name="Theme.CallScribe" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Theme.CallScribe" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/brand_accent</item>
         <item name="android:windowBackground">@color/app_background</item>
         <item name="android:navigationBarColor">@color/app_background</item>
         <item name="android:statusBarColor">@color/app_background</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
     </style>
+    <style name="Theme.CallScribe.Starting" parent="Theme.CallScribe" />
 </resources>

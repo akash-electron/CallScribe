@@ -88,21 +88,23 @@ class ImportUxDeviceTest {
         try {
             settings.builtInImportEnabledAt = 0
             settings.onboardingComplete = false
-            settings.setupStep = 1
+            settings.setupStep = 2
             settings.uiLanguage = "en"
             settings.selectedApps = setOf(CallApp.PHONE)
             prefs.edit().putBoolean(permissionKey, false).commit()
             shell("settings put global call_record_state_global 1")
             publish("$prefix-recent.m4a")
             launch()
-            show("RECORDING SETUP")
-            show("Phone calls (built-in recorder)")
-            show("Enable automatic import")
-            screenshot("recommended")
-            device.findObject(By.text("Continue")).click()
-            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.builtin_skipped_reminder))), 10_000))
-            screenshot("reminder")
-            device.findObject(By.text("Finish setup")).click()
+            show("Permissions, your choice")
+            show("MUSIC & AUDIO")
+            screenshot("permissions")
+            device.findObject(By.text("Later")).click()
+            show("Keep CallScribe running")
+            device.findObject(By.text("Later")).click()
+            show("WhatsApp recording (optional)")
+            device.findObject(By.text("Later")).click()
+            show("You’re ready")
+            device.findObject(By.text("Go to Home")).click()
             assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.auto_record_audio_permission))), 10_000))
             screenshot("permission-warning")
             device.findObject(By.text("Fix")).click()

@@ -9,6 +9,44 @@ class RecordingRulesTest {
     private val known = CallerIdentity(number = "+91 98765 43210", name = "Akash")
     private val unknown = CallerIdentity()
 
+    @Test fun v2ModesKeepIndependentListsAndNeverRecordWinsConflicts() {
+        val entry = ContactRule("selected", "Priya Sharma", "09876543210")
+        val other = CallerIdentity("+14155552671", "Alice")
+        val all = RecordingRules(alwaysRecord = listOf(entry))
+        for (app in CallApp.entries) {
+            assertEquals(RuleDecision.RECORD, all.decide(known, app))
+            assertEquals(RuleDecision.RECORD, all.decide(other, app))
+            assertEquals(RuleDecision.RECORD, all.decide(unknown, app))
+            val selected = all.copy(mode = RuleMode.ALLOWLIST)
+            assertEquals(RuleDecision.RECORD, selected.decide(known, app))
+            assertEquals(RuleDecision.SKIP, selected.decide(other, app))
+            assertEquals(RuleDecision.SKIP, selected.decide(unknown, app))
+            for (mode in listOf(RuleMode.EVERYONE, RuleMode.ALLOWLIST)) {
+                assertEquals(RuleDecision.SKIP, selected.copy(mode = mode, neverRecord = listOf(entry)).decide(known, app))
+            }
+        }
+    }
+
+    @Test fun namesMatchExactlyWithUnicodeCaseAndWhitespaceNormalization() {
+        val rules = RecordingRules(neverRecord = listOf(ContactRule("name", name = "  ＰＲＩＹＡ　 Sharma  "), ContactRule("hi", name = "प्रिया शर्मा")))
+        for (name in listOf("priya sharma", "PRIYA   SHARMA", "प्रिया शर्मा"))
+            assertEquals(RuleDecision.SKIP, rules.decide(CallerIdentity(name = name), CallApp.WHATSAPP))
+        for (name in listOf("Priya", "Priya Sharma Work", "Sharma", "Ringing", "Unknown caller"))
+            assertEquals(RuleDecision.RECORD, rules.decide(CallerIdentity(name = name), CallApp.WHATSAPP))
+        assertEquals(RuleDecision.SKIP, rules.decide(CallerIdentity(name = "priya sharma"), CallApp.WHATSAPP_BUSINESS))
+    }
+
+    @Test fun simImportsMatchParsedNamesAndNormalizedNumbersInBothModes() {
+        val entry = ContactRule("contact", name = "Priya Sharma", number = "+91 98765 43210")
+        for (caller in listOf(CallerIdentity(number = "09876543210"), CallerIdentity(name = "  PRIYA  SHARMA "))) {
+            assertEquals(false, RecordingRules(neverRecord = listOf(entry)).allowsImport(caller))
+            assertTrue(RecordingRules(mode = RuleMode.ALLOWLIST, alwaysRecord = listOf(entry)).allowsImport(caller))
+            assertEquals(false, RecordingRules(mode = RuleMode.ALLOWLIST, alwaysRecord = listOf(entry), neverRecord = listOf(entry)).allowsImport(caller))
+        }
+        assertEquals(false, RecordingRules(mode = RuleMode.ALLOWLIST).allowsImport(unknown))
+        assertEquals(false, RecordingRules(mode = RuleMode.ASK).allowsImport(known))
+    }
+
     @Test fun normalizesIndianNumbersAndInternationalFormats() {
         assertEquals("+919876543210", PhoneNumbers.normalize("9876543210"))
         assertEquals("+919876543210", PhoneNumbers.normalize("09876543210"))

@@ -1,4 +1,6 @@
 <resources>
-    <color name="brand_accent">#2DD4BF</color>
-    <color name="app_background">#0B0B0C</color>
+    <color name="brand_accent">#E69B7D</color>
+    <color name="app_background">#000000</color>
+    <color name="app_ink">#FFFFFF</color>
+    <bool name="light_system_bars">false</bool>
 </resources>

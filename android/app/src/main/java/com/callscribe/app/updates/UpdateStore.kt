@@ -27,6 +27,9 @@ class UpdateStore(context: Context) {
     var pendingAutomaticCheck: Boolean
         get() = prefs.getBoolean("pendingAutomaticCheck", false)
         set(value) { check(prefs.edit().putBoolean("pendingAutomaticCheck", value).commit()) }
+    var notifiedVersions: Set<String>
+        get() = prefs.getStringSet("notifiedVersions", emptySet()).orEmpty().toSet()
+        set(value) { check(prefs.edit().putStringSet("notifiedVersions", value).commit()) }
     var verifiedSha: String
         get() = prefs.getString("verifiedSha", "").orEmpty()
         set(value) { check(prefs.edit().putString("verifiedSha", value).commit()) }

@@ -21,6 +21,9 @@ import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.SecureStorage
 import com.callscribe.app.core.BuiltInRecordings
+import com.callscribe.app.core.ContactRule
+import com.callscribe.app.core.RecordingRules
+import com.callscribe.app.core.RuleMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -47,7 +50,7 @@ class BuiltInRecorderImportTest {
         val field = SecureStorage::class.java.getDeclaredField("preferences").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
         val prefs = field.get(null) as MutableMap<String, android.content.SharedPreferences>
-        listOf("settings", "recordings", "built-in-import").forEach {
+        listOf("settings", "recordings", "built-in-import", "phone-audio-devices").forEach {
             prefs[it] = context.getSharedPreferences("import-test-$it", Context.MODE_PRIVATE).also { value -> value.edit().clear().commit() }
         }
         provider = AudioProvider()
@@ -180,6 +183,48 @@ class BuiltInRecorderImportTest {
         assertFalse(BuiltInRecorderImport.state.value.permission)
     }
 
+    @Test fun excludedNamesAndFormattedNumbersNeverOpenOemAudioOrEnterTheLedger() = runBlocking {
+        val settings = AppSettings(context)
+        settings.builtInImportEnabledAt = 1_000
+        provider.audioAvailable = true
+        provider.extraRows = listOf(AudioRow(3, "09876543210 2026-12-11 15-01-00.m4a", 10),
+            AudioRow(4, "Alice 2026-12-11 15-02-00.m4a", 10))
+        settings.rules = RecordingRules(neverRecord = listOf(ContactRule("name", name = " contact "), ContactRule("number", number = "+91 98765 43210")))
+        assertTrue(BuiltInRecorderImport.scan(context, importOlder = true))
+        assertEquals(listOf("Alice 2026-12-11 15-02-00.m4a"), RecordingStore(context).all().map { it.importedFileName })
+        assertEquals(1, provider.reads)
+        assertEquals(1, SecureStorage.preferences(context, "built-in-import").getStringSet("imported", emptySet())?.size)
+        assertEquals(0, BuiltInRecorderImport.state.value.olderCount)
+        assertEquals(0, provider.writes)
+    }
+
+    @Test fun selectedModeImportsOnlyChosenContactAndRetainsExcludedSourcesForLaterRuleChanges() = runBlocking {
+        val settings = AppSettings(context)
+        settings.builtInImportEnabledAt = 1_000
+        provider.audioAvailable = true
+        settings.rules = RecordingRules(mode = RuleMode.ALLOWLIST, alwaysRecord = listOf(ContactRule("chosen", name = "Someone else")))
+        assertTrue(BuiltInRecorderImport.scan(context, importOlder = true))
+        assertEquals(0, provider.reads)
+        assertTrue(RecordingStore(context).all().isEmpty())
+        settings.rules = settings.rules.copy(alwaysRecord = listOf(ContactRule("chosen", name = "Contact")))
+        assertTrue(BuiltInRecorderImport.scan(context, importOlder = true))
+        assertEquals(1, provider.reads)
+        assertEquals(1, RecordingStore(context).all().size)
+        assertEquals(0, provider.writes)
+    }
+
+    @Test fun exclusionAddedWhileCopyingDiscardsStagingWithoutSavingOrCommittingLedger() = runBlocking {
+        val settings = AppSettings(context)
+        settings.builtInImportEnabledAt = 1_000
+        provider.audioAvailable = true
+        provider.onRead = { settings.rules = RecordingRules(neverRecord = listOf(ContactRule("late", name = "Contact"))) }
+        assertTrue(BuiltInRecorderImport.scan(context))
+        assertEquals(1, provider.reads)
+        assertTrue(RecordingStore(context).all().isEmpty())
+        assertTrue(File(context.noBackupFilesDir, "import-staging").listFiles().orEmpty().isEmpty())
+        assertTrue(SecureStorage.preferences(context, "built-in-import").getStringSet("imported", emptySet()).isNullOrEmpty())
+    }
+
     private data class AudioRow(val id: Long, val name: String, val addedAt: Long, val folder: String = "Recordings/Record/Call/")
 
     /** Rejects writes; returns both a known OEM row and an unrelated audio row. */
@@ -193,6 +238,7 @@ class BuiltInRecorderImportTest {
         var extraRows = emptyList<AudioRow>()
         var audioAvailable = false
         var reads = 0
+        var onRead: (() -> Unit)? = null
         val rows get() = listOf(AudioRow(rowId, "Contact 2026-12-11 15-00-00.m4a", addedAt)) + extraRows
         fun key(row: AudioRow) = BuiltInRecordings.sourceKey(if (Build.VERSION.SDK_INT >= 29) "" else "external", row.folder, row.name)
         override fun onCreate() = true
@@ -221,6 +267,7 @@ class BuiltInRecorderImportTest {
             check(mode == "r")
             check(audioAvailable)
             reads++
+            onRead?.invoke()
             val row = rows.single { it.id == uri.lastPathSegment!!.toLong() }
             val context = RuntimeEnvironment.getApplication()
             val id = UUID.nameUUIDFromBytes(key(row).toByteArray(Charsets.UTF_8)).toString()

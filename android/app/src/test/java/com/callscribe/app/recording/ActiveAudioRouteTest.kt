@@ -21,6 +21,27 @@ import org.robolectric.shadows.AudioDeviceInfoBuilder
 @Config(sdk = [34], application = Application::class)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class ActiveAudioRouteTest {
+    @Test fun namedDeviceSnapshotsUseTheSelectedOutputAndRespectBluetoothPermission() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val speaker = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build()
+        val bluetooth = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_SCO).build()
+        val usb = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_USB_HEADSET).build()
+        shadowOf(audio).setAvailableCommunicationDevices(listOf(speaker, bluetooth, usb))
+        shadowOf(audio).setOutputDevices(listOf(speaker, bluetooth, usb))
+        assertTrue(audio.setCommunicationDevice(speaker))
+        assertEquals(AudioRoute.SPEAKER, ActiveAudioRoute.device(audio, true).route)
+        assertNull(ActiveAudioRoute.device(audio, true).productName)
+        assertTrue(audio.setCommunicationDevice(bluetooth))
+        assertEquals(AudioRoute.BLUETOOTH, ActiveAudioRoute.device(audio, false).route)
+        assertNull(ActiveAudioRoute.device(audio, false).productName)
+        assertEquals(com.callscribe.app.core.AudioDeviceLabels.cleanName(bluetooth.productName.toString()),
+            ActiveAudioRoute.device(audio, true).productName)
+        assertTrue(audio.setCommunicationDevice(usb))
+        assertTrue(ActiveAudioRoute.device(audio, false).usb)
+        assertEquals(AudioRoute.WIRED_HEADSET, ActiveAudioRoute.device(audio, false).route)
+    }
+
     @Suppress("DEPRECATION")
     @Test fun connectedHeadphonesDoNotWarnUntilTheyAreTheSelectedCallRoute() {
         val context: Context = RuntimeEnvironment.getApplication()

@@ -8,7 +8,10 @@ class CallScribeApplication : Application() {
         super.onCreate()
         // The shell recorder is a separate process and must not open the app's Keystore preferences.
         if (android.os.Process.myUid() != applicationInfo.uid) return
-        com.callscribe.app.data.AppSettings(this).migrateUiLanguage()
+        com.callscribe.app.data.AppSettings(this).apply {
+            syncApplicationTheme()
+            migrateUiLanguage()
+        }
         com.callscribe.app.recording.VendorAudioHints.restoreAbandoned(this)
         com.callscribe.app.recording.WhatsAppAudioTest.initialize(this)
         PrivacyMaintenance.cleanTemporaryAudio(this, startup = true)

@@ -2,9 +2,11 @@ package com.callscribe.app.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
@@ -22,29 +24,41 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import com.callscribe.app.ui.theme.MotionButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.BluetoothAudio
+import androidx.compose.material.icons.outlined.SpeakerPhone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,6 +75,9 @@ import com.callscribe.app.R
 import com.callscribe.app.core.ActiveCall
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.AudioRoute
+import com.callscribe.app.core.AudioDeviceLabels
+import com.callscribe.app.core.CallSection
+import com.callscribe.app.core.CallSections
 import com.callscribe.app.core.formatCallDuration
 import com.callscribe.app.core.recordingLevelHeight
 import com.callscribe.app.data.Recording
@@ -69,6 +86,10 @@ import com.callscribe.app.ui.theme.AppMotion
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.AppRadii
 import com.callscribe.app.ui.theme.LocalBrandColors
+import com.callscribe.app.ui.theme.listItemFadeIn
+import com.callscribe.app.ui.theme.appAnimateContentSize
+import com.callscribe.app.ui.theme.LocalMotionEnabled
+import com.callscribe.app.ui.theme.tapScale
 import kotlinx.coroutines.delay
 
 @Composable
@@ -81,6 +102,11 @@ fun HomeScreen(
     detectedApps: Set<CallApp> = emptySet(), levels: List<Float> = emptyList(), waitingForWifi: Set<String> = emptySet(),
     autoRecordStatus: @Composable () -> Unit = {}
 ) {
+    var section by rememberSaveable { mutableStateOf(CallSection.PHONE) }
+    var phoneQuery by rememberSaveable { mutableStateOf("") }
+    var voipQuery by rememberSaveable { mutableStateOf("") }
+    val motion = LocalMotionEnabled.current
+    val query = if (section == CallSection.PHONE) phoneQuery else voipQuery
     var elapsed by remember(activeCall) { mutableLongStateOf(activeCall?.elapsedAt(SystemClock.elapsedRealtime()) ?: 0) }
     LaunchedEffect(isRecording, activeCall) {
         while (isRecording && activeCall != null) {
@@ -98,14 +124,41 @@ fun HomeScreen(
             when (tab) { AppTab.HOME -> onHome(); AppTab.CALLS -> onCalls(); AppTab.SETTINGS -> onSettings() }
         }
     }) { padding ->
-        AppList(padding, spacing = 0.dp) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (callsOnly) Column(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.page), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)
+                Column {
+                    Row(Modifier.fillMaxWidth().selectableGroup()) {
+                        CallSection.entries.forEach { target -> Tab(selected = section == target, onClick = { section = target },
+                            modifier = Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget).tapScale(),
+                            text = { Text(stringResource(if (target == CallSection.PHONE) R.string.calls_phone else R.string.calls_whatsapp)) }) }
+                    }
+                    val indicator by animateFloatAsState(section.ordinal.toFloat(),
+                        tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call tab indicator")
+                    Box(Modifier.fillMaxWidth(0.5f).height(2.dp).graphicsLayer { translationX = size.width * indicator }
+                        .background(MaterialTheme.colorScheme.primary))
+                }
+                ExpandSearch {
+                    OutlinedTextField(query, { if (section == CallSection.PHONE) phoneQuery = it else voipQuery = it },
+                        Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.calls_search)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null) })
+                }
+            }
+            Crossfade(section, Modifier.weight(1f), animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
+            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
+            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery) else finishedCalls.sortedByDescending { it.createdAt }.take(10)
+            AppList(PaddingValues(), spacing = 0.dp) {
             if (!callsOnly) item { Column(Modifier.padding(bottom = AppSpacing.medium)) { autoRecordStatus() } }
             if (!callsOnly) item { RecordingStatusCard(isRecording, activeCall, elapsed, onRecord, onStop, onDiscard, detectedApps, levels) }
-            item {
-                Column(Modifier.padding(top = if (callsOnly) AppSpacing.small else AppSpacing.large, bottom = AppSpacing.small)) {
-                    if (callsOnly) Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)
-                    else SectionTitle(stringResource(R.string.recent_calls))
+            if (!callsOnly) item { QuickCallStats(finishedCalls) }
+            if (!callsOnly) item {
+                Column(Modifier.padding(top = AppSpacing.large, bottom = AppSpacing.small)) {
+                    SectionTitle(stringResource(R.string.recent_calls))
                 }
+            }
+            if (callsOnly && shownSection == CallSection.WHATSAPP) item {
+                Text(stringResource(R.string.calls_voip_help), Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when {
                 loading -> item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -113,10 +166,20 @@ fun HomeScreen(
                     Text(stringResource(R.string.loading_calls), Modifier.padding(start = AppSpacing.medium))
                 } }
                 failed -> item { MessageState(AppIcons.Error, stringResource(R.string.calls_load_error), stringResource(R.string.retry), onRetry, error = true) }
-                finishedCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(R.string.empty_help),
+                visibleCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(if (callsOnly) R.string.calls_no_matches else R.string.empty_help),
                     if (isRecording) null else stringResource(R.string.record_start), onRecord) }
                 else -> {
-                    val calls = if (callsOnly) finishedCalls else finishedCalls.take(10)
+                    CallSections.groups(visibleCalls).forEach { (date, calls) ->
+                    item(key = "date-$date") {
+                        val today = java.time.LocalDate.now()
+                        Text(when (date) {
+                            today -> stringResource(R.string.calls_today)
+                            today.minusDays(1) -> stringResource(R.string.yesterday)
+                            else -> date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                                .withLocale(java.util.Locale.forLanguageTag(LocalAppLanguage.current)))
+                        }, Modifier.padding(top = AppSpacing.medium, bottom = AppSpacing.small), style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     items(calls, key = { it.id }) { recording ->
                         val index = calls.indexOf(recording)
                         // Each row stays lazy while adjacent rows read visually as one group.
@@ -125,11 +188,27 @@ fun HomeScreen(
                             topEnd = if (index == 0) AppRadii.group else 0.dp,
                             bottomStart = if (index == calls.lastIndex) AppRadii.group else 0.dp,
                             bottomEnd = if (index == calls.lastIndex) AppRadii.group else 0.dp)
-                        RecordingRow(recording, onOpen, recording.id in waitingForWifi, shape, index == 0)
+                        RecordingRow(recording, onOpen, recording.id in waitingForWifi, shape, index == 0, index)
+                    }
                     }
                 }
             }
+        } }
         }
+    }
+}
+
+@Composable
+private fun QuickCallStats(recordings: List<Recording>) {
+    val stats = listOf(R.string.calls_stat_total to recordings.size.toString(),
+        R.string.calls_stat_duration to formatCallDuration(recordings.sumOf { it.durationMs }),
+        R.string.calls_stat_notes to recordings.count { !it.summary.isNullOrBlank() }.toString())
+    FlowRow(Modifier.padding(top = AppSpacing.medium), horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        stats.forEach { (label, value) -> Column(Modifier.padding(end = AppSpacing.medium)) {
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } }
     }
 }
 
@@ -138,7 +217,7 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
                                  onDiscard: () -> Unit = {}, detectedApps: Set<CallApp> = emptySet(), levels: List<Float> = emptyList()) {
     val brand = LocalBrandColors.current
     Surface(shape = RoundedCornerShape(AppRadii.recording), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(hairlineWidth(), brand.recordingBorder), modifier = Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.standard))) {
+        border = BorderStroke(hairlineWidth(), brand.recordingBorder), modifier = Modifier.fillMaxWidth().listItemFadeIn().appAnimateContentSize()) {
         Column(Modifier.background(Brush.linearGradient(listOf(brand.recordingStart, MaterialTheme.colorScheme.surfaceContainerLow)))
             .padding(18.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
@@ -216,10 +295,10 @@ internal fun RecordingLevels(levels: List<Float>, modifier: Modifier = Modifier)
 
 @Composable
 internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, waiting: Boolean = false,
-                           shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true) {
+                           shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true, index: Int = 0) {
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(hairlineWidth(), MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = { onOpen(recording.id) })) {
+        modifier = Modifier.fillMaxWidth().listItemFadeIn(index).tapScale().clip(shape).clickable(role = Role.Button, onClick = { onOpen(recording.id) })) {
         Row(Modifier.heightIn(min = AppSpacing.touchTarget).padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
             CallAppBadge(recording.callApp)
@@ -230,11 +309,28 @@ internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, w
                 }
                 Text(stringResource(R.string.call_metadata, recordingAppLabel(recording.callApp), relativeCallDate(recording.createdAt)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AudioDeviceRow(recording)
             }
-            Column(Modifier.weight(0.8f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
+            Column(Modifier.widthIn(max = 112.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                 Text(formatCallDuration(recording.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 RecordingStatusChip(recording, waiting)
             }
         }
+    }
+}
+
+@Composable
+internal fun AudioDeviceRow(recording: Recording) {
+    val device = recording.routeTimeline.lastOrNull()
+    val label = if (device == null) stringResource(R.string.route_unknown) else
+        AudioDeviceLabels.label(device.route, device.deviceName, device.usb, LocalAppLanguage.current)
+    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny), verticalAlignment = Alignment.CenterVertically) {
+        Icon(when (device?.route) {
+            AudioRoute.BLUETOOTH -> Icons.Outlined.BluetoothAudio
+            AudioRoute.WIRED_HEADSET -> Icons.Outlined.Headphones
+            AudioRoute.SPEAKER -> Icons.Outlined.SpeakerPhone
+            else -> AppIcons.Call
+        }, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

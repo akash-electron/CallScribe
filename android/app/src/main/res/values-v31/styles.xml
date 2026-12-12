@@ -1,0 +1,10 @@
+<resources>
+    <!-- Android 12+ platform SplashScreen API; the Compose timeline follows its first draw. -->
+    <style name="Theme.CallScribe.Starting" parent="Theme.CallScribe">
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
+        <item name="android:windowSplashScreenBackground">@color/app_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/transparent</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

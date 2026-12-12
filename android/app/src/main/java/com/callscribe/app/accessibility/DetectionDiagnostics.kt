@@ -21,7 +21,20 @@ enum class DetectionEvent {
 data class DetectionEntry(val time: Long, val event: DetectionEvent, val app: CallApp? = null)
 data class DetectionHealth(val connected: Boolean = false, val heartbeat: Long = 0,
                            val failure: DetectionEvent? = null) {
-    fun active(now: Long = SystemClock.elapsedRealtime()): Boolean = connected && now - heartbeat in 0..15_000 && failure == null
+    fun active(enabled: Boolean, microphone: Boolean): Boolean = connected && enabled && microphone
+
+    fun status(enabled: Boolean, microphone: Boolean, now: Long = SystemClock.elapsedRealtime()): DetectionStatus = when {
+        !enabled -> DetectionStatus.DISABLED
+        !microphone -> DetectionStatus.MICROPHONE_MISSING
+        !active(enabled, microphone) -> DetectionStatus.DISCONNECTED
+        now - heartbeat > HEARTBEAT_STALE_MS -> DetectionStatus.MAY_BE_PAUSED
+        else -> DetectionStatus.ACTIVE
+    }
+
+    companion object {
+        const val HEARTBEAT_INTERVAL_MS = 30_000L
+        const val HEARTBEAT_STALE_MS = 120_000L
+    }
 }
 
 object DetectionDiagnostics {

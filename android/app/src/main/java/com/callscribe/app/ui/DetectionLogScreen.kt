@@ -1,9 +1,7 @@
 package com.callscribe.app.ui
 
-import android.Manifest
 import android.content.ClipData
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
@@ -12,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -23,13 +21,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.R
 import com.callscribe.app.accessibility.DetectionDiagnostics
-import com.callscribe.app.accessibility.DetectionEvent
-import kotlinx.coroutines.delay
+import com.callscribe.app.accessibility.DetectionStatus
 import java.io.File
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,12 +33,8 @@ import java.time.format.DateTimeFormatter
 @Composable fun DetectionHealthRow() {
     val context = LocalContext.current
     val navigation = LocalActivity.current ?: context
-    val health by DetectionDiagnostics.health.collectAsStateWithLifecycle()
-    var enabled by remember { mutableStateOf(callDetectionEnabled(context)) }
-    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { enabled = callDetectionEnabled(context); now = android.os.SystemClock.elapsedRealtime(); delay(1_000) } }
-    val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    if (!enabled) {
+    val status = rememberDetectionStatus()
+    if (!status.enabled) {
         AppCard {
             Text(stringResource(R.string.normal_mode), style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -51,19 +43,19 @@ import java.time.format.DateTimeFormatter
         }
         return
     }
-    val active = enabled && microphone && health.active(now)
-    val reason = when {
-        !microphone -> R.string.detection_microphone_missing
-        !health.connected -> R.string.detection_not_bound
-        health.failure == DetectionEvent.FGS_START_BLOCKED -> R.string.detection_fgs_blocked
-        health.failure == DetectionEvent.MICROPHONE_PERMISSION_BLOCKED -> R.string.detection_microphone_missing
-        health.failure != null -> R.string.detection_start_failed
-        !health.active(now) -> R.string.detection_heartbeat_missing
+    val reason = when (status) {
+        DetectionStatus.MICROPHONE_MISSING -> R.string.detection_microphone_missing
+        DetectionStatus.DISCONNECTED -> R.string.detection_not_bound
+        DetectionStatus.MAY_BE_PAUSED -> R.string.detection_heartbeat_missing
         else -> R.string.detection_healthy
     }
-    AppCard {
-        Text(stringResource(if (active) R.string.detection_active else R.string.detection_off),
-            style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    AppCard(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(stringResource(when (status) {
+            DetectionStatus.MAY_BE_PAUSED -> R.string.detection_warning
+            DetectionStatus.ACTIVE -> R.string.detection_active
+            else -> R.string.detection_off
+        }),
+            style = MaterialTheme.typography.titleSmall)
         Text(stringResource(reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { openCallDetectionSettings(navigation) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.turn_off_whatsapp_recording))

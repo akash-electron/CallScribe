@@ -1,0 +1,31 @@
+<resources>
+    <string name="recording_rules">रिकॉर्डिंग के नियम</string>
+    <string name="rules_help">चुनें कि किसकी कॉल सेव हो। नियम SIM इम्पोर्ट और WhatsApp रिकॉर्डिंग पर लागू होते हैं।</string>
+    <string name="rules_mode">रिकॉर्डिंग मोड</string>
+    <string name="rules_all">सभी कॉल रिकॉर्ड करें</string>
+    <string name="rules_selected">सिर्फ़ चुने संपर्क रिकॉर्ड करें</string>
+    <string name="rules_never">कभी रिकॉर्ड न करें</string>
+    <string name="rules_always">हमेशा रिकॉर्ड करें</string>
+    <string name="rules_never_help">ये संपर्क दोनों मोड में बाहर रहेंगे। कॉल के दौरान पहचान होने पर रिकॉर्डिंग रोककर हटा दी जाएगी।</string>
+    <string name="rules_always_help">“सिर्फ़ चुने संपर्क रिकॉर्ड करें” मोड में उपयोग होती है। कभी रिकॉर्ड न करें को प्राथमिकता मिलेगी।</string>
+    <string name="rules_empty">कोई संपर्क नहीं जोड़ा।</string>
+    <string name="rules_enter_number">नंबर भरें</string>
+    <string name="rules_add_contact">नाम या नंबर जोड़ें</string>
+    <string name="rules_browse_contacts">फ़ोन के संपर्क खोजें</string>
+    <string name="rules_no_contacts">कोई संपर्क नहीं मिला।</string>
+    <string name="rules_number_help">पूरा नंबर दें, जैसे +91 98765 43210। नाम कॉल स्क्रीन या SIM रिकॉर्डिंग पर दिखने वाले नाम से मिलेगा।</string>
+    <string name="rules_duplicate">यह संपर्क इस सूची में पहले से है।</string>
+    <string name="rules_remove">%1$s को हटाएँ</string>
+    <string name="rules_local">नियम इसी फ़ोन पर रहते हैं। संपर्क चुनने पर सिर्फ़ वही संपर्क पढ़ा जाता है।</string>
+    <string name="rules_legacy_consent">ऊपर कोई मोड चुनने तक आपकी पुरानी “हर बार मुझसे पूछें” सेटिंग चालू रहेगी।</string>
+    <string name="about_credit">Made with ❤️ · Built by Electron</string>
+    <string name="about_electron">Electron से जुड़ें</string>
+    <string name="about_star">Star on GitHub</string>
+    <string name="about_follow">Follow</string>
+    <string name="about_instagram">Instagram · @dev_electron</string>
+    <string name="about_updates">अपडेट जाँचें</string>
+    <string name="about_privacy">निजता</string>
+    <string name="about_local">सब कुछ आपके फ़ोन पर रहता है</string>
+    <string name="about_link_failed">ब्राउज़र नहीं खुला। कोई ब्राउज़र इंस्टॉल या चालू करके फिर कोशिश करें।</string>
+    <string name="about_licences_failed">लाइसेंस नहीं खुले। यह स्क्रीन दोबारा खोलें।</string>
+</resources>

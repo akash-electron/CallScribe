@@ -16,6 +16,11 @@ class PhoneStateReceiver : BroadcastReceiver() {
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
         val sender = if (Build.VERSION.SDK_INT >= 34) sentFromUid.takeIf { it >= 0 } else null
         if (!PhoneStateBroadcast.valid(intent.action, state, sender)) return
+        // The phone recorder starts at answer. Ringtone routing is not part of
+        // its audio and must not appear in the imported call's device timeline.
+        if (state == TelephonyManager.EXTRA_STATE_OFFHOOK || state == TelephonyManager.EXTRA_STATE_IDLE) {
+            runCatching { com.callscribe.app.recording.PhoneAudioDevices.observe(context, state == TelephonyManager.EXTRA_STATE_OFFHOOK) }
+        }
         if (state == TelephonyManager.EXTRA_STATE_IDLE) {
             CallConsentCoordinator.end(context, CallApp.PHONE)
             return

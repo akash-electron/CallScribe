@@ -1,0 +1,31 @@
+<resources>
+    <string name="recording_rules">Recording rules</string>
+    <string name="rules_help">Choose whose calls to save. Rules apply to SIM imports and WhatsApp recordings.</string>
+    <string name="rules_mode">Recording mode</string>
+    <string name="rules_all">Record all calls</string>
+    <string name="rules_selected">Record only selected contacts</string>
+    <string name="rules_never">Never record</string>
+    <string name="rules_always">Always record</string>
+    <string name="rules_never_help">These contacts are excluded in both modes. If identified during a call, its recording is stopped and discarded.</string>
+    <string name="rules_always_help">Used in “Record only selected contacts” mode. Never record takes priority.</string>
+    <string name="rules_empty">No contacts added.</string>
+    <string name="rules_enter_number">Enter number</string>
+    <string name="rules_add_contact">Add name or number</string>
+    <string name="rules_browse_contacts">Search phone contacts</string>
+    <string name="rules_no_contacts">No matching contacts.</string>
+    <string name="rules_number_help">Use a full number, such as +91 98765 43210. Names match the name shown on the call screen or SIM recording.</string>
+    <string name="rules_duplicate">This contact is already in this list.</string>
+    <string name="rules_remove">Remove %1$s</string>
+    <string name="rules_local">Rules stay on this phone. Picking a contact reads only your selection.</string>
+    <string name="rules_legacy_consent">Your previous “Ask me each time” setting stays active until you choose a mode above.</string>
+    <string name="about_credit">Made with ❤️ · Built by Electron</string>
+    <string name="about_electron">Connect with Electron</string>
+    <string name="about_star">Star on GitHub</string>
+    <string name="about_follow">Follow</string>
+    <string name="about_instagram">Instagram · @dev_electron</string>
+    <string name="about_updates">Check for updates</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_local">Everything stays on your phone</string>
+    <string name="about_link_failed">Could not open a browser. Install or enable a browser and try again.</string>
+    <string name="about_licences_failed">Could not load the notices. Please reopen this screen.</string>
+</resources>

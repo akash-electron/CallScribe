@@ -1,38 +1,29 @@
 package com.callscribe.app.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.ContactsContract
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,65 +40,36 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
 import com.callscribe.app.core.CallApp
-import com.callscribe.app.core.ContactRule
-import com.callscribe.app.core.PhoneNumbers
-import com.callscribe.app.core.RecordingRules
-import com.callscribe.app.core.RuleDecision
-import com.callscribe.app.core.RuleMode
 import com.callscribe.app.data.AppSettings
+import com.callscribe.app.data.ThemeMode
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
-import java.util.UUID
+import com.callscribe.app.ui.theme.tapScale
 
 internal data class SettingsUiState(
     val apps: Set<CallApp> = CallApp.defaults,
-    val rules: RecordingRules = RecordingRules(), val contactName: String = "", val contactNumber: String = "",
     val retention: String = "0", val callerPermission: Boolean = false,
-    val message: Int? = null, val messageError: Boolean = false, val darkTheme: Boolean = true
+    val message: Int? = null, val messageError: Boolean = false, val themeMode: ThemeMode = ThemeMode.SYSTEM
 )
 
 @Composable
 fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
-                   onSetup: () -> Unit, onWhatsAppRecording: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}) {
+                   onSetup: () -> Unit, onWhatsAppRecording: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {},
+                     onRules: () -> Unit = {}, onAbout: () -> Unit = {}) {
     val context = LocalContext.current
     fun allowed(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-    var state by remember(settings) { mutableStateOf(SettingsUiState(settings.selectedApps, settings.rules,
-        retention = settings.retentionDays.toString(), callerPermission = allowed(Manifest.permission.READ_CALL_LOG), darkTheme = settings.darkTheme)) }
+    var state by remember(settings) { mutableStateOf(SettingsUiState(settings.selectedApps,
+        retention = settings.retentionDays.toString(), callerPermission = allowed(Manifest.permission.READ_CALL_LOG), themeMode = settings.themeMode)) }
     fun update(next: SettingsUiState) {
         if (next.apps != state.apps) settings.selectedApps = next.apps
-        if (next.rules != state.rules) settings.rules = next.rules
         if (next.retention != state.retention) next.retention.toIntOrNull()?.let { settings.retentionDays = it }
-        if (next.darkTheme != state.darkTheme) settings.darkTheme = next.darkTheme
+        if (next.themeMode != state.themeMode) settings.themeMode = next.themeMode
         state = next
     }
     fun message(value: Int, error: Boolean = false) { state = state.copy(message = value, messageError = error) }
-    val contacts = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val name = cursor.getString(0).orEmpty()
-                    val number = PhoneNumbers.normalize(cursor.getString(1).orEmpty())
-                    if (name.isNotBlank() || number != null) {
-                        update(state.copy(rules = state.rules.copy(entries = state.rules.entries + ContactRule(UUID.randomUUID().toString(), name.takeIf(String::isNotBlank), number))))
-                        message(if (number != null) R.string.contact_added else R.string.contact_name_added)
-                    } else message(R.string.contact_unusable, true)
-                }
-            } ?: message(R.string.contact_add_failed, true)
-        }.onFailure { message(R.string.contact_add_failed, true) }
-    }
-    fun pickContact() {
-        runCatching { contacts.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
-            .onFailure { message(R.string.contact_picker_failed, true) }
-    }
-    val contactPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) { com.callscribe.app.data.CallerResolution.enqueue(context); pickContact() } else message(R.string.contacts_denied, true)
-    }
     val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         update(state.copy(callerPermission = granted))
         if (granted) com.callscribe.app.data.CallerResolution.enqueue(context)
@@ -120,23 +82,11 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
             update(state.copy(apps = if (checked) state.apps + app else state.apps - app))
         },
         onPhonePermission = ::requestPhone,
-        onPickContact = { if (allowed(Manifest.permission.READ_CONTACTS)) pickContact() else contactPermission.launch(Manifest.permission.READ_CONTACTS) },
-        onAddRule = {
-            val normalized = PhoneNumbers.normalize(state.contactNumber)
-            when {
-                state.contactName.isBlank() && state.contactNumber.isBlank() -> message(R.string.rule_empty, true)
-                state.contactNumber.isNotBlank() && normalized == null -> message(R.string.rule_invalid_number, true)
-                else -> {
-                    update(state.copy(rules = state.rules.copy(entries = state.rules.entries + ContactRule(UUID.randomUUID().toString(),
-                        state.contactName.trim().takeIf(String::isNotBlank), normalized)), contactName = "", contactNumber = ""))
-                    message(R.string.rule_added)
-                }
-            }
-        },
-        onDiagnostics = { copyDiagnostics(context) }, pairing = { DesktopPairingCard(settings) },
+        pairing = { DesktopPairingCard(settings) },
         background = { BatteryGuidance() }, builtInRecorder = { BuiltInRecorderCard(settings) },
         updates = { UpdateSettingsCard(settings) },
-        onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording
+        news = { NewsSettings(settings) },
+        onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording, onRules = onRules, onAbout = onAbout
     )
 }
 
@@ -144,29 +94,34 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
 internal fun SettingsPage(
     state: SettingsUiState, onChange: (SettingsUiState) -> Unit = {}, onBack: () -> Unit = {},
     onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
-    onPickContact: () -> Unit = {}, onAddRule: () -> Unit = {}, onDiagnostics: () -> Unit = {},
     pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {}, builtInRecorder: @Composable () -> Unit = {},
-    updates: @Composable () -> Unit = {},
-    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {}
+    updates: @Composable () -> Unit = {}, news: @Composable () -> Unit = {},
+    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {},
+    onRules: () -> Unit = {}, onAbout: () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    var licences by rememberSaveable { mutableStateOf(false) }
     var showBackground by rememberSaveable { mutableStateOf(false) }
-    val licenceText = remember(context) { listOf("NOTICE.txt", "Apache-2.0.txt", "CC0-1.0.txt").joinToString("\n\n") { name ->
-        context.assets.open("licenses/$name").bufferedReader().use { it.readText() }
-    } }
-    if (licences) AlertDialog(onDismissRequest = { licences = false },
-        title = { Text(stringResource(R.string.licences)) }, text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                Text(stringResource(R.string.licences_body)); Text(licenceText)
-            }
-        },
-        confirmButton = { TextButton(onClick = { licences = false }, Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.close)) } })
     Scaffold(topBar = { AppBar(actions = { SetupOverflowMenu() }) }, bottomBar = { AppBottomBar(AppTab.SETTINGS, onTab) }) { padding ->
         AppList(padding) {
-            item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
+             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
+             item {
+                 AppCard {
+                     SectionTitle(stringResource(R.string.appearance))
+                     Column(Modifier.selectableGroup()) {
+                         ThemeMode.entries.forEach { mode ->
+                             SettingsRadio(stringResource(when (mode) {
+                                 ThemeMode.SYSTEM -> R.string.theme_system
+                                 ThemeMode.LIGHT -> R.string.theme_light
+                                 ThemeMode.DARK -> R.string.theme_dark
+                             }), state.themeMode == mode) { onChange(state.copy(themeMode = mode)) }
+                         }
+                     }
+                 }
+             }
+             item { AppCard { SettingsAction(stringResource(R.string.recording_rules), AppIcons.Contacts, onRules) } }
+             item { AppCard { SettingsAction(stringResource(R.string.settings_about), AppIcons.Info, onAbout) } }
             item { builtInRecorder() }
             item { updates() }
+            item { news() }
             item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
             item { AppCard {
                 SettingsAction(stringResource(R.string.whatsapp_recording_advanced), AppIcons.Accessibility, onWhatsAppRecording)
@@ -199,45 +154,6 @@ internal fun SettingsPage(
                         Text(stringResource(R.string.caller_permission_help), style = MaterialTheme.typography.bodySmall)
                         SettingsAction(stringResource(R.string.caller_matching), AppIcons.Contacts, onPhonePermission)
                     }
-                }
-            }
-            item {
-                SettingsGroup(stringResource(R.string.settings_contacts), AppIcons.Contacts) {
-                    RuleMode.entries.forEach { mode ->
-                        SettingsRadio(stringResource(when (mode) {
-                            RuleMode.EVERYONE -> R.string.rule_everyone
-                            RuleMode.BLOCKLIST -> R.string.rule_blocklist
-                            RuleMode.ALLOWLIST -> R.string.rule_allowlist
-                            RuleMode.ASK -> R.string.rule_ask
-                        }), state.rules.mode == mode) { onChange(state.copy(rules = state.rules.copy(mode = mode))) }
-                    }
-                    SettingsToggle(stringResource(R.string.unknown_callers), null, state.rules.recordUnknown) { onChange(state.copy(rules = state.rules.copy(recordUnknown = it))) }
-                    if (state.rules.mode == RuleMode.ASK) {
-                        OutlinedTextField(state.rules.askSeconds.toString(), { value -> value.toIntOrNull()?.let {
-                            onChange(state.copy(rules = state.rules.copy(askSeconds = it.coerceIn(1, 120))))
-                        } }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.consent_timeout)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                        Text(stringResource(R.string.consent_default), style = MaterialTheme.typography.titleSmall)
-                        listOf(RuleDecision.SKIP to R.string.skip_call, RuleDecision.RECORD to R.string.record_call).forEach { (decision, title) ->
-                            SettingsRadio(stringResource(title), state.rules.askDefault == decision) { onChange(state.copy(rules = state.rules.copy(askDefault = decision))) }
-                        }
-                    }
-                    if (state.rules.mode == RuleMode.ALLOWLIST || state.rules.mode == RuleMode.BLOCKLIST) {
-                        state.rules.entries.forEach { entry ->
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(entry.name ?: stringResource(R.string.contact_number_only), style = MaterialTheme.typography.titleSmall)
-                                Text(entry.number ?: stringResource(R.string.contact_name_match), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = { onChange(state.copy(rules = state.rules.copy(entries = state.rules.entries - entry))) },
-                                    modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.remove)) }
-                            }
-                        }
-                        OutlinedTextField(state.contactName, { onChange(state.copy(contactName = it)) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.contact_name)) }, singleLine = true)
-                        OutlinedTextField(state.contactNumber, { onChange(state.copy(contactNumber = it)) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.contact_number)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
-                        SettingsAction(stringResource(R.string.add_rule), AppIcons.Check, onAddRule)
-                        SettingsAction(stringResource(R.string.pick_contact), AppIcons.Contacts, onPickContact)
-                        Text(stringResource(R.string.contact_rules_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     state.message?.let { Text(stringResource(it), color = if (state.messageError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
@@ -253,12 +169,8 @@ internal fun SettingsPage(
                 }
             }
             item {
-                SettingsGroup(stringResource(R.string.settings_about), AppIcons.Info) {
-                    SettingsToggle(stringResource(R.string.dark_theme), null, state.darkTheme) { onChange(state.copy(darkTheme = it)) }
+                SettingsGroup(stringResource(R.string.ui_language), AppIcons.Info) {
                     LanguagePicker()
-                    Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SettingsAction(stringResource(R.string.licences), AppIcons.Notes) { licences = true }
-                    SettingsAction(stringResource(R.string.copy_diagnostics), AppIcons.Info, onDiagnostics)
                 }
             }
         }
@@ -268,7 +180,7 @@ internal fun SettingsPage(
 @Composable
 internal fun SettingsAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).clickable(role = Role.Button, onClick = onClick).padding(vertical = AppSpacing.small),
+        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().clickable(role = Role.Button, onClick = onClick).padding(vertical = AppSpacing.small),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -282,8 +194,8 @@ internal fun SettingsAction(label: String, icon: androidx.compose.ui.graphics.ve
 private fun SettingsGroup(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val state = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
-    GroupCard(Modifier.animateContentSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).clickable(role = Role.Button, onClick = { expanded = !expanded })
+    GroupCard {
+        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().clickable(role = Role.Button, onClick = { expanded = !expanded })
             .semantics { stateDescription = state }.padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically) {
             IconTile(icon)
@@ -310,8 +222,8 @@ internal fun SettingsToggle(title: String, description: String?, checked: Boolea
 }
 
 @Composable
-private fun SettingsRadio(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).selectable(selected, role = Role.RadioButton, onClick = onClick),
+internal fun SettingsRadio(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().selectable(selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         RadioButton(selected, onClick = null)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

@@ -1,7 +1,6 @@
 package com.callscribe.app.ui
 
 import android.Manifest
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,7 +13,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +25,8 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
+import com.callscribe.app.ui.theme.MotionIconButton as IconButton
+import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +41,7 @@ import androidx.core.content.ContextCompat
 import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
 import com.callscribe.app.accessibility.CallAccessibilityService
+import com.callscribe.app.accessibility.DetectionStatusMonitor
 import com.callscribe.app.core.BatteryBrand
 import com.callscribe.app.core.DiagnosticStatus
 import com.callscribe.app.core.OnboardingStatus
@@ -66,20 +65,7 @@ fun openSetupSettings(context: Context, vararg intents: Intent): Boolean {
 fun appInfoIntent(context: Context): Intent =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
 
-fun callDetectionEnabled(context: Context): Boolean {
-    val component = ComponentName(context, CallAccessibilityService::class.java)
-    val listed = runCatching {
-        context.getSystemService(AccessibilityManager::class.java)
-            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { ComponentName(it.resolveInfo.serviceInfo.packageName, it.resolveInfo.serviceInfo.name) == component }
-    }.getOrDefault(false)
-    if (listed) return true
-    return runCatching {
-        Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1 &&
-            Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == component }
-    }.getOrDefault(false)
-}
+fun callDetectionEnabled(context: Context): Boolean = DetectionStatusMonitor.enabled(context)
 
 fun readOnboardingStatus(context: Context, settings: AppSettings, shizuku: ShizukuStatus): OnboardingStatus {
     fun allowed(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -88,8 +74,8 @@ fun readOnboardingStatus(context: Context, settings: AppSettings, shizuku: Shizu
         microphone = allowed(Manifest.permission.RECORD_AUDIO),
         phoneState = allowed(Manifest.permission.READ_PHONE_STATE),
         notifications = Build.VERSION.SDK_INT < 33 || allowed(Manifest.permission.POST_NOTIFICATIONS),
-        callDetection = callDetectionEnabled(context) && CallAccessibilityService.connected.value &&
-            com.callscribe.app.accessibility.DetectionDiagnostics.health.value.active(),
+        callDetection = com.callscribe.app.accessibility.DetectionDiagnostics.health.value.active(
+            callDetectionEnabled(context), allowed(Manifest.permission.RECORD_AUDIO)),
         batteryUnrestricted = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
         callerId = allowed(Manifest.permission.READ_CALL_LOG),
         contacts = allowed(Manifest.permission.READ_CONTACTS),

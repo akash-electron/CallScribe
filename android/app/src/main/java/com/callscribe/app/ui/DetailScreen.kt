@@ -12,20 +12,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
+import com.callscribe.app.ui.theme.MotionButton as Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.callscribe.app.ui.theme.MotionFilterChip as FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.R
 import com.callscribe.app.core.AudioSources
+import com.callscribe.app.core.AudioDeviceLabels
 import com.callscribe.app.core.CallNotesPresentation
 import com.callscribe.app.core.TranscriptSpeaker
 import com.callscribe.app.core.TranscriptTurn
@@ -63,7 +65,8 @@ import java.text.NumberFormat
 
 @Composable
 fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording) -> Unit,
-                 onSend: (Recording) -> Unit, onCheck: (String, Boolean) -> Unit, active: Boolean = false) {
+                 onSend: (Recording) -> Unit, onCheck: (String, Boolean) -> Unit, active: Boolean = false,
+                 onDelete: (Recording) -> Unit = {}) {
     val context = LocalContext.current
     val player = remember(recording?.id) { RecordingPlayer(context) }
     var original by rememberSaveable(recording?.id) { mutableStateOf(false) }
@@ -73,7 +76,8 @@ fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording)
     DetailPage(recording, playback, active, onBack, onShare, onSend, onCheck,
         onPlay = { recording?.let { player.toggle(it, original) } }, onSeek = player::seek, onSpeed = player::speed,
         original = original, onOriginal = { if (original != it) { player.release(); original = it } },
-        onRetryEnhance = { recording?.let { EnhanceWorker.enqueue(context, it) } })
+        onRetryEnhance = { recording?.let { EnhanceWorker.enqueue(context, it) } },
+        onDelete = { player.release(); onDelete(it) })
 }
 
 @Composable
@@ -81,8 +85,15 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                         onBack: () -> Unit = {}, onShare: (Recording) -> Unit = {}, onSend: (Recording) -> Unit = {},
                         onCheck: (String, Boolean) -> Unit = { _, _ -> }, onPlay: () -> Unit = {},
                         onSeek: (Long) -> Unit = {}, onSpeed: (Float) -> Unit = {},
-                        original: Boolean = false, onOriginal: (Boolean) -> Unit = {}, onRetryEnhance: () -> Unit = {}) {
+                        original: Boolean = false, onOriginal: (Boolean) -> Unit = {}, onRetryEnhance: () -> Unit = {},
+                        onDelete: (Recording) -> Unit = {}) {
     val notes = remember(recording?.summary, recording?.transcript) { CallNotesPresentation.parse(recording?.summary, recording?.transcript) }
+    var confirmDelete by rememberSaveable(recording?.id) { mutableStateOf(false) }
+    if (confirmDelete && recording != null && !active) MotionAlertDialog(onDismissRequest = { confirmDelete = false },
+        title = { Text(stringResource(R.string.call_delete_title)) }, text = { Text(stringResource(R.string.call_delete_help)) },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(recording) }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
+            Text(stringResource(R.string.call_delete), color = MaterialTheme.colorScheme.error)
+        } }, dismissButton = { TextButton(onClick = { confirmDelete = false }, Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.call_cancel)) } })
     Scaffold(topBar = { AppBar(stringResource(R.string.recording_details), onBack) }) { padding ->
         AppList(padding) {
             if (recording == null) {
@@ -108,11 +119,10 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     }
                     Text(stringResource(R.string.capture_source, callTypeLabel(recording.callType), stringResource(AudioSourceSupport.label(recording.source))),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (recording.routeTimeline.isNotEmpty()) {
-                        val routes = recording.routeTimeline.map { audioRouteLabel(it.route) }
-                        val ordered = routes.filterIndexed { index, route -> index == 0 || route != routes[index - 1] }
-                        Text(stringResource(R.string.recorded_via, ordered.joinToString(" → ")), style = MaterialTheme.typography.bodyMedium)
-                    }
+                    Text(stringResource(R.string.recorded_via, if (recording.importedFileName != null) stringResource(R.string.builtin_title)
+                        else captureLabel(recording.captureNote.orEmpty())), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.call_audio_device, if (recording.routeTimeline.isEmpty()) stringResource(R.string.route_unknown)
+                        else AudioDeviceLabels.timeline(recording.routeTimeline, LocalAppLanguage.current)), style = MaterialTheme.typography.bodyMedium)
                     recording.captureNote?.let { Text(captureLabel(it), style = MaterialTheme.typography.bodySmall) }
                     if (recording.earbudsNote != null) Text(stringResource(R.string.earbuds_note), style = MaterialTheme.typography.bodyMedium)
                     if (recording.fallbackReason != null) Text(stringResource(R.string.capture_fallback), style = MaterialTheme.typography.bodySmall)
@@ -123,6 +133,9 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                         Spacer(Modifier.size(AppSpacing.small))
                         Text(stringResource(R.string.share_audio))
                     }
+                    if (!active) TextButton(onClick = { confirmDelete = true }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
+                        Text(stringResource(R.string.call_delete), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             item {
@@ -130,7 +143,8 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     active -> AppCard { Text(stringResource(R.string.finish_before_playback)) }
                     recording.audioDeleted -> AppCard { SectionTitle(stringResource(R.string.audio), AppIcons.GraphicEq); Text(stringResource(R.string.audio_retained_notes)) }
                     else -> AudioPlayerCard(playback.copy(durationMs = playback.durationMs.takeIf { it > 0 } ?: recording.durationMs), onPlay, onSeek, onSpeed,
-                        hasEnhancement = recording.enhancementStatus != EnhancementStatus.NONE || recording.enhancedFilePath != null,
+                        hasEnhancement = com.callscribe.app.core.CallSections.section(recording) == com.callscribe.app.core.CallSection.WHATSAPP ||
+                            recording.enhancementStatus != EnhancementStatus.NONE || recording.enhancedFilePath != null,
                         enhancementStatus = recording.enhancementStatus, original = original, onOriginal = onOriginal, onRetryEnhance = onRetryEnhance)
                 }
             }

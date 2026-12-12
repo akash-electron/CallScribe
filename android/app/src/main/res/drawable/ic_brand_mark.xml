@@ -1,0 +1,13 @@
+<!-- Traced from our own assets/logo-512.png. Keep the E/orbit paths in IntroScreen.kt in sync. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp" android:height="192dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <!-- Transparent badge: splash and app chrome supply their own matching surface. -->
+    <path android:fillColor="@color/transparent" android:strokeColor="@color/app_ink" android:strokeWidth="6.5"
+        android:pathData="M255,62 A191,191 0,1 1,255,444 A191,191 0,1 1,255,62" />
+    <path android:fillColor="@color/app_ink"
+        android:pathData="M216,170 L342,170 L308,203 L191,203 L211,213 L211,237 L308,237 Q311,237 308,240 L279,267 L211,267 L211,297 L249,297 L175,330 L175,206 Q175,203 178,200 L209,173 Q212,170 216,170 Z M202,330 L282,295 L342,295 L304,330 Z" />
+    <path android:fillColor="@color/app_ink"
+        android:pathData="M166,244 C126,282 100,322 131,332 C168,347 271,300 338,253 C370,231 390,203 387,181 C385,162 362,155 342,159 C366,159 381,167 383,181 C386,207 357,232 330,250 C262,296 165,339 132,327 C111,318 132,279 166,244 Z" />
+    <path android:fillColor="@color/app_ink" android:pathData="M382,186 A12,12 0,1 1,382,210 A12,12 0,1 1,382,186" />
+</vector>

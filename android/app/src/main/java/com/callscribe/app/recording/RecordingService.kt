@@ -107,7 +107,7 @@ class RecordingService : Service() {
             }
         }
         rulesObserver = settings.observeRules {
-            callIntent?.let { if (!authorized(it)) stopRecording() }
+            callIntent?.let { if (!authorized(it)) stopRecording(discard = activeRecording?.let(::excludedByRules) == true) }
         }
     }
 
@@ -135,7 +135,9 @@ class RecordingService : Service() {
         }
         if (intent?.action == ACTION_STOP_CALL) {
             val requestedApp = intent.getStringExtra(EXTRA_CALL_APP)
-            if (activeRecording?.callApp == requestedApp) stopRecording()
+            val requestedId = intent.getStringExtra(EXTRA_ID)
+            if (activeRecording?.callApp == requestedApp && (requestedId == null || activeRecording?.id == requestedId))
+                stopRecording(discard = intent.getBooleanExtra(EXTRA_DISCARD, false))
             else if (!mutableRecording.value && captureJob?.isActive != true) stopSelf(startId)
             return if (mutableRecording.value) START_STICKY else START_NOT_STICKY
         }
@@ -200,7 +202,10 @@ class RecordingService : Service() {
         startedAt = System.currentTimeMillis()
         mutableActiveCall.value = ActiveCall(id, activeRecording?.callApp, activeRecording!!.displayCaller, SystemClock.elapsedRealtime(),
             callerNumber = activeRecording?.secondaryCallerNumber)
-        routeMonitor = AudioRouteMonitor(getSystemService(AudioManager::class.java), ::audioRouteChanged)
+        routeMonitor = AudioRouteMonitor(getSystemService(AudioManager::class.java)) { }.apply {
+            bluetoothNamesAllowed = { this@RecordingService.bluetoothNamesAllowed() }
+            onDeviceChanged = { device -> audioDeviceChanged(device) }
+        }
         routeMonitor?.start()
 
         if (!showForegroundNotification()) { releaseCapture(); return }
@@ -497,11 +502,12 @@ class RecordingService : Service() {
             activeRecording?.let { recording ->
                 val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
                 withContext(Dispatchers.IO) {
-                    if (discardRequested) {
+                    if (discardRequested || excludedByRules(recording)) {
                         store.discardCapture(recording)
                         store.all().filter { it.id in callPortions }.forEach(store::delete)
                     } else {
                         val finished = store.seal(CallerResolution.resolve(this@RecordingService, recording.copy(durationMs = duration)))
+                        if (finished.status != RecordingStatus.FAILED) com.callscribe.app.notifications.AppNotifications.saved(this@RecordingService, finished)
                         if (finished.callApp == CallApp.PHONE.name) CallerResolution.enqueue(this@RecordingService, finished.id)
                         com.callscribe.app.upload.RecordingProcessing.enqueueIfConfigured(this@RecordingService, finished)
                         store.all().filter { it.id in callPortions }.forEach {
@@ -531,6 +537,10 @@ class RecordingService : Service() {
 
     private fun applyCaller(id: String, caller: CallerIdentity) {
         val recording = activeRecording?.takeIf { it.id == id } ?: return
+        if (excludedByRules(recording.withCaller(recording.caller.keepFirstGood(caller)))) {
+            stopRecording(discard = true)
+            return
+        }
         if (recording.withCaller(recording.caller.keepFirstGood(caller)) == recording) return
         scope.launch { operations.withLock {
             // Serialise with sealing/fallback, and update current metadata so a late label cannot restore a staging path.
@@ -543,9 +553,18 @@ class RecordingService : Service() {
     }
 
     private fun audioRouteChanged(route: AudioRoute) {
+        val device = ActiveAudioRoute.device(getSystemService(AudioManager::class.java), bluetoothNamesAllowed())
+        audioDeviceChanged(device.copy(route = route))
+    }
+
+    private fun bluetoothNamesAllowed(): Boolean = Build.VERSION.SDK_INT < 31 ||
+        checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun audioDeviceChanged(device: com.callscribe.app.core.AudioDeviceSnapshot) {
+        val route = device.route
         val recording = activeRecording ?: return
         val call = mutableActiveCall.value ?: return
-        val timeline = AudioRouteTimeline.append(recording.routeTimeline, route, call.elapsedAt(SystemClock.elapsedRealtime()))
+        val timeline = AudioRouteTimeline.append(recording.routeTimeline, route, call.elapsedAt(SystemClock.elapsedRealtime()), device.productName, device.usb)
         activeRecording = recording.copy(routeTimeline = timeline, earbudsNote = EarbudsWarning.note(recording.callType, timeline))
         activeRecording?.let(store::save)
         mutableActiveCall.value = call.copy(route = route)
@@ -565,6 +584,12 @@ class RecordingService : Service() {
         if (intent.getBooleanExtra(EXTRA_MANUAL, false)) return true
         val app = CallApp.entries.find { it.name == intent.getStringExtra(EXTRA_CALL_APP) } ?: return false
         return CallConsentCoordinator.canStart(this, app, intent.getStringExtra(EXTRA_CALL_SESSION))
+    }
+
+    private fun excludedByRules(recording: Recording): Boolean {
+        val app = CallApp.entries.find { it.name == recording.callApp } ?: return false
+        val caller = recording.caller.keepFirstGood(CallConsentCoordinator.caller(app, recording.id) ?: CallerIdentity())
+        return settings.rules.decide(caller, app) == com.callscribe.app.core.RuleDecision.SKIP
     }
 
     private fun enableSpeakerFallback(userRequested: Boolean = false) {
@@ -657,7 +682,7 @@ class RecordingService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, getString(R.string.recording), NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, getString(R.string.channel_recording), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -696,6 +721,7 @@ class RecordingService : Service() {
         const val ACTION_START = "com.callscribe.app.action.START_RECORDING"
         const val ACTION_STOP = "com.callscribe.app.action.STOP_RECORDING"
         const val ACTION_DISCARD = "com.callscribe.app.action.DISCARD_RECORDING"
+        const val EXTRA_DISCARD = "discardExcludedCall"
         const val ACTION_STOP_CALL = "com.callscribe.app.action.STOP_CALL_RECORDING"
         const val ACTION_SPEAKER_CONFIRMED = "com.callscribe.app.action.SPEAKER_CONFIRMED"
         const val ACTION_USE_SPEAKER = "com.callscribe.app.action.USE_SPEAKER"

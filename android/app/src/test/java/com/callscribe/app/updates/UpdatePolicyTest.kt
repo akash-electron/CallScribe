@@ -6,6 +6,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdatePolicyTest {
+    @Test fun downloadsAndChecksUseThePublicReleasesRepository() {
+        assertEquals("https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest", UpdatePolicy.LATEST_URL)
+        assertEquals("https://github.com/akash-electron/CallScribe-releases", UpdatePolicy.REPOSITORY)
+        assertTrue(AndroidRelease("v1.2.3", "", 3).apkUrl.startsWith(UpdatePolicy.REPOSITORY + "/releases/download/"))
+    }
     @Test fun comparesNumericVersionsRatherThanStrings() {
         assertTrue(UpdatePolicy.newer("v0.1.10", "0.1.9", false))
         assertTrue(UpdatePolicy.newer("v1.0.0", "v0.99.99", false))

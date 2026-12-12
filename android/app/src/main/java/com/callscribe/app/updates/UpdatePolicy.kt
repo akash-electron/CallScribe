@@ -7,8 +7,8 @@ import java.security.MessageDigest
 
 /** Pure update decisions; no network, Android services or installer side effects. */
 object UpdatePolicy {
-    const val LATEST_URL = "https://api.github.com/repos/akash-electron/CallScribe/releases/latest"
-    const val REPOSITORY = "https://github.com/akash-electron/CallScribe"
+    const val LATEST_URL = "https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest"
+    const val REPOSITORY = "https://github.com/akash-electron/CallScribe-releases"
     const val APK = "CallScribe-Android.apk"
     const val CHECKSUMS = "SHA256SUMS.txt"
     const val MAX_APK_BYTES = 200L * 1024 * 1024

@@ -89,7 +89,7 @@
     <string name="setup_hint_pairing">डेस्कटॉप पर: CallScribe → Settings → Connect your Android phone खोलें।</string>
     <string name="setup_restricted_title">“Restricted setting” दिख रहा है?</string>
     <string name="setup_restricted_steps">1. नीचे App info खोलें।\n2. ⋮ → Allow restricted settings चुनें।\n3. वापस आकर कॉल पहचान फिर खोलें।</string>
-    <string name="setup_autostart_vivo">CallScribe का Autostart और बैकग्राउंड पावर उपयोग चालू करें। App info खुले तो Battery चुनें।</string>
+    <string name="setup_autostart_vivo">vivo / iQOO: i Manager → App manager → Autostart में CallScribe चालू करें। Background power consumption → CallScribe → Allow भी चुनें। App info खुले तो Battery चुनें।</string>
     <string name="setup_autostart_xiaomi">CallScribe का Background autostart चालू करें। Battery saver में No restrictions चुनें।</string>
     <string name="setup_autostart_oppo">CallScribe का auto launch और background activity चालू करें। App info खुले तो Battery usage चुनें।</string>
     <string name="setup_autostart_samsung">CallScribe को Never auto sleeping apps में जोड़ें। App info खुले तो Battery → Unrestricted चुनें।</string>
@@ -296,6 +296,12 @@
     <string name="settings_privacy">गोपनीयता</string>
     <string name="settings_about">जानकारी</string>
     <string name="dark_theme">डार्क रंग</string>
+    <string name="appearance">रंग-रूप</string>
+    <string name="theme_system">सिस्टम</string>
+    <string name="theme_light">हल्का</string>
+    <string name="theme_dark">गहरा</string>
+    <string name="intro_skip">इंट्रो छोड़ें</string>
+    <string name="intro_tap">छोड़ने के लिए कहीं भी टैप करें</string>
     <string name="expanded">खुला हुआ</string>
     <string name="collapsed">बंद</string>
     <string name="hide_background_help">बैकग्राउंड निर्देश छिपाएँ</string>
@@ -395,6 +401,7 @@
     <string name="export_detection_log">पहचान लॉग एक्सपोर्ट करें</string>
     <string name="detection_active">कॉल पहचान: सक्रिय</string>
     <string name="detection_off">कॉल पहचान: बंद</string>
+    <string name="detection_warning">कॉल पहचान: चेतावनी</string>
     <string name="normal_mode">सामान्य मोड · फ़ोन कॉल और इम्पोर्ट</string>
     <string name="normal_mode_help">SIM कॉल के लिए फ़ोन का अपना ऑटोमैटिक रिकॉर्डर इस्तेमाल करें और CallScribe में इम्पोर्ट चालू करें। Accessibility, Developer options और Shizuku बंद रख सकते हैं।</string>
     <string name="whatsapp_recording_advanced">WhatsApp कॉल रिकॉर्डिंग (उन्नत)</string>
@@ -407,8 +414,8 @@
     <string name="detection_microphone_missing">माइक्रोफ़ोन एक्सेस बंद है। App info में अनुमति देकर CallScribe दोबारा खोलें।</string>
     <string name="detection_fgs_blocked">Android ने बैकग्राउंड रिकॉर्डिंग रोकी। Accessibility दोबारा कनेक्ट करें और अगली कॉल से पहले CallScribe खोलें।</string>
     <string name="detection_start_failed">रिकॉर्डिंग शुरू नहीं हुई। Accessibility और अनुमतियाँ जाँचें; पहचान लॉग देखें।</string>
-    <string name="detection_heartbeat_missing">पहचान सर्विस ने जवाब देना बंद किया। बैटरी प्रतिबंध जाँचें और Accessibility दोबारा कनेक्ट करें।</string>
-    <string name="detection_healthy">कॉल पहचान कनेक्ट है और जवाब दे रही है।</string>
+    <string name="detection_heartbeat_missing">सिस्टम ने कॉल पहचान को रोका हो सकता है</string>
+    <string name="detection_healthy">कॉल पहचान कनेक्ट है, चालू है और माइक्रोफ़ोन की अनुमति मिली है।</string>
     <string name="call_notification_access">कॉल नोटिफिकेशन (वैकल्पिक)</string>
     <string name="better_call_audio">बेहतर कॉल ऑडियो (ऐप में)</string>
     <string name="adb_recommended">वैकल्पिक · Android 11+ · Developer options ज़रूरी</string>

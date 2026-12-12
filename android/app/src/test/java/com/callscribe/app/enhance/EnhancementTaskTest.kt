@@ -152,7 +152,7 @@ class EnhancementTaskTest {
 
     @Test fun encryptedRouteTimelineRoundTripsAndDrivesTheEnhancementJobGain() {
         val original = recording()
-        val routes = listOf(AudioRouteChange(0, AudioRoute.SPEAKER), AudioRouteChange(900, AudioRoute.WIRED_HEADSET))
+        val routes = listOf(AudioRouteChange(0, AudioRoute.SPEAKER), AudioRouteChange(900, AudioRoute.WIRED_HEADSET, "Jabra", usb = true))
         store.update(original.id) { it.copy(routeTimeline = routes) }
         assertEquals(routes, RecordingStore(context).all().single().routeTimeline)
         task().run(original.id)

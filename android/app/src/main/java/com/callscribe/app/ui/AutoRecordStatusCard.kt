@@ -1,7 +1,5 @@
 package com.callscribe.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
@@ -12,7 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -25,13 +23,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callscribe.app.R
-import com.callscribe.app.accessibility.CallAccessibilityService
-import com.callscribe.app.accessibility.DetectionDiagnostics
+import com.callscribe.app.accessibility.DetectionStatus
 import com.callscribe.app.core.AutoRecordOffReason
 import com.callscribe.app.core.AutoRecordPath
 import com.callscribe.app.core.AutoRecordStatus
@@ -47,27 +43,27 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
     val context = LocalContext.current
     val importAction = rememberBuiltInImportAction(settings)
     val imported by BuiltInRecorderImport.state.collectAsStateWithLifecycle()
-    val health by DetectionDiagnostics.health.collectAsStateWithLifecycle()
-    val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
+    val detection = rememberDetectionStatus()
     var revision by remember { mutableIntStateOf(0) }
     DisposableEffect(settings) {
         val observer = settings.observeRules { revision++ }
         onDispose { observer.close() }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { revision++ }
-    val status = remember(imported, health, connected, revision) {
+    val status = remember(imported, detection, revision) {
         AutoRecordStatus.evaluate(
             phoneSelected = CallApp.PHONE in settings.selectedApps,
             importEnabled = imported.enabled, audioPermission = BuiltInRecorderImport.hasPermission(context),
             phoneRecorderDetected = imported.recorderDetected, importHealthy = !imported.failed,
             whatsAppSelected = settings.selectedApps.any { it == CallApp.WHATSAPP || it == CallApp.WHATSAPP_BUSINESS },
-            accessibilityEnabled = callDetectionEnabled(context), accessibilityHealthy = connected && health.active(),
-            microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            accessibilityEnabled = detection.enabled, accessibilityHealthy = detection.active,
+            microphone = detection != DetectionStatus.MICROPHONE_MISSING,
             automaticRules = settings.rules.mode != RuleMode.ASK && settings.rules.recordUnknown &&
-                (settings.rules.mode != RuleMode.ALLOWLIST || settings.rules.entries.isNotEmpty())
+                (settings.rules.mode != RuleMode.ALLOWLIST || settings.rules.selectedContacts.isNotEmpty())
         )
     }
-    AutoRecordStatusContent(status) {
+    AutoRecordStatusContent(status, detectionMayBePaused = detection == DetectionStatus.MAY_BE_PAUSED &&
+        AutoRecordPath.WHATSAPP_ACCESSIBILITY in status.paths) {
         if (status.reason == AutoRecordOffReason.AUDIO_PERMISSION) importAction.request()
         else if (status.reason == AutoRecordOffReason.NO_APPS || status.reason == AutoRecordOffReason.CALL_RULES) onFixSettings()
         else if (status.reason == AutoRecordOffReason.ACCESSIBILITY) onFixAdvanced()
@@ -77,15 +73,16 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
 }
 
 @Composable
-internal fun AutoRecordStatusContent(status: AutoRecordStatus, onFix: () -> Unit = {}) {
-    val warning = !status.on || status.reason == AutoRecordOffReason.AUDIO_PERMISSION
+internal fun AutoRecordStatusContent(status: AutoRecordStatus, detectionMayBePaused: Boolean = false, onFix: () -> Unit = {}) {
+    val setupWarning = !status.on || status.reason == AutoRecordOffReason.AUDIO_PERMISSION
+    val warning = setupWarning || detectionMayBePaused
     Surface(shape = RoundedCornerShape(AppRadii.group), modifier = Modifier.fillMaxWidth(),
         color = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        Column(Modifier.padding(AppSpacing.medium).semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             Text(stringResource(if (status.on) R.string.auto_record_on else R.string.auto_record_off),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                color = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary)
             if (status.on) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                     status.paths.forEach { path ->
@@ -99,7 +96,10 @@ internal fun AutoRecordStatusContent(status: AutoRecordStatus, onFix: () -> Unit
                     }
                 }
             }
-            if (warning) {
+            if (detectionMayBePaused) {
+                Text(stringResource(R.string.detection_heartbeat_missing), color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+            if (setupWarning) {
                 Text(stringResource(when (status.reason) {
                     AutoRecordOffReason.NO_APPS -> R.string.auto_record_no_apps
                     AutoRecordOffReason.IMPORT_DISABLED -> R.string.auto_record_import_disabled

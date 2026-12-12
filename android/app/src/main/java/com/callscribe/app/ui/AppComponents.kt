@@ -1,7 +1,6 @@
 package com.callscribe.app.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
@@ -28,13 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
+import com.callscribe.app.ui.theme.MotionButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,14 +42,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -76,6 +76,11 @@ import com.callscribe.app.ui.theme.AppMotion
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.AppRadii
 import com.callscribe.app.ui.theme.LocalBrandColors
+import com.callscribe.app.ui.theme.LocalMotionEnabled
+import com.callscribe.app.ui.theme.listItemFadeIn
+import com.callscribe.app.ui.theme.ListEntrance
+import com.callscribe.app.ui.theme.appAnimateContentSize
+import com.callscribe.app.ui.theme.tapScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,10 +90,7 @@ fun AppBar(title: String = stringResource(R.string.app_name), onBack: (() -> Uni
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
-                Box(Modifier.size(AppSpacing.logo).clip(CircleShape).background(Color.Black).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_launcher_foreground), stringResource(R.string.brand_logo),
-                        Modifier.size(AppSpacing.logo).graphicsLayer { scaleX = 1.65f; scaleY = 1.65f })
-                }
+                AppBrandMark(Modifier.size(AppSpacing.logo))
                 Column {
                     if (title != brand) Text(brand, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
@@ -109,24 +111,24 @@ fun AppBar(title: String = stringResource(R.string.app_name), onBack: (() -> Uni
 @Composable
 fun AppList(padding: PaddingValues, spacing: androidx.compose.ui.unit.Dp = AppSpacing.medium, content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
+        ListEntrance { LazyColumn(
             modifier = Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxSize(),
             contentPadding = PaddingValues(horizontal = AppSpacing.page, vertical = AppSpacing.none),
             verticalArrangement = Arrangement.spacedBy(spacing), content = content
-        )
+        ) }
     }
 }
 
 @Composable
 fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    GroupCard(modifier.animateContentSize(tween(AppMotion.standard))) {
+    GroupCard(modifier) {
         Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium), content = content)
     }
 }
 
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(AppRadii.group), color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Surface(modifier.fillMaxWidth().listItemFadeIn().appAnimateContentSize(), shape = RoundedCornerShape(AppRadii.group), color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(hairlineWidth(), MaterialTheme.colorScheme.outlineVariant), tonalElevation = AppElevation.flat) {
         Column(content = content)
     }
@@ -162,7 +164,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 /** The visible pill is compact; its independent hit rectangle is always at least 48 dp. */
 @Composable
 fun ActionPill(text: String, onClick: () -> Unit, outlined: Boolean = false, description: String = text) {
-    Box(Modifier.heightIn(min = AppSpacing.touchTarget).widthIn(min = AppSpacing.touchTarget)
+    Box(Modifier.heightIn(min = AppSpacing.touchTarget).widthIn(min = AppSpacing.touchTarget).tapScale()
         .clip(RoundedCornerShape(AppRadii.pill)).clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Surface(shape = CircleShape, color = if (outlined) Color.Transparent else MaterialTheme.colorScheme.primary,
@@ -183,7 +185,7 @@ fun AppBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = AppSpacing.small)) {
                 AppTab.entries.forEach { tab ->
                     val label = stringResource(when (tab) { AppTab.HOME -> R.string.home; AppTab.CALLS -> R.string.calls; AppTab.SETTINGS -> R.string.settings })
-                    Column(Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget).selectable(tab == selected, role = Role.Tab, onClick = { onSelect(tab) })
+                    Column(Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget).tapScale().selectable(tab == selected, role = Role.Tab, onClick = { onSelect(tab) })
                         .padding(AppSpacing.tiny), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                         val color = if (tab == selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                         Icon(when (tab) { AppTab.HOME -> AppIcons.Home; AppTab.CALLS -> AppIcons.Calls; AppTab.SETTINGS -> AppIcons.Settings }, null,
@@ -236,7 +238,7 @@ fun RecordingStatusChip(recording: Recording, waitingForWifi: Boolean = false) {
         tween(AppMotion.quick), label = "recording status foreground"
     )
     Surface(color = background, contentColor = foreground, shape = CircleShape,
-        modifier = Modifier.animateContentSize(tween(AppMotion.standard)).semantics { liveRegion = LiveRegionMode.Polite }) {
+        modifier = Modifier.appAnimateContentSize().semantics { liveRegion = LiveRegionMode.Polite }) {
         Text(if (waitingForWifi && !complete) stringResource(R.string.status_waiting_wifi) else recordingStatusLabel(recording),
             Modifier.padding(horizontal = AppSpacing.small, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
     }

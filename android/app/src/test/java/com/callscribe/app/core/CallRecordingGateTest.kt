@@ -21,6 +21,31 @@ class CallRecordingGateTest {
     private val apps = CallApp.entries.toSet()
     private val ask = RecordingRules(mode = RuleMode.ASK)
 
+    @Test fun lateExcludedWhatsAppNameRevokesStartedSessionAndCannotRestart() {
+        for (app in listOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) {
+            val gate = CallRecordingGate()
+            val rules = RecordingRules(neverRecord = listOf(ContactRule("never", name = "Priya")))
+            val initial = gate.observe(app, CallerIdentity(), rules, true, 0)
+            assertNotNull(gate.requestStart(app, initial.id, rules, apps))
+            val identified = gate.observe(app, CallerIdentity(name = " PRIYA "), rules, true, 1)
+            assertEquals(initial.id, identified.id)
+            assertEquals(RuleDecision.SKIP, identified.decision)
+            assertFalse(gate.canStart(app, initial.id, rules, apps))
+            assertNull(gate.requestStart(app, initial.id, rules, apps))
+            assertEquals(RuleDecision.SKIP, gate.observe(app, CallerIdentity(), rules, true, 2).decision)
+        }
+    }
+
+    @Test fun selectedModeWaitsForWhatsAppIdentityThenStartsOnlyOnce() {
+        val gate = CallRecordingGate()
+        val rules = RecordingRules(mode = RuleMode.ALLOWLIST, alwaysRecord = listOf(ContactRule("always", name = "Priya")))
+        val call = gate.observe(CallApp.WHATSAPP, CallerIdentity(), rules, true, 0)
+        assertNull(gate.requestStart(call.app, call.id, rules, apps))
+        gate.observe(call.app, CallerIdentity(name = "Priya"), rules, true, 1)
+        assertNotNull(gate.requestStart(call.app, call.id, rules, apps))
+        assertNull(gate.requestStart(call.app, call.id, rules, apps))
+    }
+
     @Test fun ringingNeverStartsAudioAndAnswerKeepsTheNumber() {
         val gate = CallRecordingGate()
         val ringing = gate.observe(CallApp.PHONE, caller, RecordingRules(), connected = false, now = 0)
