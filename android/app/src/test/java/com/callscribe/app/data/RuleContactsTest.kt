@@ -1,6 +1,7 @@
 package com.callscribe.app.data
 
 import android.Manifest
+import org.robolectric.annotation.ConscryptMode
 import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -19,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RuleContactsTest {

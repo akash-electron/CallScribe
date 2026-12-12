@@ -1,6 +1,7 @@
 package com.callscribe.app.recording
 
 import android.app.Application
+import org.robolectric.annotation.ConscryptMode
 import android.media.AudioManager
 import android.os.Build
 import android.os.Looper
@@ -17,6 +18,7 @@ import org.robolectric.shadows.ShadowAudioManager
 import java.time.Duration
 import java.util.concurrent.Executor
 
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34], application = Application::class, shadows = [PaymentModeAudioShadow::class])
 class VoipCallMonitorTest {

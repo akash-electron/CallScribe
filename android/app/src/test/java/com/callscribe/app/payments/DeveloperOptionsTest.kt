@@ -1,6 +1,7 @@
 package com.callscribe.app.payments
 
 import android.content.Context
+import org.robolectric.annotation.ConscryptMode
 import android.provider.Settings
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,6 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34], application = android.app.Application::class)
 class DeveloperOptionsTest {
