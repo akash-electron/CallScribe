@@ -149,6 +149,11 @@ class SettingsDrawerDeviceTest {
                 show("System")
                 assertNull("Route closes drawer", find("Close menu"))
                 tap("Back")
+                show("Follow")
+                assertNotNull("Back restores the drawer origin", find("Close menu"))
+                device.pressBack()
+                SystemClock.sleep(400)
+                assertNull("Second Back dismisses the restored drawer", find("Close menu"))
                 // Verify right-edge swipe and Back dismissal independently of the button.
                 device.swipe(device.displayWidth - 30, device.displayHeight / 2,
                     device.displayWidth / 2, device.displayHeight / 2, 20)

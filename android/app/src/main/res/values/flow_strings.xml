@@ -55,7 +55,7 @@ Use service → On</string>
     <string name="channel_saved">Call saved</string>
     <string name="update_available_title">App update available</string>
     <string name="update_available_notification">CallScribe %1$s is ready: %2$s</string>
-    <string name="news_title">News from Electron</string>
+    <string name="news_title">News from E l e c T r o N</string>
     <string name="news_privacy">Occasional announcements about new apps and projects. A public file is checked with no tracking or user data sent.</string>
     <string name="news_empty">No announcements yet. News will appear here after the next check.</string>
     <string name="news_read_more">Read more</string>

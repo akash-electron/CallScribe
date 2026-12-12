@@ -135,15 +135,17 @@ internal fun themeLabel(mode: ThemeMode): String = stringResource(when (mode) {
 })
 
 @Composable
-internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVector? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVector? = null, enabled: Boolean = true,
+                         singleLineTitle: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.action)
         .then(if (onClick != null) Modifier.tapScale().clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
         .padding(vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
         if (icon != null) IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            val titleColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            if (singleLineTitle) BrandText(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            else Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
             if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = Int.MAX_VALUE)

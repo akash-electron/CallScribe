@@ -65,6 +65,7 @@ import com.callscribe.app.ui.HomeScreen
 import com.callscribe.app.ui.IntroScreen
 import com.callscribe.app.ui.OnboardingScreen
 import com.callscribe.app.ui.SettingsScreen
+import com.callscribe.app.ui.hasOpenSettingsDrawer
 import com.callscribe.app.ui.ShizukuSetupScreen
 import com.callscribe.app.ui.TestAudioScreen
 import com.callscribe.app.ui.theme.CallScribeTheme
@@ -222,7 +223,7 @@ private fun CallScribeApp(notificationIntent: Intent?) {
     }
     val entry by navigation.currentBackStackEntryAsState()
     com.callscribe.app.ui.SettingsDrawer(settings, enabled = setupComplete && entry?.destination?.route != Screen.ONBOARDING.name,
-        onOpen = { destination -> navigation.navigate(destination.route) { launchSingleTop = true } }) {
+        backStackEntry = entry, onOpen = { destination -> navigation.navigate(destination.route) }) {
     NavHost(navigation, startDestination = start.name, modifier = Modifier.fillMaxSize(),
         enterTransition = {
             if (motion) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
@@ -231,10 +232,10 @@ private fun CallScribeApp(notificationIntent: Intent?) {
             if (motion) slideOutHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { -it / 12 } + fadeOut(tween(AppMotion.standard, easing = AppMotion.emphasized))
             else ExitTransition.None
         }, popEnterTransition = {
-            if (motion) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { -it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            if (motion && !targetState.hasOpenSettingsDrawer()) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { -it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
             else EnterTransition.None
         }, popExitTransition = {
-            if (motion) slideOutHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeOut(tween(AppMotion.standard, easing = AppMotion.emphasized))
+            if (motion && !targetState.hasOpenSettingsDrawer()) slideOutHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeOut(tween(AppMotion.standard, easing = AppMotion.emphasized))
             else ExitTransition.None
         }) {
       Screen.entries.forEach { screen -> composable(screen.name) {

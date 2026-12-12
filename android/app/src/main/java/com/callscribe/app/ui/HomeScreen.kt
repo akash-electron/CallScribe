@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -24,7 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -40,6 +42,9 @@ import androidx.compose.material3.TextFieldDefaults
 import com.callscribe.app.ui.theme.MotionFilterChip as FilterChip
 import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Headphones
@@ -57,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -68,6 +72,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
@@ -92,6 +98,7 @@ import com.callscribe.app.ui.theme.LocalMotionEnabled
 import com.callscribe.app.ui.theme.tapScale
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     recordings: List<Recording>, isRecording: Boolean, activeCall: ActiveCall?,
@@ -121,25 +128,22 @@ fun HomeScreen(
             when (tab) { AppTab.HOME -> onHome(); AppTab.CALLS -> onCalls(); AppTab.SETTINGS -> onSettings() }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            Crossfade(section, Modifier.weight(1f), animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
-            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
-            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery)
-                .filter { shownSection != CallSection.WHATSAPP || appFilter == null || it.callApp == appFilter?.name }
-                else finishedCalls.sortedByDescending { it.createdAt }.take(10)
-            AppList(PaddingValues(), spacing = 0.dp) {
-            if (callsOnly) item { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+        val compactHeight = callsOnly && maxHeight < 480.dp
+        Column(Modifier.fillMaxSize().then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+            if (callsOnly) Column(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxWidth().align(Alignment.CenterHorizontally)
+                .padding(horizontal = AppSpacing.page).padding(top = AppSpacing.small, bottom = AppSpacing.medium)) {
                 Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)
-                Column {
-                    Row(Modifier.fillMaxWidth().selectableGroup()) {
-                        CallSection.entries.forEach { target -> Tab(selected = section == target, onClick = { section = target },
-                            modifier = Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget).tapScale(),
-                            text = { Text(stringResource(if (target == CallSection.PHONE) R.string.calls_phone else R.string.calls_whatsapp)) }) }
-                    }
-                    val indicator by animateFloatAsState(section.ordinal.toFloat(),
-                        tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call tab indicator")
-                    Box(Modifier.fillMaxWidth(0.5f).height(2.dp).graphicsLayer { translationX = size.width * indicator }
-                        .background(MaterialTheme.colorScheme.primary))
+                PrimaryTabRow(selectedTabIndex = section.ordinal,
+                    modifier = Modifier.padding(top = AppSpacing.small, bottom = AppSpacing.medium),
+                    containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.primary,
+                    indicator = { TabRowDefaults.PrimaryIndicator(
+                        Modifier.tabIndicatorOffset(section.ordinal, matchContentSize = true), width = androidx.compose.ui.unit.Dp.Unspecified) }) {
+                    CallSection.entries.forEach { target -> Tab(selected = section == target, onClick = { section = target },
+                        modifier = Modifier.heightIn(min = AppSpacing.touchTarget),
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = { Text(stringResource(if (target == CallSection.PHONE) R.string.calls_phone else R.string.calls_whatsapp)) }) }
                 }
                 ExpandSearch {
                     TextField(query, { if (section == CallSection.PHONE) phoneQuery = it else voipQuery = it },
@@ -156,13 +160,28 @@ fun HomeScreen(
                             if (section == CallSection.PHONE) phoneQuery = "" else voipQuery = ""
                         }) { Icon(AppIcons.Close, stringResource(R.string.polish_clear_search)) } }) else null)
                 }
-                if (section == CallSection.WHATSAPP) LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                    item { FilterChip(appFilter == null, { appFilter = null }, { Text(stringResource(R.string.polish_filter_all)) }, Modifier.heightIn(min = AppSpacing.touchTarget)) }
-                    items(CallApp.entries.filter { it != CallApp.PHONE }) { app ->
-                        FilterChip(appFilter == app, { appFilter = app }, { Text(callAppLabel(app)) }, Modifier.heightIn(min = AppSpacing.touchTarget))
+                if (section == CallSection.WHATSAPP && CallSections.filter(finishedCalls, section, "").isNotEmpty()) {
+                    LazyRow(Modifier.fillMaxWidth().padding(top = AppSpacing.medium), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        item { FilterChip(appFilter == null, { appFilter = null }, { Text(stringResource(R.string.polish_filter_all)) }, Modifier.heightIn(min = AppSpacing.touchTarget)) }
+                        items(CallApp.entries.filter { it != CallApp.PHONE }) { app ->
+                            FilterChip(appFilter == app, { appFilter = app }, { Text(callAppLabel(app)) }, Modifier.heightIn(min = AppSpacing.touchTarget))
+                        }
                     }
+                    Text(stringResource(R.string.calls_voip_help), Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } }
+            }
+            Crossfade(section, if (compactHeight) Modifier.height(360.dp) else Modifier.weight(1f),
+                animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
+            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
+            val sectionCalls = CallSections.filter(finishedCalls, shownSection, "")
+            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery)
+                .filter { shownSection != CallSection.WHATSAPP || appFilter == null || it.callApp == appFilter?.name }
+                else finishedCalls.sortedByDescending { it.createdAt }.take(10)
+            if (callsOnly && !loading && !failed && visibleCalls.isEmpty()) {
+                CallsEmptyState(shownSection, filtered = sectionCalls.isNotEmpty())
+            } else {
+            AppList(PaddingValues(), spacing = 0.dp) {
             if (!callsOnly) item { Column(Modifier.padding(bottom = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) { autoRecordStatus() } }
             if (!callsOnly) item { RecordingStatusCard(isRecording, activeCall, elapsed, onRecord, onStop, onDiscard, detectedApps, levels) }
             if (!callsOnly && finishedCalls.isNotEmpty()) item { QuickCallStats(finishedCalls) }
@@ -171,17 +190,13 @@ fun HomeScreen(
                     SectionTitle(stringResource(R.string.recent_calls))
                 }
             }
-            if (callsOnly && shownSection == CallSection.WHATSAPP) item {
-                Text(stringResource(R.string.calls_voip_help), Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             when {
                 loading -> item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     CircularProgressIndicator()
                     Text(stringResource(R.string.loading_calls), Modifier.padding(start = AppSpacing.medium))
                 } }
                 failed -> item { MessageState(AppIcons.Error, stringResource(R.string.calls_load_error), stringResource(R.string.retry), onRetry, error = true) }
-                visibleCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(if (callsOnly) R.string.calls_no_matches else R.string.empty_help)) }
+                visibleCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(R.string.empty_help)) }
                 else -> {
                     CallSections.groups(visibleCalls).forEach { (date, calls) ->
                     item(key = "date-$date") {
@@ -207,7 +222,29 @@ fun HomeScreen(
                     }
                 }
             }
-        } }
+        } } }
+        }
+        }
+    }
+}
+
+@Composable
+private fun CallsEmptyState(section: CallSection, filtered: Boolean) {
+    Box(Modifier.fillMaxSize().padding(horizontal = AppSpacing.page), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(vertical = AppSpacing.large), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+            Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(if (section == CallSection.PHONE) AppIcons.Call else AppIcons.Chat, null,
+                    Modifier.size(AppSpacing.illustration), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Text(stringResource(if (filtered) R.string.calls_empty_search_title else R.string.calls_empty_title),
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(stringResource(when {
+                filtered -> R.string.calls_empty_search_help
+                section == CallSection.PHONE -> R.string.calls_empty_phone_help
+                else -> R.string.calls_empty_whatsapp_help
+            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }

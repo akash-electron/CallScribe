@@ -14,5 +14,10 @@
     <string name="polish_clear_search">Clear search</string>
     <string name="polish_filter_all">All apps</string>
     <string name="polish_search_calls">Search calls</string>
+    <string name="calls_empty_title">No calls yet</string>
+    <string name="calls_empty_phone_help">Phone calls recorded by your phone will appear here</string>
+    <string name="calls_empty_whatsapp_help">Turn on WhatsApp recording to save calls here</string>
+    <string name="calls_empty_search_title">No matching calls</string>
+    <string name="calls_empty_search_help">Try another name or number, or change the app filter</string>
     <string name="polish_import_help">Imports the last 24 hours and new phone recordings with audio access. Older calls wait for your choice. Originals stay untouched; Google Phone’s private recordings are unavailable.</string>
 </resources>

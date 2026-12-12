@@ -55,7 +55,7 @@ Use service → On</string>
     <string name="channel_saved">कॉल सेव हो गई</string>
     <string name="update_available_title">ऐप अपडेट उपलब्ध है</string>
     <string name="update_available_notification">CallScribe %1$s तैयार है: %2$s</string>
-    <string name="news_title">Electron की खबरें</string>
+    <string name="news_title">E l e c T r o N की खबरें</string>
     <string name="news_privacy">नए ऐप और प्रोजेक्ट की कभी-कभी घोषणाएँ। सार्वजनिक फ़ाइल चेक होती है; कोई ट्रैकिंग या निजी डेटा नहीं भेजा जाता।</string>
     <string name="news_empty">अभी कोई घोषणा नहीं है। अगले चेक के बाद खबरें यहाँ दिखेंगी।</string>
     <string name="news_read_more">और पढ़ें</string>

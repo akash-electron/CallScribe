@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
@@ -69,16 +71,20 @@ fun AboutScreen(onBack: () -> Unit, onUpdates: () -> Unit, onNews: () -> Unit = 
                         if (versionTaps == 7) { versionTaps = 0; onLab() }
                     }.padding(vertical = AppSpacing.small),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.about_credit), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                BrandText(stringResource(R.string.about_credit), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             } }
-            item { SettingsSection(stringResource(R.string.about_electron)) {
-                SettingsAction(stringResource(R.string.about_star), AppIcons.CheckCircle) { openAboutLink(context, AboutLink.RELEASES) }
-                SettingsAction(stringResource(R.string.about_follow), AppIcons.Contacts) { openAboutLink(context, AboutLink.GITHUB) }
-                SettingsAction(stringResource(R.string.about_instagram), AppIcons.Chat) { openAboutLink(context, AboutLink.INSTAGRAM) }
+            item { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                BrandText(stringResource(R.string.about_electron), Modifier.fillMaxWidth().semantics { heading() },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SettingsSection {
+                    SettingsAction(stringResource(R.string.about_star), AppIcons.CheckCircle) { openAboutLink(context, AboutLink.RELEASES) }
+                    SettingsAction(stringResource(R.string.about_follow), AppIcons.Contacts) { openAboutLink(context, AboutLink.GITHUB) }
+                    SettingsAction(stringResource(R.string.about_instagram), AppIcons.Chat) { openAboutLink(context, AboutLink.INSTAGRAM) }
+                }
             } }
             item { SettingsSection {
                 SettingsAction(stringResource(R.string.about_updates), AppIcons.Retry, onUpdates)
-                SettingsAction(stringResource(R.string.news_title), AppIcons.Notifications, onNews)
+                SettingsRow(stringResource(R.string.news_title), icon = AppIcons.Notifications, singleLineTitle = true, onClick = onNews)
                 SettingsAction(stringResource(R.string.licences), AppIcons.Notes) { licences = true }
                 SettingsAction(stringResource(R.string.copy_diagnostics), AppIcons.Info) { copyDiagnostics(context) }
             } }

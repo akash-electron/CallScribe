@@ -202,12 +202,19 @@ class EmulatorSmoke:
         self.tap(("Back",), "whatsapp-back")
         self.tap(("Open profile and menu",), "open-right-drawer")
         drawer = self.window("right-drawer")
-        if not {"Electron", "Follow", "CallScribe"} <= {n.get("text") for n in drawer.iter("node")}:
+        if not {"E l e c T r o N", "Follow", "CallScribe"} <= {n.get("text") for n in drawer.iter("node")}:
             raise RuntimeError("The profile drawer did not appear.")
         self.tap(("Appearance",), "drawer-appearance")
         if "Close menu" in {n.get("content-desc") for n in self.window("drawer-closed").iter("node")}:
             raise RuntimeError("Drawer did not close before opening Appearance.")
         self.tap(("Back",), "drawer-route-back")
+        restored = self.window("drawer-restored")
+        if "Close menu" not in {n.get("content-desc") for n in restored.iter("node")}:
+            raise RuntimeError("Back from a drawer destination did not restore the open drawer.")
+        self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.4)
+        if "Close menu" in {n.get("content-desc") for n in self.window("drawer-dismissed").iter("node")}:
+            raise RuntimeError("Back did not dismiss the restored drawer.")
 
 
 def main():

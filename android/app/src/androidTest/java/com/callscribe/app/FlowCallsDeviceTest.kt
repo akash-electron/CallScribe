@@ -152,7 +152,7 @@ class FlowCallsDeviceTest {
             show("Check now")
             capture("updates-light")
             instrumentation.runOnMainSync { AppNotifications.destination(context, AppNotifications.DEST_NEWS, "welcome").send() }
-            show("News from Electron")
+            show("News from E l e c T r o N")
             capture("news-light")
             instrumentation.runOnMainSync { AppNotifications.destination(context, AppNotifications.DEST_DETAIL, phone.id).send() }
             show("Audio device: Earpiece → Bluetooth: boAt Airdopes 141")

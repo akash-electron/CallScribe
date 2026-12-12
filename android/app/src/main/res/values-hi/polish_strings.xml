@@ -14,5 +14,10 @@
     <string name="polish_clear_search">खोज साफ़ करें</string>
     <string name="polish_filter_all">सभी ऐप्स</string>
     <string name="polish_search_calls">कॉल खोजें</string>
+    <string name="calls_empty_title">अभी कोई कॉल नहीं है</string>
+    <string name="calls_empty_phone_help">फ़ोन से रिकॉर्ड की गई कॉल यहाँ दिखेंगी</string>
+    <string name="calls_empty_whatsapp_help">कॉल यहाँ सहेजने के लिए WhatsApp रिकॉर्डिंग चालू करें</string>
+    <string name="calls_empty_search_title">कोई कॉल नहीं मिली</string>
+    <string name="calls_empty_search_help">दूसरा नाम या नंबर खोजें, या ऐप फ़िल्टर बदलें</string>
     <string name="polish_import_help">ऑडियो की अनुमति से पिछले 24 घंटे और नई रिकॉर्डिंग इम्पोर्ट होंगी। पुरानी कॉल आपके चुनने पर आएँगी। मूल फ़ाइलें सुरक्षित रहेंगी; Google Phone की निजी रिकॉर्डिंग उपलब्ध नहीं हैं।</string>
 </resources>

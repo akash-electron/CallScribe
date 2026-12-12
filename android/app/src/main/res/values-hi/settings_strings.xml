@@ -9,7 +9,7 @@
     <string name="settings_privacy_summary">एन्क्रिप्टेड स्टोरेज और ऑडियो रखने की अवधि</string>
     <string name="settings_desktop_paired">डेस्कटॉप कनेक्ट है</string>
     <string name="settings_desktop_unpaired">ट्रांसक्रिप्ट और सारांश के लिए डेस्कटॉप जोड़ें</string>
-    <string name="settings_news_summary">Electron के ऐप और समाचार</string>
+    <string name="settings_news_summary">E l e c T r o N के ऐप और समाचार</string>
     <string name="settings_notification_categories">नोटिफ़िकेशन के प्रकार</string>
     <string name="settings_recording_notification_help">यह स्विच Android के नियंत्रण में है। रिकॉर्डिंग चैनल बदलने के लिए टैप करके सिस्टम सेटिंग्स खोलें। रिकॉर्डिंग का ज़रूरी फ़ोरग्राउंड नोटिफ़िकेशन हमेशा बना रहता है।</string>
     <string name="settings_android_notifications">Android नोटिफ़िकेशन सेटिंग्स</string>
@@ -22,6 +22,8 @@
     <string name="drawer_title">प्रोफ़ाइल और नेविगेशन</string>
     <string name="drawer_follow">फ़ॉलो करें</string>
     <string name="drawer_star">स्टार दें</string>
-    <string name="drawer_maker">Electron ने बनाया · @dev_electron</string>
+    <string name="drawer_github">GitHub</string>
+    <string name="drawer_credit">❤️ से बनाया · E l e c T r o N ने बनाया</string>
+    <string name="drawer_maker">E l e c T r o N ने बनाया · @dev_electron</string>
     <string name="drawer_about_me">मेरे बारे में · ऐप और ऑटोमेशन बनाने वाला डेवलपर।</string>
 </resources>

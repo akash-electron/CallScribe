@@ -9,7 +9,7 @@
     <string name="settings_privacy_summary">Encrypted storage &amp; audio retention</string>
     <string name="settings_desktop_paired">Desktop connected</string>
     <string name="settings_desktop_unpaired">Connect desktop for transcripts &amp; summaries</string>
-    <string name="settings_news_summary">Apps and news from Electron</string>
+    <string name="settings_news_summary">Apps and news from E l e c T r o N</string>
     <string name="settings_notification_categories">Notification categories</string>
     <string name="settings_recording_notification_help">Android controls this switch. Tap to change the recording channel in system settings. Recording always keeps its required foreground notification.</string>
     <string name="settings_android_notifications">Android notification settings</string>
@@ -22,6 +22,8 @@
     <string name="drawer_title">Profile and navigation</string>
     <string name="drawer_follow">Follow</string>
     <string name="drawer_star">Star</string>
-    <string name="drawer_maker">Built by Electron · @dev_electron</string>
+    <string name="drawer_github">GitHub</string>
+    <string name="drawer_credit">Made with ❤️ · Built by E l e c T r o N</string>
+    <string name="drawer_maker">Built by E l e c T r o N · @dev_electron</string>
     <string name="drawer_about_me">About me · Developer building apps and automations.</string>
 </resources>

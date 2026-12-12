@@ -199,7 +199,7 @@ class FinalScreensDeviceTest {
                 alwaysRecord = listOf(ContactRule("$prefix-always", "QA Selected Contact", "+919876543213")))
             news.lastAttempt = now
             news.items = listOf(NewsItem("$prefix-welcome", "2026-12-12", "Welcome to CallScribe", "CallScribe में आपका स्वागत है",
-                "Thanks for installing! Follow Electron for new apps and updates.", "नए ऐप्स और अपडेट्स के लिए Electron को फॉलो करें।",
+                "Thanks for installing! Follow E l e c T r o N for new apps and updates.", "नए ऐप्स और अपडेट्स के लिए E l e c T r o N को फॉलो करें।",
                 "https://instagram.com/dev_electron"))
             news.seen = news.seen + "$prefix-welcome"
             instrumentation.runOnMainSync { settings.uiLanguage = "en" }
@@ -261,7 +261,7 @@ class FinalScreensDeviceTest {
                 tap("About")
                 show(context.getString(R.string.about_credit))
                 capture("about-$theme")
-                tap("News from Electron")
+                tap("News from E l e c T r o N")
                 show("Welcome to CallScribe")
                 capture("news-$theme")
                 // Exercise the same immutable intent used by update alerts.

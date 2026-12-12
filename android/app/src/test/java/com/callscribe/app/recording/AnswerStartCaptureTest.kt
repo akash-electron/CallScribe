@@ -109,7 +109,9 @@ class AnswerStartCaptureTest {
                 assertTrue(RecordingService.isRecording.value)
                 assertEquals("Test Contact", store.all().single().callerName)
                 recorderService.onStartCommand(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, ++commandId)
-                await("Connected capture must finalize") { !RecordingService.isRecording.value }
+                // isRecording turns false before asynchronous sealing finishes.
+                // activeCall clears only after metadata/audio finalization completes.
+                await("Connected capture must finalize") { RecordingService.activeCall.value == null }
                 assertTrue(store.all().single().filePath.endsWith(".enc"))
                 assertTrue(File(store.all().single().filePath).length() > 32)
             } else {
@@ -123,7 +125,8 @@ class AnswerStartCaptureTest {
             }
         } finally {
             recorderService.onStartCommand(Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP), 0, ++commandId)
-            await("Cleanup") { !RecordingService.isRecording.value && !RecordingService.isPreparing(CallApp.WHATSAPP) }
+            await("Cleanup") { RecordingService.activeCall.value == null && !RecordingService.isRecording.value &&
+                !RecordingService.isPreparing(CallApp.WHATSAPP) }
             detection.destroy()
             recording.destroy()
             main.idle()
