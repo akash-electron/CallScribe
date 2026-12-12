@@ -72,8 +72,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private object IntroSession { var shown = false }
-
 class MainActivity : ComponentActivity() {
     private var splashFinished by mutableStateOf(android.os.Build.VERSION.SDK_INT < 31)
     private var notificationIntent by mutableStateOf<Intent?>(null)
@@ -100,7 +98,9 @@ class MainActivity : ComponentActivity() {
             // Remove the platform splash at first draw; no second system exit animation.
             splashScreen.setOnExitAnimationListener { it.remove(); splashFinished = true }
         }
-        val introRequested = !IntroSession.shown
+        // Owner wants the full intro every time the app is opened fresh from the launcher
+        // (after it was closed), never on rotation/theme/language recreation or notification taps.
+        val introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
         enableEdgeToEdge()
         setContent {
             // Keystore, preferences and legacy migration never run in Activity.onCreate/draw.
@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity() {
                 CallScribeTheme { Surface(Modifier.fillMaxSize()) {} }
                 return@setContent
             }
-            val firstLaunch = remember(appearance) { !appearance.introSeen }
+            // Always the full, slower (2.6 s) intro, not the short repeat cut.
+            val firstLaunch = true
             var mode by remember { mutableStateOf(appearance.themeMode) }
             DisposableEffect(appearance) {
                 val observer = appearance.observeTheme { mode = appearance.themeMode }
@@ -133,15 +134,8 @@ class MainActivity : ComponentActivity() {
                 AppLanguage {
                     CallScribeTheme(darkTheme = darkTheme) {
                         AppMotionPolicy {
-                            // Process lifetime, including a process restored from saved state.
-                            // Recreating this Activity for theme/language/rotation skips replay.
-                            var intro by remember { mutableStateOf(introRequested) }
-                            DisposableEffect(Unit) {
-                                // Mark the process once the intro is installed, so rotation/locale
-                                // recreation never starts another intro or resets its deadline.
-                                IntroSession.shown = true
-                                onDispose { }
-                            }
+                            // Saveable so recreation for theme/language/rotation never replays it.
+                            var intro by rememberSaveable { mutableStateOf(introRequested) }
                             LaunchedEffect(intro) {
                                 if (!intro) {
                                     startupReady = true
