@@ -1,0 +1,63 @@
+{
+  "browser": "158.0.8127.108",
+  "checks": [
+    {
+      "check": "full: completes at 2600ms, with a 250ms fade and one callback",
+      "passed": true
+    },
+    {
+      "check": "play restarts; skip freezes geometry and finishes in 200ms, once",
+      "passed": true
+    },
+    {
+      "check": "tab hiding cancels frames and excludes hidden time from the clock",
+      "passed": true
+    },
+    {
+      "check": "short: 1200ms total with the same 250ms handoff",
+      "passed": true
+    },
+    {
+      "check": "auto changes live; a fixed theme ignores system changes",
+      "passed": true
+    },
+    {
+      "check": "ResizeObserver resizes the backing store; DPR stays crisp",
+      "passed": true
+    },
+    {
+      "check": "reduced motion: static final mark, 300ms, no looping",
+      "passed": true
+    },
+    {
+      "check": "live reduced-motion change replaces moving particles with a static mark",
+      "passed": true
+    },
+    {
+      "check": "loop replays without duplicate clocks; callbacks can destroy safely",
+      "passed": true
+    },
+    {
+      "check": "independent instances; destroy removes only owned canvas and is idempotent",
+      "passed": true
+    },
+    {
+      "check": "invalid options fail before adding elements",
+      "passed": true
+    },
+    {
+      "check": "demo: automatic reveal, theme/duration controls, replay and keyboard skip",
+      "passed": true
+    },
+    {
+      "check": "embed: onDone removes overlay and restores content; no JS remains usable",
+      "passed": true
+    },
+    {
+      "check": "real browser clock: animation completes, releases frames, and has no JS errors",
+      "passed": true
+    }
+  ],
+  "browserErrors": [],
+  "externalRequests": []
+}

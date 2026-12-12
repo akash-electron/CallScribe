@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electron intro capture fixture</title>
+<style>html,body,#stage{margin:0;width:100%;height:100%;overflow:hidden}body{background:#fff}</style>
+<div id="stage"></div>
+<script type="module">
+  import { ElectronIntro } from '../electron-intro.js';
+  window.ElectronIntro = ElectronIntro;
+  window.fixtureReady = true;
+</script>
+</html>

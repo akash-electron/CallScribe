@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Electron — Minimal embed</title>
+<style>
+  :root { color-scheme:light dark; }
+  body { margin:0; font:18px/1.6 system-ui,sans-serif; background:#fff; color:#000; }
+  main { max-width:680px; padding:64px 24px; margin:auto; }
+  a { color:inherit; }
+  @media(prefers-color-scheme:dark) { body { background:#000; color:#fff; } }
+</style>
+<main id="site-content">
+  <h1>Your site, right here.</h1>
+  <p>This content is available as soon as the intro finishes. It also works with JavaScript disabled.</p>
+  <a href="index.html">Back to the demo</a>
+</main>
+
+<!-- Copy this module script into your site. Host electron-intro.js alongside it.
+     Change the import URL to your own path. No CDN or build step is needed. -->
+<script type="module">
+  import { ElectronIntro } from './electron-intro.js';
+
+  const content = document.querySelector('#site-content');
+  const splash = document.createElement('div');
+  splash.style.cssText = 'position:fixed;inset:0;z-index:10000;overflow:hidden;';
+  const skip = document.createElement('button');
+  skip.textContent = 'Skip intro';
+  skip.style.cssText = 'position:absolute;z-index:1;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);min-height:44px;padding:8px 20px;font:14px system-ui;cursor:pointer;';
+  splash.append(skip);
+  document.body.append(splash);
+  content.inert = true;
+
+  const escape = event => {
+    if (event.key === 'Escape') { event.preventDefault(); intro.skip(); }
+  };
+  const intro = ElectronIntro.mount(splash, {
+    theme: 'auto', variant: 'full', loop: false,
+    onDone() {
+      const restoreFocus = splash.contains(document.activeElement);
+      intro.destroy();
+      splash.remove();
+      document.removeEventListener('keydown', escape);
+      content.inert = false;
+      if (restoreFocus) {
+        content.tabIndex = -1;
+        content.focus({ preventScroll: true });
+      }
+    }
+  });
+  splash.addEventListener('click', () => intro.skip());
+  document.addEventListener('keydown', escape);
+</script>
+</html>

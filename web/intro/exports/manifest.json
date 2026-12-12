@@ -1,0 +1,130 @@
+{
+  "renderer": "Playwright Chromium, public ElectronIntro.mount API",
+  "fps": 60,
+  "durationSeconds": 2.6,
+  "ffmpeg": true,
+  "files": [
+    {
+      "name": "electron-intro-dark-1080x1080.mp4",
+      "bytes": 99946,
+      "codec_name": "h264",
+      "width": 1080,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-1080x1080.webm",
+      "bytes": 167350,
+      "codec_name": "vp9",
+      "width": 1080,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-1080x1920.mp4",
+      "bytes": 106580,
+      "codec_name": "h264",
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-1080x1920.webm",
+      "bytes": 175561,
+      "codec_name": "vp9",
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-1920x1080.mp4",
+      "bytes": 107474,
+      "codec_name": "h264",
+      "width": 1920,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-1920x1080.webm",
+      "bytes": 175541,
+      "codec_name": "vp9",
+      "width": 1920,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-dark-preview.gif",
+      "bytes": 178512
+    },
+    {
+      "name": "electron-intro-light-1080x1080.mp4",
+      "bytes": 100309,
+      "codec_name": "h264",
+      "width": 1080,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-1080x1080.webm",
+      "bytes": 168198,
+      "codec_name": "vp9",
+      "width": 1080,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-1080x1920.mp4",
+      "bytes": 108262,
+      "codec_name": "h264",
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-1080x1920.webm",
+      "bytes": 174170,
+      "codec_name": "vp9",
+      "width": 1080,
+      "height": 1920,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-1920x1080.mp4",
+      "bytes": 108114,
+      "codec_name": "h264",
+      "width": 1920,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "nb_frames": "156",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-1920x1080.webm",
+      "bytes": 176795,
+      "codec_name": "vp9",
+      "width": 1920,
+      "height": 1080,
+      "r_frame_rate": "60/1",
+      "durationSeconds": 2.6
+    },
+    {
+      "name": "electron-intro-light-preview.gif",
+      "bytes": 196587
+    }
+  ]
+}

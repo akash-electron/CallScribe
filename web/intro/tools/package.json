@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "Optional local verification/export tools; never loaded by the intro",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "terser": "5.44.1"
+  }
+}

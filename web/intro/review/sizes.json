@@ -1,0 +1,18 @@
+{
+  "budgetBytes": 15000,
+  "moduleRawBytes": 13266,
+  "moduleMinifiedBytes": 6734,
+  "moduleMinifiedGzipBytes": 3166,
+  "pages": {
+    "index.html": {
+      "htmlBytes": 6521,
+      "inlineJsMinifiedBytes": 1070,
+      "totalJsMinifiedBytes": 7804
+    },
+    "embed.html": {
+      "htmlBytes": 2195,
+      "inlineJsMinifiedBytes": 883,
+      "totalJsMinifiedBytes": 7617
+    }
+  }
+}

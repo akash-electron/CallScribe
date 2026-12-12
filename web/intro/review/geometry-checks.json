@@ -1,0 +1,13 @@
+{
+  "exactAndroidPaths": [
+    "letter",
+    "foot",
+    "orbit",
+    "orbitLine"
+  ],
+  "visibleParticleCores": {
+    "dark": 7,
+    "light": 7
+  },
+  "comparison": "Android first/repeat beside web full/short; not synchronized pixel diffs"
+}
