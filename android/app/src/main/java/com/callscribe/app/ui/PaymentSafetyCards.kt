@@ -25,7 +25,10 @@ import com.callscribe.app.R
 import com.callscribe.app.accessibility.CallAccessibilityService
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.payments.DeveloperOptions
+import com.callscribe.app.payments.PaymentApp
+import com.callscribe.app.payments.PaymentApps
 import com.callscribe.app.payments.WhatsAppPaymentSafety
+import com.callscribe.app.recording.RecordingService
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.MotionTextButton as TextButton
@@ -36,6 +39,9 @@ fun PaymentSafetyHomeCards(settings: AppSettings) {
     val navigation = LocalActivity.current ?: context
     var revision by remember { mutableIntStateOf(0) }
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
+    val recording by RecordingService.isRecording.collectAsStateWithLifecycle()
+    val call by RecordingService.activeCall.collectAsStateWithLifecycle()
+    val continues = recording && call?.let { it.callApp != com.callscribe.app.core.CallApp.PHONE.name } == true
     DisposableEffect(settings, context) {
         val preferences = settings.observePaymentSafety { revision++ }
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -63,14 +69,25 @@ fun PaymentSafetyHomeCards(settings: AppSettings) {
             }
         }
         if (settings.whatsAppPaymentPaused) AppCard {
-            SectionTitle(stringResource(R.string.payment_paused_title), AppIcons.Shield)
-            Text(stringResource(R.string.payment_paused_notification))
-            PrimaryButton(stringResource(R.string.payment_turn_back_on), { openCallDetectionSettings(navigation) }, Modifier.fillMaxWidth())
+            SectionTitle(stringResource(if (continues) R.string.payment_detection_paused_title else R.string.payment_paused_title), AppIcons.Shield)
+            Text(stringResource(if (continues) R.string.payment_recording_continues else R.string.payment_paused_notification))
+            PaymentReopenButtons(PaymentApps.selected(context))
+            if (!continues) PrimaryButton(stringResource(R.string.payment_turn_back_on), { openCallDetectionSettings(navigation) }, Modifier.fillMaxWidth())
         } else if (connected) AppCard {
             SectionTitle(stringResource(R.string.whatsapp_recording), AppIcons.Accessibility)
             PaymentPauseButton()
         }
     }
+}
+
+@Composable
+private fun PaymentReopenButtons(selected: PaymentApp?) {
+    val context = LocalContext.current
+    val label = if (selected == null) stringResource(R.string.payment_choose_app) else stringResource(R.string.payment_open_again, selected.label)
+    PrimaryButton(label, { context.startActivity(PaymentApps.reopenIntent(context)) }, Modifier.fillMaxWidth())
+    if (selected != null) TextButton(onClick = { context.startActivity(PaymentApps.reopenIntent(context, choose = true)) },
+        modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.payment_choose_app)) }
+    Text(stringResource(R.string.payment_reopen_tip), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -93,6 +110,10 @@ fun PaymentAppsHelp(settings: AppSettings) {
     var minutes by remember { mutableIntStateOf(settings.paymentReminderMinutes) }
     var revision by remember { mutableIntStateOf(0) }
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
+    DisposableEffect(settings) {
+        val observer = settings.observePaymentSafety { revision++ }
+        onDispose { observer.close() }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { revision++ }
     val paused = remember(connected, revision) { settings.whatsAppPaymentPaused }
     SettingsSection(stringResource(R.string.payment_apps)) {
@@ -101,6 +122,7 @@ fun PaymentAppsHelp(settings: AppSettings) {
         if (connected) PaymentPauseButton()
         else PrimaryButton(stringResource(if (paused) R.string.payment_turn_back_on else R.string.open_accessibility),
             { openCallDetectionSettings(navigation) }, Modifier.fillMaxWidth())
+        if (paused) PaymentReopenButtons(PaymentApps.selected(context))
         SettingsToggle(stringResource(R.string.payment_remind), stringResource(R.string.payment_remind_help), remind) {
             remind = it
             settings.paymentReminderEnabled = it

@@ -2,7 +2,7 @@
 
 CallScribe is a personal-use Android recorder that encrypts recordings locally and can send them to a securely paired CallScribe Desktop for summaries. **Phone calls (built-in recorder)** is the recommended automatic SIM-call path: your Phone app records the call and CallScribe imports its audio without a tap. Microphone and notifications support manual recording; WhatsApp Accessibility backup stays optional under **Settings → WhatsApp recording**.
 
-> Known issues (WhatsApp auto-record on vivo, banking apps vs Developer options, Accessibility): see [../KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
+> Known issues (WhatsApp auto-record, banking apps and Accessibility): see [../KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 ## Build
 
@@ -36,9 +36,15 @@ CallScribe does not require Developer options or USB/Wireless debugging. Home re
 
 When WhatsApp Accessibility is connected, its persistent notification, Home and the **WhatsApp recording** Quick Settings tile offer **Pause for payments**. It calls Android's `AccessibilityService.disableSelf()` and stops detection. The paused notification and Home card open the service's Accessibility entry where supported, falling back to Accessibility settings. Android requires you to enable it yourself. **Settings → WhatsApp recording → Payment apps** explains this in English and Hindi and offers an optional WorkManager reminder (off by default, 10 minutes when selected; Android can delay it). Allow notifications to receive the persistent control and reminder; the tile and Home also work with notifications denied. SIM-call recorder import continues without Accessibility.
 
+**During a call, pausing detection keeps the foreground microphone recording running.** The ongoing **Recording WhatsApp call** notification also offers **Pause for payments**, then says **Recording continues · WhatsApp detection paused for payments**. The foreground service watches communication audio mode independently: an API 31+ mode listener (a 1-second mode poll on older Android), a 3-second debounce outside communication mode, and a separate 30-second silence cap in normal mode. Brief route changes reset the debounce. A payment app coming to the foreground never stops or pauses capture. When the call ends, normal finalization/encryption and processing run, followed by **Turn WhatsApp recording back on**. Re-enabling detection is always manual; finish paying first.
+
+Home and the paused/recording notification also offer **Open <payment app> again** when a payment package is known from the pause event; otherwise **Choose payment app** lists installed GPay, PhonePe, Paytm, Snapmint and explicit user picks. **Add another payment app** uses Android's installed-launcher picker. The selected launcher uses `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK` to restart its task, followed by **If it still complains, swipe it away from Recents and open it again.** This does not force-stop another app. Accessibility retains its narrow call-package/event subscription and never reads payment-window contents; if no package is available, use the picker. The existing Developer options/USB-debugging warning remains on Home.
+
 Accessibility requests only call-window state/content events and view IDs for WhatsApp/Business and selected dialers. It is explicitly **not** an accessibility tool. Runtime window traversal rejects other packages, including other VoIP and payment apps; it never reads their text.
 
 Validation: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest lint assembleRelease`. The Robolectric payment-safety tests verify the `disableSelf()` call boundary, persistent/paused notification actions, opt-in reminder scheduling and cancellation, and the Lab-only transport gate. `python3 scripts/smoke_release.py <signed-release-copy.apk> --serial emulator-5554` checks the release binary on an emulator only. Without release credentials, sign an emulator-only copy with a test key; the normal release output remains unsigned.
+
+Pay-during-call implementation and current test evidence: [FIX-V014-PAY-DURING-CALL-VALIDATION.md](FIX-V014-PAY-DURING-CALL-VALIDATION.md).
 
 ### App language
 

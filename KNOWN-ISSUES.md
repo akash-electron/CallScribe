@@ -36,6 +36,8 @@ Last updated: 11 December 2026 (v0.1.4)
   3. If a specific app still refuses with Accessibility on, please open an issue with the app's name.
 - **Tip:** use Home's **Turn off WhatsApp recording** action to open CallScribe's Accessibility settings before using a sensitive app.
 
+- Strict banking apps may refuse to run while any Accessibility service is on, or until the phone restarts. CallScribe can't reboot or hide from them. Keep WhatsApp recording off when you don't need it; SIM-call recording never needs it.
+
 ### 3. The other side's voice is quiet without "Better call audio"
 
 - **Cause:** without root, Developer options or Shizuku, Android does not let apps capture the call's downlink audio. The other side is recorded only through the speaker, via the mic.

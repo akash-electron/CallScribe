@@ -35,6 +35,8 @@ import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.CallerIdentity
 import com.callscribe.app.data.CallerResolution
+import com.callscribe.app.payments.PaymentApps
+import com.callscribe.app.payments.WhatsAppPaymentSafety
 import com.callscribe.app.shizuku.ShellCaptureStatus
 import com.callscribe.app.shizuku.ShizukuController
 import com.callscribe.app.shizuku.ShizukuRecorderClient
@@ -76,6 +78,8 @@ class RecordingService : Service() {
     private var previousCommunicationDevice: AudioDeviceInfo? = null
     private var previousSpeakerphoneOn = false
     private var routeMonitor: AudioRouteMonitor? = null
+    private var callMonitor: VoipCallMonitor? = null
+    private var voipCallEnded = false
     private var testSource: Int? = null
     private var testJob: Job? = null
     private var meterJob: Job? = null
@@ -207,6 +211,14 @@ class RecordingService : Service() {
             onDeviceChanged = { device -> audioDeviceChanged(device) }
         }
         routeMonitor?.start()
+        if (type == CallType.WHATSAPP) {
+            voipCallEnded = false
+            callMonitor = VoipCallMonitor(getSystemService(AudioManager::class.java), { recorder?.level ?: 0 }, onEnded = {
+                voipCallEnded = true
+                DetectionDiagnostics.record(DetectionEvent.CALL_ENDED, app)
+                stopRecording()
+            }).also { it.start() }
+        }
 
         if (!showForegroundNotification()) { releaseCapture(); return }
         if (autoSpeaker && !speakerConfirmed) enableSpeakerFallback()
@@ -453,6 +465,8 @@ class RecordingService : Service() {
     }
 
     private fun stopRecording(discard: Boolean = false) {
+        callMonitor?.close()
+        callMonitor = null
         discardRequested = discardRequested || discard
         val stopId = latestStartId
         captureJob?.cancel()
@@ -467,6 +481,8 @@ class RecordingService : Service() {
     }
 
     private suspend fun releaseCapture() {
+        callMonitor?.close()
+        callMonitor = null
         routeMonitor?.close()
         routeMonitor = null
         meterJob?.cancel()
@@ -523,12 +539,16 @@ class RecordingService : Service() {
             callPortions.clear()
             callIntent?.let { intent ->
                 CallApp.entries.find { it.name == intent.getStringExtra(EXTRA_CALL_APP) }?.let { app ->
-                    CallConsentCoordinator.skip(this@RecordingService, app, intent.getStringExtra(EXTRA_CALL_SESSION))
+                    if (voipCallEnded || settings.whatsAppPaymentPaused)
+                        CallConsentCoordinator.finished(this@RecordingService, app, intent.getStringExtra(EXTRA_CALL_SESSION))
+                    else CallConsentCoordinator.skip(this@RecordingService, app, intent.getStringExtra(EXTRA_CALL_SESSION))
                 }
             }
             callIntent = null
+            voipCallEnded = false
             testSource?.let { AudioTestSession.interrupt(it) }
             testSource = null
+            if (settings.whatsAppPaymentPaused) WhatsAppPaymentSafety.showPaused(this@RecordingService)
         }
     }
 
@@ -638,8 +658,11 @@ class RecordingService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val strings = com.callscribe.app.notifications.AppNotifications.localized(this)
+        val voip = testSource == null && activeRecording?.callType == CallType.WHATSAPP
+        val paymentPaused = voip && settings.whatsAppPaymentPaused
         val earbuds = testSource == null && activeRecording?.callType == CallType.WHATSAPP && mutableActiveCall.value?.route?.earbuds == true
-        val message = if (testSource != null) {
+        val baseMessage = if (testSource != null) {
             getString(R.string.notification_test, getString(AudioSourceSupport.label(testSource!!)))
         } else if (earbuds) {
             getString(R.string.notification_earbuds) + ". " + getString(R.string.notification_recording)
@@ -648,11 +671,13 @@ class RecordingService : Service() {
         } else {
             getString(R.string.notification_recording)
         }
+        val message = if (paymentPaused) strings.getString(R.string.payment_recording_continues) else baseMessage
+        val expanded = if (paymentPaused) "$message\n$baseMessage\n${strings.getString(R.string.payment_reopen_tip)}" else message
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(if (testSource != null) R.string.notification_test_title else R.string.recording))
+            .setContentTitle(strings.getString(if (testSource != null) R.string.notification_test_title else if (voip) R.string.payment_recording_title else R.string.recording))
             .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
             .setOngoing(true)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -660,7 +685,12 @@ class RecordingService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
-            .addAction(
+        if (voip) {
+            if (paymentPaused) builder.addAction(0, PaymentApps.reopenLabel(this), PaymentApps.reopenPendingIntent(this))
+            else if (com.callscribe.app.accessibility.CallAccessibilityService.connected.value)
+                builder.addAction(0, strings.getString(R.string.payment_pause), WhatsAppPaymentSafety.pausePendingIntent(this))
+        }
+        builder.addAction(
                 android.R.drawable.ic_media_pause,
                 getString(R.string.stop),
                 PendingIntent.getService(
@@ -677,6 +707,13 @@ class RecordingService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         )
         return builder.build()
+    }
+
+    private fun refreshPaymentNotification(): Boolean {
+        if (!mutableRecording.value || activeRecording?.callType != CallType.WHATSAPP) return false
+        try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification()) }
+        catch (_: RuntimeException) { /* Denying notifications must never interrupt the active microphone. */ }
+        return true
     }
 
     private fun createNotificationChannel() {
@@ -696,6 +733,8 @@ class RecordingService : Service() {
         rulesObserver?.close()
         routeMonitor?.close()
         routeMonitor = null
+        callMonitor?.close()
+        callMonitor = null
         restoreSpeakerFallback()
         scope.launch {
             operations.withLock { releaseCapture() }
@@ -710,6 +749,7 @@ class RecordingService : Service() {
     companion object {
         private var instance: RecordingService? = null
         fun updateCaller(id: String, caller: CallerIdentity) { instance?.applyCaller(id, caller) }
+        fun refreshPaymentNotification(): Boolean = instance?.refreshPaymentNotification() == true
         @Volatile var serviceActive: Boolean = false
             private set
         private val mutableRecording = MutableStateFlow(false)

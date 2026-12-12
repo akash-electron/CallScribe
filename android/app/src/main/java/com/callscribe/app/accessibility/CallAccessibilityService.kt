@@ -35,7 +35,7 @@ class CallAccessibilityService : AccessibilityService() {
     private var speakerClickAttempted = false
     private var speakerConfirmed = false
     private var speakerRetryDeadline = 0L
-    private val signals = CallSignals()
+    private var signals = CallSignals()
     private var audioSignals: CallAudioSignals? = null
     private val handler = Handler(Looper.getMainLooper())
     private val heartbeat = object : Runnable {
@@ -105,6 +105,9 @@ class CallAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        // Only the package from an already delivered window event is used; never read payment-app nodes.
+        if (!settings.whatsAppPaymentPaused && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            com.callscribe.app.payments.PaymentApps.foreground(this, event.packageName?.toString())
         sampleSignals()
     }
 
@@ -186,7 +189,7 @@ class CallAccessibilityService : AccessibilityService() {
     private fun stopRecording() {
         val endedApp = CallPackageResolver.fromPackage(callPackage)
         DetectionDiagnostics.record(DetectionEvent.CALL_ENDED, endedApp)
-        endedApp?.let { CallConsentCoordinator.end(this, it) }
+        endedApp?.let { if (!foregroundOwns(it)) CallConsentCoordinator.end(this, it) }
         callActive = false
         callPackage = null
         recordingId = null
@@ -287,7 +290,7 @@ class CallAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         mutableConnected.value = false
         disconnect()
-        if (callActive) stopRecording()
+        detachDetection()
         handler.removeCallbacks(speakerRetry)
         return super.onUnbind(intent)
     }
@@ -295,7 +298,7 @@ class CallAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         mutableConnected.value = false
         disconnect()
-        if (callActive) stopRecording()
+        detachDetection()
         handler.removeCallbacks(speakerRetry)
         speakerSettingObserver?.close()
         rulesObserver?.close()
@@ -316,9 +319,9 @@ class CallAccessibilityService : AccessibilityService() {
         fun refreshSignals() { instance?.let { service -> service.handler.post { service.sampleSignals() } } }
         fun pauseForPayments(): Boolean {
             val service = instance?.takeIf { connected.value } ?: return false
-            service.disableSelf()
             service.settings.whatsAppPaymentPaused = true
-            if (service.callActive) service.stopRecording()
+            service.disableSelf()
+            service.detachDetection()
             mutableConnected.value = false
             service.disconnect()
             service.handler.removeCallbacks(service.speakerRetry)
@@ -327,6 +330,20 @@ class CallAccessibilityService : AccessibilityService() {
         private const val SPEAKER_RETRY_INTERVAL_MS = 1_000L
         private const val SPEAKER_RETRY_WINDOW_MS = 5_000L
     }
+
+    private fun detachDetection() {
+        val app = CallPackageResolver.fromPackage(callPackage)
+        // The foreground recorder owns an active VoIP call and its end detection from here on.
+        if (app != null && !(RecordingService.isRecording.value && RecordingService.activeCall.value?.callApp == app.name))
+            CallConsentCoordinator.end(this, app)
+        callActive = false
+        callPackage = null
+        recordingId = null
+        signals = CallSignals()
+    }
+
+    private fun foregroundOwns(app: CallApp): Boolean = app != CallApp.PHONE && RecordingService.isRecording.value &&
+        RecordingService.activeCall.value?.callApp == app.name
 
     private fun disconnect() {
         if (instance === this) instance = null

@@ -168,6 +168,13 @@ object CallConsentCoordinator {
         stopRecording(context, app)
     }
 
+    /** The foreground recorder has already saved this session; never send a stop to a later call. */
+    fun finished(context: Context, app: CallApp, sessionId: String?) {
+        if (gate.current(app)?.id != sessionId) return
+        WhatsAppAudioTest.onCallEnded(context, app)
+        gate.end(app)?.let { cancelNotification(context, it.id) }
+    }
+
     private fun stopRecording(context: Context, app: CallApp, discard: Boolean = false, id: String? = null) {
         if (RecordingService.isRecording.value) context.startService(
             Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP_CALL)

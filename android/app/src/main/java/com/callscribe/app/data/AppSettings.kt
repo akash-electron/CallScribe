@@ -127,6 +127,14 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("whatsAppPaymentPaused", false)
         set(value) = prefs.edit().putBoolean("whatsAppPaymentPaused", value).apply()
 
+    var lastPaymentPackage: String?
+        get() = prefs.getString("lastPaymentPackage", null)
+        set(value) = prefs.edit().putString("lastPaymentPackage", value).apply()
+
+    var paymentAppPicks: Set<String>
+        get() = prefs.getStringSet("paymentAppPicks", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("paymentAppPicks", value.toSet()).apply()
+
     var paymentReminderEnabled: Boolean
         get() = prefs.getBoolean("paymentReminderEnabled", false)
         set(value) = prefs.edit().putBoolean("paymentReminderEnabled", value).apply()
@@ -141,7 +149,7 @@ class AppSettings(context: Context) {
 
     fun observePaymentSafety(onChanged: () -> Unit): AutoCloseable {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in setOf("whatsAppPaymentPaused", "devOptionsWarningDismissedMask")) onChanged()
+            if (key in setOf("whatsAppPaymentPaused", "devOptionsWarningDismissedMask", "lastPaymentPackage", "paymentAppPicks")) onChanged()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }

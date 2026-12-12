@@ -21,6 +21,9 @@ import com.callscribe.app.accessibility.CallAccessibilitySettings
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.SecureStorage
+import com.callscribe.app.core.ActiveCall
+import com.callscribe.app.recording.RecordingService
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -83,7 +86,7 @@ class PaymentSafetyTest {
             assertEquals(1, work.count { it.state == WorkInfo.State.ENQUEUED })
             assertEquals(600_000L, WhatsAppPaymentSafety.reminderRequest(settings.paymentReminderMinutes).workSpec.initialDelay)
             val paused = notifications.getNotification(WhatsAppPaymentSafety.STATUS_ID)
-            assertEquals(context.getString(R.string.payment_paused_notification), paused.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertTrue(paused.extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith(context.getString(R.string.payment_paused_notification)))
             assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(paused.contentIntent).savedIntent.action)
             assertEquals(ComponentName(context, CallAccessibilityService::class.java).flattenToString(),
                 shadowOf(paused.contentIntent).savedIntent.getStringExtra(":settings:fragment_args_key"))
@@ -164,6 +167,46 @@ class PaymentSafetyTest {
         assertEquals(ComponentName(context, CallAccessibilityService::class.java),
             intents.first().getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_COMPONENT_NAME))
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, intents.last().action)
+    }
+
+    @Test fun paymentPauseAndAccessibilityUnbindNeverSendStopToAnActiveVoipRecording() {
+        val recording: MutableStateFlow<Boolean> = ReflectionHelpers.getStaticField(RecordingService::class.java, "mutableRecording")
+        val active: MutableStateFlow<ActiveCall?> = ReflectionHelpers.getStaticField(RecordingService::class.java, "mutableActiveCall")
+        withService { service, serviceShadow ->
+            ReflectionHelpers.setField(service, "callActive", true)
+            ReflectionHelpers.setField(service, "callPackage", "com.whatsapp")
+            recording.value = true
+            active.value = ActiveCall("payment-call", CallApp.WHATSAPP.name, "Unknown caller", 0)
+            try {
+                assertTrue(WhatsAppPaymentSafety.pause(context))
+                assertEquals(1, serviceShadow.disableCalls)
+                service.onUnbind(Intent())
+                assertNull("Pausing detection must never ask the foreground recorder to stop", shadowOf(context).nextStartedService)
+                assertTrue(RecordingService.isRecording.value)
+            } finally {
+                recording.value = false
+                active.value = null
+            }
+        }
+    }
+
+    @Test fun reminderDoesNotAskToReenableDetectionUntilTheActiveCallEnds() {
+        val recording: MutableStateFlow<Boolean> = ReflectionHelpers.getStaticField(RecordingService::class.java, "mutableRecording")
+        val active: MutableStateFlow<ActiveCall?> = ReflectionHelpers.getStaticField(RecordingService::class.java, "mutableActiveCall")
+        settings.paymentReminderEnabled = true
+        settings.whatsAppPaymentPaused = true
+        recording.value = true
+        active.value = ActiveCall("payment-call", CallApp.WHATSAPP.name, "Unknown caller", 0)
+        val worker = TestListenableWorkerBuilder<PaymentReminderWorker>(context).build()
+        try {
+            worker.doWork()
+            assertNull(notifications.getNotification(WhatsAppPaymentSafety.REMINDER_ID))
+            assertNull(notifications.getNotification(WhatsAppPaymentSafety.STATUS_ID))
+            recording.value = false
+            active.value = null
+            worker.doWork()
+            assertNotNull(notifications.getNotification(WhatsAppPaymentSafety.REMINDER_ID))
+        } finally { recording.value = false; active.value = null }
     }
 }
 
