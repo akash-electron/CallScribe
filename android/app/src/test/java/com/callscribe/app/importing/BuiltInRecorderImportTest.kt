@@ -128,7 +128,7 @@ class BuiltInRecorderImportTest {
         val now = System.currentTimeMillis() / 1_000
         provider.addedAt = now - 60 // The owner's call just before enabling.
         provider.extraRows = listOf(
-            AudioRow(3, "Boundary.m4a", now - 24 * 60 * 60),
+            AudioRow(3, "Boundary.m4a", now - 24 * 60 * 60 + 5), // 5 s margin: enable() reads the clock after `now`.
             AudioRow(4, "Older.m4a", now - 24 * 60 * 60 - 1),
             AudioRow(5, "Unknown date.m4a", 0)
         )
