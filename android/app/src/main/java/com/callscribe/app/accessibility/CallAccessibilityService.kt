@@ -100,6 +100,7 @@ class CallAccessibilityService : AccessibilityService() {
         handler.postDelayed(heartbeat, DetectionHealth.HEARTBEAT_INTERVAL_MS)
         handler.removeCallbacks(signalPoll)
         handler.post(signalPoll)
+        com.callscribe.app.payments.WhatsAppPaymentSafety.connected(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -108,11 +109,11 @@ class CallAccessibilityService : AccessibilityService() {
     }
 
     private fun sampleSignals() {
-        if (instance !== this) return
+        if (instance !== this || settings.whatsAppPaymentPaused) return
         val root = rootInActiveWindow
         try {
             val packageName = root?.packageName?.toString()
-            val app = CallPackageResolver.fromPackage(packageName)?.takeIf { it in settings.selectedApps }
+            val app = CallPackageResolver.fromPackage(packageName)?.takeIf { packageName in allowedPackages() }
             val nodes = if (root != null && app != null) collectNodes(root) else emptyList()
             val screen = CallScreenDetection.detect(CallPackageResolver.detectionPackage(packageName), nodes)
             val incoming = CallScreenDetection.incoming(CallPackageResolver.detectionPackage(packageName), nodes)
@@ -138,16 +139,20 @@ class CallAccessibilityService : AccessibilityService() {
         }
     }
 
-    internal fun collectNodes(root: AccessibilityNodeInfo): List<CallScreenNode> = buildList { appendNodes(root, this, false, null) }
+    internal fun collectNodes(root: AccessibilityNodeInfo): List<CallScreenNode> {
+        val pkg = root.packageName?.toString()?.takeIf { it in allowedPackages() } ?: return emptyList()
+        return buildList { appendNodes(root, this, false, null, pkg) }
+    }
 
-    private fun appendNodes(node: AccessibilityNodeInfo, output: MutableList<CallScreenNode>, parentClickable: Boolean, parentIndex: Int?) {
+    private fun appendNodes(node: AccessibilityNodeInfo, output: MutableList<CallScreenNode>, parentClickable: Boolean, parentIndex: Int?, pkg: String) {
+        if (node.packageName?.toString() != pkg) return
         val clickable = node.isClickable || parentClickable
         val index = output.size
         output += CallScreenNode(node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(), node.viewIdResourceName.orEmpty(), clickable,
             node.isVisibleToUser, parentIndex)
         for (index in 0 until node.childCount) node.getChild(index)?.let { child ->
             try {
-                appendNodes(child, output, clickable, index)
+                appendNodes(child, output, clickable, index, pkg)
             } finally {
                 child.recycle()
             }
@@ -196,10 +201,16 @@ class CallAccessibilityService : AccessibilityService() {
         SpeakerDecision.shouldEnable(settings.autoSpeaker, autoSpeaker, AudioTestSession.isActive || WhatsAppAudioTest.blocksRecording) &&
             CallPackageResolver.fromPackage(callPackage)?.let { CallConsentCoordinator.canStart(this, it, recordingId) } == true
 
+    private fun allowedPackages(): Set<String> {
+        val apps = settings.selectedApps.intersect(setOf(CallApp.PHONE, CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS))
+        val dialer = if (CallApp.PHONE in apps) runCatching { getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull() else null
+        return CallPackageResolver.packages(apps, dialer)
+    }
+
     private fun applySelectedPackages() {
         if (!::settings.isInitialized) return
-        val dialer = if (CallApp.PHONE in settings.selectedApps) runCatching { getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull() else null
-        val packages = CallPackageResolver.packages(settings.selectedApps, dialer)
+        // selectedPackages supplies an unparsed sentinel when empty; never subscribe to ALL apps.
+        val packages = allowedPackages()
         val current = serviceInfo ?: return
         if (current.packageNames?.toSet() != packages) setServiceInfo(android.accessibilityservice.AccessibilityServiceInfo().also {
             it.eventTypes = current.eventTypes
@@ -303,6 +314,16 @@ class CallAccessibilityService : AccessibilityService() {
             return true
         }
         fun refreshSignals() { instance?.let { service -> service.handler.post { service.sampleSignals() } } }
+        fun pauseForPayments(): Boolean {
+            val service = instance?.takeIf { connected.value } ?: return false
+            service.disableSelf()
+            service.settings.whatsAppPaymentPaused = true
+            if (service.callActive) service.stopRecording()
+            mutableConnected.value = false
+            service.disconnect()
+            service.handler.removeCallbacks(service.speakerRetry)
+            return true
+        }
         private const val SPEAKER_RETRY_INTERVAL_MS = 1_000L
         private const val SPEAKER_RETRY_WINDOW_MS = 5_000L
     }
@@ -314,5 +335,6 @@ class CallAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(signalPoll)
         audioSignals?.close()
         audioSignals = null
+        com.callscribe.app.payments.WhatsAppPaymentSafety.disconnected(this)
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,6 +89,34 @@ import com.callscribe.app.ui.theme.tapScale
 fun AppBar(title: String = stringResource(R.string.app_name), onBack: (() -> Unit)? = null,
            actions: @Composable RowScope.() -> Unit = {}) {
     val brand = stringResource(R.string.app_name)
+    val openDrawer = LocalOpenSettingsDrawer.current
+    val trailing: @Composable RowScope.() -> Unit = {
+        actions()
+        if (openDrawer != null) IconButton(onClick = openDrawer, modifier = Modifier.size(AppSpacing.touchTarget)) {
+            val label = stringResource(R.string.drawer_open)
+            Box(Modifier.semantics { contentDescription = label }) {
+                AppBrandMark(Modifier.size(AppSpacing.logo).clearAndSetSemantics {})
+            }
+        }
+    }
+    // At large font sizes the title gets a full-width, naturally measured line below the controls.
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.statusBarsPadding().padding(bottom = AppSpacing.small)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.small), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(AppSpacing.touchTarget)) {
+                        Icon(AppIcons.ArrowBack, stringResource(R.string.back))
+                    }
+                    AppBrandMark(Modifier.size(AppSpacing.logo))
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    trailing()
+                }
+                Text(title, Modifier.padding(horizontal = AppSpacing.page).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        return
+    }
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
@@ -101,8 +131,8 @@ fun AppBar(title: String = stringResource(R.string.app_name), onBack: (() -> Uni
             if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(AppSpacing.touchTarget)) {
                 Icon(AppIcons.ArrowBack, stringResource(R.string.back))
             }
-        }, actions = { Row(Modifier.padding(end = AppSpacing.small), content = actions) },
-        expandedHeight = AppSpacing.action,
+        }, actions = { Row(Modifier.padding(end = AppSpacing.small), verticalAlignment = Alignment.CenterVertically, content = trailing) },
+        expandedHeight = AppSpacing.action * LocalDensity.current.fontScale.coerceAtLeast(1f),
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
             actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
     )

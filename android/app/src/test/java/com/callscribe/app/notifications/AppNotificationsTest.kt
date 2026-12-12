@@ -89,4 +89,26 @@ class AppNotificationsTest {
         val intent = shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent
         assertEquals(AppNotifications.DEST_UPDATE, intent.getStringExtra(AppNotifications.EXTRA_DESTINATION))
     }
+
+    @Test fun savedAndUpdateSwitchesPersistAndSuppressOnlyTheirOptionalAlerts() {
+        val settings = AppSettings(context)
+        assertTrue(settings.savedNotifications)
+        assertTrue(settings.updateNotifications)
+        settings.savedNotifications = false
+        settings.updateNotifications = false
+        assertFalse(AppSettings(context).savedNotifications)
+        assertFalse(AppSettings(context).updateNotifications)
+        AppNotifications.saved(context, Recording("muted", "", 1))
+        assertTrue(UpdateNotifications.available(context, AndroidRelease("v1.2.3", "Changes", 3)))
+        UpdateNotifications.ready(context)
+        assertTrue(manager.activeNotifications.isEmpty())
+        assertTrue(settings.autoUpdateCheck)
+        assertTrue(settings.newsNotifications)
+        assertTrue(AppNotifications.allowed(context, AppNotifications.RECORDING))
+        settings.savedNotifications = true
+        settings.updateNotifications = true
+        AppNotifications.saved(context, Recording("restored", "", 1))
+        assertTrue(UpdateNotifications.available(context, AndroidRelease("v1.2.3", "Changes", 3)))
+        assertEquals(setOf(AppNotifications.SAVED, AppNotifications.UPDATES), manager.activeNotifications.map { it.notification.channelId }.toSet())
+    }
 }

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,40 +53,41 @@ internal fun openAboutLink(context: Context, link: AboutLink) {
 }
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, onUpdates: () -> Unit, onNews: () -> Unit = {}) {
+fun AboutScreen(onBack: () -> Unit, onUpdates: () -> Unit, onNews: () -> Unit = {}, onLab: () -> Unit = {}) {
     val context = LocalContext.current
+    var versionTaps by remember { mutableIntStateOf(0) }
     var licences by rememberSaveable { mutableStateOf(false) }
     if (licences) LicencesDialog { licences = false }
-    Scaffold(topBar = { AppBar(stringResource(R.string.settings_about), onBack) }) { padding ->
-        AppList(padding) {
+    SettingsScaffold(stringResource(R.string.settings_about), onBack) {
             item { Column(Modifier.fillMaxWidth().padding(vertical = AppSpacing.medium),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 AppBrandMark(Modifier.size(AppSpacing.illustration * 2))
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.heightIn(min = AppSpacing.touchTarget).clickable {
+                        versionTaps++
+                        if (versionTaps == 7) { versionTaps = 0; onLab() }
+                    }.padding(vertical = AppSpacing.small),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(R.string.about_credit), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             } }
-            item { AppCard {
-                SectionTitle(stringResource(R.string.about_electron))
+            item { SettingsSection(stringResource(R.string.about_electron)) {
                 SettingsAction(stringResource(R.string.about_star), AppIcons.CheckCircle) { openAboutLink(context, AboutLink.RELEASES) }
                 SettingsAction(stringResource(R.string.about_follow), AppIcons.Contacts) { openAboutLink(context, AboutLink.GITHUB) }
                 SettingsAction(stringResource(R.string.about_instagram), AppIcons.Chat) { openAboutLink(context, AboutLink.INSTAGRAM) }
             } }
-            item { AppCard {
+            item { SettingsSection {
                 SettingsAction(stringResource(R.string.about_updates), AppIcons.Retry, onUpdates)
                 SettingsAction(stringResource(R.string.news_title), AppIcons.Notifications, onNews)
                 SettingsAction(stringResource(R.string.licences), AppIcons.Notes) { licences = true }
                 SettingsAction(stringResource(R.string.copy_diagnostics), AppIcons.Info) { copyDiagnostics(context) }
             } }
-            item { AppCard {
-                SectionTitle(stringResource(R.string.about_privacy), AppIcons.Shield)
+            item { SettingsSection(stringResource(R.string.about_privacy)) {
                 Text(stringResource(R.string.about_local), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.privacy_storage_help), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } }
             item { Spacer(Modifier.height(AppSpacing.medium)) }
-        }
     }
 }
 

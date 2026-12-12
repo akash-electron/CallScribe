@@ -47,7 +47,7 @@
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:multiprocess="false"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
@@ -87,7 +87,7 @@
         </service>
 
         <service
-            android:name=".selfadb.PairingSessionService" android:exported="false" android:foregroundServiceType="specialUse">
+            android:name=".selfadb.PairingSessionService" android:enabled="false" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started local wireless debugging pairing with notification reply; stops after three minutes" />
         </service>
@@ -102,6 +102,12 @@
         <receiver
             android:name=".selfadb.PairingCodeReceiver"
             android:exported="false" />
+        <receiver android:name=".payments.PaymentPauseReceiver" android:exported="false" />
+        <service android:name=".payments.WhatsAppRecordingTile" android:exported="true"
+            android:label="@string/whatsapp_recording" android:icon="@drawable/ic_notification"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <receiver android:name=".selfadb.SelfAdbReconnectReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

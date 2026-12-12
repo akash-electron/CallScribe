@@ -5,12 +5,20 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.StarBorder
 
 /** Google Material Symbols Outlined, 24px/400, Apache-2.0.
  * Source: github.com/google/material-design-icons/tree/master/symbols/web
  * Kept as vectors so icons stay sharp, work offline and need no font/dependency changes.
  */
 object AppIcons {
+    val Appearance get() = androidx.compose.material.icons.Icons.Outlined.Palette
+    val Language get() = androidx.compose.material.icons.Icons.Outlined.Language
+    val Close get() = androidx.compose.material.icons.Icons.Outlined.Close
+    val Star get() = androidx.compose.material.icons.Icons.Outlined.StarBorder
     private fun symbol(name: String, data: String, mirror: Boolean = false) = ImageVector.Builder(
         name = name, defaultWidth = 24.dp, defaultHeight = 24.dp,
         viewportWidth = 960f, viewportHeight = 960f, autoMirror = mirror

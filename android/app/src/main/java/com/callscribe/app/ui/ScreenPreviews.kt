@@ -109,7 +109,7 @@ private fun CallDetailPreview() = PreviewTheme {
 
 @ThemePreviews
 @Composable
-private fun SettingsPreview() = PreviewTheme { SettingsPage(SettingsUiState(), pairing = { DesktopPairingContent() }) }
+private fun SettingsPreview() = PreviewTheme { SettingsPage() }
 
 @ThemePreviews
 @Composable
@@ -122,7 +122,7 @@ private fun ShizukuGuidePreview() = PreviewTheme { ShizukuSetupPage(ShizukuStatu
 @ThemePreviews
 @Composable
 private fun DesktopPairingPreview() = PreviewTheme {
-    Scaffold(topBar = { AppBar(stringResource(R.string.setup_desktop), onBack = {}) }) { padding ->
-        AppList(padding) { item { AppCard { DesktopPairingContent() } } }
+    SettingsScaffold(stringResource(R.string.setup_desktop), onBack = {}) {
+        item { SettingsSection { DesktopPairingContent() } }
     }
 }

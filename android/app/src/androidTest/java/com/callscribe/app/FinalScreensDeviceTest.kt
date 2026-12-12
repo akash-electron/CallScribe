@@ -252,7 +252,7 @@ class FinalScreensDeviceTest {
                 tap("Pause")
                 device.pressBack()
                 tap("Settings")
-                show("Appearance".uppercase())
+                show("Appearance")
                 capture("settings-$theme")
                 tap("Recording rules")
                 show("Record all calls")

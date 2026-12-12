@@ -38,6 +38,7 @@ object SelfAdbController {
     private var pairingRequested = false
 
     @Synchronized fun initialize(supplied: Context) {
+        if (!AppSettings(supplied).labEnabled) { mutableStatus.value = SelfAdbStatus(SelfAdbState.OFF); return }
         if (context != null) return
         context = supplied.applicationContext
         if (Build.VERSION.SDK_INT < 30) { mutableStatus.value = SelfAdbStatus(SelfAdbState.UNSUPPORTED); return }
@@ -75,6 +76,7 @@ object SelfAdbController {
     }
 
     fun beginPairing(context: Context) {
+        if (!AppSettings(context).labEnabled) return
         initialize(context)
         AppSettings(context).selfAdbEnabled = true
         pairingRequested = true
@@ -85,6 +87,7 @@ object SelfAdbController {
 
     fun pair(code: CharArray, finished: () -> Unit = {}) {
         val app = context
+        if (app != null && !AppSettings(app).labEnabled) { code.fill('\u0000'); finished(); return }
         if (app == null || code.size != 6 || code.any { it !in '0'..'9' }) {
             code.fill('\u0000'); if (app != null) PairingNotifications.show(app, false, error = true); finished(); return
         }
@@ -183,6 +186,7 @@ object SelfAdbController {
     }
 
     internal suspend fun acquire(client: Any): HelperConnection = withContext(Dispatchers.Main.immediate) {
+        check(context?.let { AppSettings(it).labEnabled } == true) { "Lab is off" }
         check(owner == null) { "Built-in recorder is busy" }
         check(status.value.state == SelfAdbState.CONNECTED)
         checkNotNull(helper).also { owner = client }

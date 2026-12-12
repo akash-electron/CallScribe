@@ -48,8 +48,7 @@ fun UpdateSettingsCard(settings: AppSettings) {
     val ready = remember(store, revision) { store.ready }
     val offered = remember(store, revision) { store.offered }
     val working = status in setOf(UpdateStatus.QUEUED, UpdateStatus.CHECKING, UpdateStatus.DOWNLOADING, UpdateStatus.INSTALLING)
-    AppCard {
-        Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.titleMedium)
+    SettingsSection(stringResource(R.string.updates_title)) {
         Text(stringResource(R.string.update_current, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.update_latest, release?.tag ?: stringResource(R.string.update_not_checked)),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

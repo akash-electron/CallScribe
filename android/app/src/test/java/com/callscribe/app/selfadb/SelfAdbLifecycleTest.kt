@@ -34,6 +34,8 @@ class SelfAdbLifecycleTest {
         assertFalse(settings.shizukuEnabled)
         assertFalse(settings.autoSpeaker)
         settings.selfAdbEnabled = true
+        assertFalse(AppSettings(context).selfAdbEnabled)
+        settings.labEnabled = true
         assertTrue(AppSettings(context).selfAdbEnabled)
         settings.selfAdbEnabled = false
         assertFalse(AppSettings(context).selfAdbEnabled)
@@ -43,6 +45,7 @@ class SelfAdbLifecycleTest {
         // Robolectric supplies a Wi-Fi network by default, so make the scenario explicit.
         shadowOf(context.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
         AppSettings(context).selfAdbEnabled = true
+        AppSettings(context).labEnabled = true
         SelfAdbController.initialize(context)
         assertEquals(SelfAdbState.NEEDS_WIFI, SelfAdbController.status.value.state)
         assertNull(SelfAdbController.status.value.uid)

@@ -62,7 +62,8 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
                 (settings.rules.mode != RuleMode.ALLOWLIST || settings.rules.selectedContacts.isNotEmpty())
         )
     }
-    AutoRecordStatusContent(status, detectionMayBePaused = detection == DetectionStatus.MAY_BE_PAUSED &&
+    // A deliberate payment pause is explained by its own Home card; never prompt an immediate reconnect.
+    AutoRecordStatusContent(status, paymentPaused = settings.whatsAppPaymentPaused, detectionMayBePaused = detection == DetectionStatus.MAY_BE_PAUSED &&
         AutoRecordPath.WHATSAPP_ACCESSIBILITY in status.paths) {
         if (status.reason == AutoRecordOffReason.AUDIO_PERMISSION) importAction.request()
         else if (status.reason == AutoRecordOffReason.NO_APPS || status.reason == AutoRecordOffReason.CALL_RULES) onFixSettings()
@@ -73,7 +74,7 @@ fun AutoRecordStatusCard(settings: AppSettings, onFixSetup: () -> Unit, onFixAdv
 }
 
 @Composable
-internal fun AutoRecordStatusContent(status: AutoRecordStatus, detectionMayBePaused: Boolean = false, onFix: () -> Unit = {}) {
+internal fun AutoRecordStatusContent(status: AutoRecordStatus, detectionMayBePaused: Boolean = false, paymentPaused: Boolean = false, onFix: () -> Unit = {}) {
     val setupWarning = !status.on || status.reason == AutoRecordOffReason.AUDIO_PERMISSION
     val warning = setupWarning || detectionMayBePaused
     Surface(shape = RoundedCornerShape(AppRadii.group), modifier = Modifier.fillMaxWidth(),
@@ -99,7 +100,7 @@ internal fun AutoRecordStatusContent(status: AutoRecordStatus, detectionMayBePau
             if (detectionMayBePaused) {
                 Text(stringResource(R.string.detection_heartbeat_missing), color = MaterialTheme.colorScheme.onErrorContainer)
             }
-            if (setupWarning) {
+            if (setupWarning && !(paymentPaused && status.reason == AutoRecordOffReason.ACCESSIBILITY)) {
                 Text(stringResource(when (status.reason) {
                     AutoRecordOffReason.NO_APPS -> R.string.auto_record_no_apps
                     AutoRecordOffReason.IMPORT_DISABLED -> R.string.auto_record_import_disabled

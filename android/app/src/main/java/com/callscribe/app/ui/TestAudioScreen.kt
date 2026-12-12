@@ -90,19 +90,18 @@ internal data class AudioTestUiState(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: () -> Unit, onBetterAudioSetup: () -> Unit = {}) {
+fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit) {
     val context = LocalContext.current
     val playError = stringResource(R.string.test_play_error)
     val startError = stringResource(R.string.test_start_error)
     val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val normalSources = remember(context) { AudioSourceSupport.available(context) }
-    val shizuku = rememberShizukuController()
-    val shizukuStatus by shizuku.status.collectAsStateWithLifecycle()
+    val shizukuStatus = if (settings.labEnabled) rememberShizukuController().status.collectAsStateWithLifecycle().value else ShizukuStatus.NOT_INSTALLED
     val builtInStatus by com.callscribe.app.selfadb.SelfAdbController.status.collectAsStateWithLifecycle()
     val effectiveShellStatus = if (settings.selfAdbEnabled && builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED) ShizukuStatus.READY else shizukuStatus
     var callType by rememberSaveable { mutableStateOf(settings.testCallType) }
-    val sources = normalSources + ShizukuSources.availableFor(callType, android.os.Build.VERSION.SDK_INT, android.os.Build.MANUFACTURER)
+    val sources = normalSources + if (settings.labEnabled) ShizukuSources.availableFor(callType, android.os.Build.VERSION.SDK_INT, android.os.Build.MANUFACTURER) else emptyList()
     val samples by AudioTestSession.samples.collectAsStateWithLifecycle()
     val connected by CallAccessibilityService.connected.collectAsStateWithLifecycle()
     var selectedSource by rememberSaveable { mutableIntStateOf(settings.preferredSource(callType)) }
@@ -211,8 +210,7 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
 
     TestAudioPage(AudioTestUiState(sources, callType, samples, connected, selectedSource, speakerOffConfirmed, micGranted,
         recording, effectiveShellStatus, recommendation, pendingSource, playingSource, playbackErrors,
-        builtInConnected = builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED), onBack, onShizukuSetup,
-        onBetterAudioSetup = onBetterAudioSetup,
+        builtInConnected = builtInStatus.state == com.callscribe.app.selfadb.SelfAdbState.CONNECTED), onBack,
         onCallType = { type ->
             stopPlayback(); AudioTestSession.selectCallType(type); callType = type; settings.testCallType = type
             selectedSource = settings.preferredSource(type); playbackErrors = emptyMap()
@@ -240,26 +238,18 @@ fun TestAudioScreen(settings: AppSettings, onBack: () -> Unit, onShizukuSetup: (
 }
 
 @Composable
-internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onShizukuSetup: () -> Unit = {},
+internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {},
                            onCallType: (CallType) -> Unit = {}, onDetection: () -> Unit = {}, onMicrophone: () -> Unit = {},
                            onSpeakerOff: () -> Unit = {}, onEnableSpeaker: () -> Unit = {}, onRecord: (Int) -> Unit = {},
-                            onPlay: (Int) -> Unit = {}, onMark: (Int, Boolean) -> Unit = { _, _ -> }, onSelect: (Int) -> Unit = {},
-                            onBetterAudioSetup: () -> Unit = {}) = with(state) {
-    Scaffold(topBar = {
-        AppBar(stringResource(R.string.test_audio), onBack)
-    }) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+                             onPlay: (Int) -> Unit = {}, onMark: (Int, Boolean) -> Unit = { _, _ -> }, onSelect: (Int) -> Unit = {}) = with(state) {
+    SettingsScaffold(stringResource(R.string.test_audio), onBack) {
             item {
                 Text(stringResource(R.string.test_compare), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.test_compare_help), Modifier.padding(top = 8.dp))
                 Text(stringResource(R.string.test_private_help), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
             item {
-                GroupCard {
+                SettingsSection {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.test_call_type), fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.test_call_type_help), style = MaterialTheme.typography.bodySmall)
@@ -272,14 +262,11 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onS
                                 Text(callTypeLabel(type), Modifier.padding(start = 8.dp))
                             }
                         }
-                         Text(if (builtInConnected) stringResource(R.string.adb_connected) else shizukuLabel(shizukuStatus), style = MaterialTheme.typography.bodyMedium)
-                         TextButton(onClick = onBetterAudioSetup, enabled = !recording) { Text(stringResource(R.string.better_call_audio)) }
-                        TextButton(onClick = onShizukuSetup, enabled = !recording) { Text(stringResource(R.string.test_shizuku_setup)) }
                     }
                 }
             }
             item {
-                GroupCard {
+                SettingsSection {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(if (connected) R.string.test_detection_connected else R.string.normal_mode), fontWeight = FontWeight.SemiBold)
                         Text(stringResource(if (connected) R.string.test_detection_help else R.string.normal_mode_help), style = MaterialTheme.typography.bodySmall)
@@ -312,7 +299,7 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onS
                     }
                     AudioTestRecommendation.KeepTesting -> Text(stringResource(R.string.test_keep_testing), style = MaterialTheme.typography.bodyMedium)
                     AudioTestRecommendation.OfferAutoSpeaker -> {
-                        GroupCard {
+                        SettingsSection {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.test_no_source), fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.test_speaker_offer))
@@ -349,7 +336,6 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {}, onS
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-        }
     }
 }
 
@@ -371,7 +357,7 @@ internal fun AudioSourceCard(
 ) {
     val outcome = sample?.result?.outcome
     val playable = sample != null && outcome !in setOf(AudioTestOutcome.RECORDING, AudioTestOutcome.FAILED, AudioTestOutcome.INTERRUPTED)
-    GroupCard {
+    SettingsSection {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val sourceName = stringResource(AudioSourceSupport.label(source))
             Text(sourceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

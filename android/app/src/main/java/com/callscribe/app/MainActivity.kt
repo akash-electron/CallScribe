@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.PrivacyMaintenance
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CALLS, DETAIL, SETTINGS, RECORDING_RULES, ABOUT, WHATSAPP_RECORDING, TEST_AUDIO, WHATSAPP_AUDIO_TEST, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB, ONBOARDING, UPDATES, NEWS }
+internal enum class Screen { HOME, CALLS, DETAIL, SETTINGS, APPEARANCE, LANGUAGE, PHONE_CALLS, NOTIFICATIONS, PRIVACY, SUMMARY, RECORDING_RULES, ABOUT, LAB, WHATSAPP_RECORDING, TEST_AUDIO, WHATSAPP_AUDIO_TEST, SHIZUKU_SETUP, DETECTION_LOG, SELF_ADB, ONBOARDING, UPDATES, NEWS }
 
 @Composable
 private fun CallScribeApp(notificationIntent: Intent?) {
@@ -219,6 +220,9 @@ private fun CallScribeApp(notificationIntent: Intent?) {
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
+    val entry by navigation.currentBackStackEntryAsState()
+    com.callscribe.app.ui.SettingsDrawer(settings, enabled = setupComplete && entry?.destination?.route != Screen.ONBOARDING.name,
+        onOpen = { destination -> navigation.navigate(destination.route) { launchSingleTop = true } }) {
     NavHost(navigation, startDestination = start.name, modifier = Modifier.fillMaxSize(),
         enterTransition = {
             if (motion) slideInHorizontally(tween(AppMotion.standard, easing = AppMotion.emphasized)) { it / 12 } + fadeIn(tween(AppMotion.standard, easing = AppMotion.emphasized))
@@ -265,7 +269,9 @@ private fun CallScribeApp(notificationIntent: Intent?) {
                     .onFailure { Toast.makeText(context, R.string.discard_error, Toast.LENGTH_LONG).show() }
             }, onHome = { tab(AppTab.HOME) }, onCalls = { tab(AppTab.CALLS) }, callsOnly = screen == Screen.CALLS,
             detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi,
-            autoRecordStatus = { com.callscribe.app.ui.AutoRecordStatusCard(settings,
+            autoRecordStatus = {
+                com.callscribe.app.ui.PaymentSafetyHomeCards(settings)
+                com.callscribe.app.ui.AutoRecordStatusCard(settings,
                 onFixSetup = { settings.setupStep = 2; show(Screen.ONBOARDING) },
                 onFixAdvanced = { show(Screen.WHATSAPP_RECORDING) }, onFixSettings = { tab(AppTab.SETTINGS) }) }
         )
@@ -298,26 +304,37 @@ private fun CallScribeApp(notificationIntent: Intent?) {
                     .onFailure { Toast.makeText(context, R.string.call_delete_failed, Toast.LENGTH_LONG).show() }
             } }
         )
-        Screen.SETTINGS -> SettingsScreen(settings, onBack = ::back,
-            onDetectionLog = { show(Screen.DETECTION_LOG) },
-            onWhatsAppRecording = { show(Screen.WHATSAPP_RECORDING) },
-            onSetup = { settings.setupStep = 0; show(Screen.ONBOARDING) }, onTab = ::tab,
-            onRules = { show(Screen.RECORDING_RULES) }, onAbout = { show(Screen.ABOUT) })
+        Screen.SETTINGS -> SettingsScreen(settings, onTab = ::tab,
+            onOpen = { destination -> navigation.navigate(destination.route) { launchSingleTop = true } })
+        Screen.APPEARANCE -> com.callscribe.app.ui.AppearanceScreen(settings, ::back)
+        Screen.LANGUAGE -> com.callscribe.app.ui.LanguageScreen(::back)
+        Screen.PHONE_CALLS -> com.callscribe.app.ui.PhoneCallsScreen(settings, ::back,
+            onSetup = { settings.setupStep = 0; show(Screen.ONBOARDING) })
+        Screen.NOTIFICATIONS -> com.callscribe.app.ui.NotificationsScreen(settings, ::back)
+        Screen.PRIVACY -> com.callscribe.app.ui.PrivacyScreen(settings, ::back)
+        Screen.SUMMARY -> com.callscribe.app.ui.SummarySettingsScreen(settings, ::back)
         Screen.RECORDING_RULES -> com.callscribe.app.ui.RecordingRulesScreen(settings, ::back)
-        Screen.ABOUT -> com.callscribe.app.ui.AboutScreen(::back, onUpdates = { show(Screen.UPDATES) }, onNews = { show(Screen.NEWS) })
+        Screen.ABOUT -> com.callscribe.app.ui.AboutScreen(::back, onUpdates = { show(Screen.UPDATES) }, onNews = { show(Screen.NEWS) }, onLab = {
+            settings.labEnabled = true
+            com.callscribe.app.payments.LabFeatures.sync(context)
+            show(Screen.LAB)
+        })
+        Screen.LAB -> if (settings.labEnabled) com.callscribe.app.ui.LabScreen(settings, ::back,
+            onSelfAdb = { show(Screen.SELF_ADB) }, onShizuku = { show(Screen.SHIZUKU_SETUP) }) else LaunchedEffect(Unit) { back() }
         Screen.UPDATES -> com.callscribe.app.ui.UpdatesScreen(settings, ::back)
         Screen.NEWS -> com.callscribe.app.ui.NewsScreen(::back)
-        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = ::back, onShizukuSetup = { show(Screen.SHIZUKU_SETUP) },
-            onBetterAudioSetup = { show(Screen.SELF_ADB) })
+        Screen.TEST_AUDIO -> TestAudioScreen(settings, onBack = ::back)
         Screen.WHATSAPP_RECORDING -> com.callscribe.app.ui.WhatsAppRecordingScreen(settings, onBack = ::back,
-            onSelfAdbSetup = { show(Screen.SELF_ADB) }, onShizukuSetup = { show(Screen.SHIZUKU_SETUP) }, onTest = { show(Screen.TEST_AUDIO) },
+            onTest = { show(Screen.TEST_AUDIO) },
+            onDetectionLog = { show(Screen.DETECTION_LOG) },
             onMatrixTest = { show(Screen.WHATSAPP_AUDIO_TEST) })
         Screen.WHATSAPP_AUDIO_TEST -> com.callscribe.app.ui.WhatsAppAudioTestScreen(settings, onBack = ::back)
-        Screen.SHIZUKU_SETUP -> ShizukuSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) })
+        Screen.SHIZUKU_SETUP -> if (settings.labEnabled) ShizukuSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) }) else LaunchedEffect(Unit) { back() }
         Screen.DETECTION_LOG -> com.callscribe.app.ui.DetectionLogScreen(onBack = ::back)
-        Screen.SELF_ADB -> com.callscribe.app.ui.SelfAdbSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) })
+        Screen.SELF_ADB -> if (settings.labEnabled) com.callscribe.app.ui.SelfAdbSetupScreen(onBack = ::back, onTest = { show(Screen.TEST_AUDIO) }) else LaunchedEffect(Unit) { back() }
         }
       } }
+    }
     }
 }
 

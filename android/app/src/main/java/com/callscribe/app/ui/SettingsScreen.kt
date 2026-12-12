@@ -1,219 +1,167 @@
 package com.callscribe.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import com.callscribe.app.ui.theme.MotionTextButton as TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.text.style.TextOverflow
+import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
-import com.callscribe.app.core.CallApp
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.ThemeMode
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.tapScale
 
-internal data class SettingsUiState(
-    val apps: Set<CallApp> = CallApp.defaults,
-    val retention: String = "0", val callerPermission: Boolean = false,
-    val message: Int? = null, val messageError: Boolean = false, val themeMode: ThemeMode = ThemeMode.SYSTEM
+/** One destination catalog drives both Settings and the drawer. Routes are NavHost names. */
+internal enum class SettingsDestination(val title: Int) {
+    APPEARANCE(R.string.appearance), LANGUAGE(R.string.ui_language),
+    PHONE_CALLS(R.string.calls_phone), WHATSAPP_RECORDING(R.string.whatsapp_recording),
+    RECORDING_RULES(R.string.recording_rules), NOTIFICATIONS(R.string.settings_notifications),
+    UPDATES(R.string.updates_title), PRIVACY(R.string.settings_privacy),
+    SUMMARY(R.string.settings_summary_sync), ABOUT(R.string.settings_about), NEWS(R.string.news_title);
+
+    val route: String get() = name
+}
+
+internal val settingsGroups = listOf(
+    R.string.settings_personalize to listOf(SettingsDestination.APPEARANCE, SettingsDestination.LANGUAGE),
+    R.string.recording to listOf(SettingsDestination.PHONE_CALLS, SettingsDestination.WHATSAPP_RECORDING, SettingsDestination.RECORDING_RULES),
+    R.string.settings_app to listOf(SettingsDestination.NOTIFICATIONS, SettingsDestination.UPDATES, SettingsDestination.PRIVACY, SettingsDestination.SUMMARY, SettingsDestination.ABOUT)
 )
+internal val drawerDestinations = settingsGroups.flatMap { it.second } + SettingsDestination.NEWS
+
+internal fun SettingsDestination.icon(): ImageVector = when (this) {
+    SettingsDestination.APPEARANCE -> AppIcons.Appearance
+    SettingsDestination.LANGUAGE -> AppIcons.Language
+    SettingsDestination.PHONE_CALLS -> AppIcons.Call
+    SettingsDestination.WHATSAPP_RECORDING -> AppIcons.Chat
+    SettingsDestination.RECORDING_RULES -> AppIcons.Contacts
+    SettingsDestination.NOTIFICATIONS, SettingsDestination.NEWS -> AppIcons.Notifications
+    SettingsDestination.UPDATES -> AppIcons.Retry
+    SettingsDestination.PRIVACY -> AppIcons.Shield
+    SettingsDestination.SUMMARY -> AppIcons.Desktop
+    SettingsDestination.ABOUT -> AppIcons.Info
+}
 
 @Composable
-fun SettingsScreen(settings: AppSettings, onBack: () -> Unit,
-                   onSetup: () -> Unit, onWhatsAppRecording: () -> Unit, onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {},
-                     onRules: () -> Unit = {}, onAbout: () -> Unit = {}) {
-    val context = LocalContext.current
-    fun allowed(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-    var state by remember(settings) { mutableStateOf(SettingsUiState(settings.selectedApps,
-        retention = settings.retentionDays.toString(), callerPermission = allowed(Manifest.permission.READ_CALL_LOG), themeMode = settings.themeMode)) }
-    fun update(next: SettingsUiState) {
-        if (next.apps != state.apps) settings.selectedApps = next.apps
-        if (next.retention != state.retention) next.retention.toIntOrNull()?.let { settings.retentionDays = it }
-        if (next.themeMode != state.themeMode) settings.themeMode = next.themeMode
-        state = next
+internal fun SettingsScaffold(title: String, onBack: (() -> Unit)? = null,
+                              bottomBar: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
+    Scaffold(topBar = { AppBar(title, onBack) }, bottomBar = bottomBar) { padding ->
+        AppList(padding, spacing = AppSpacing.medium) {
+            content()
+            item { Spacer(Modifier.height(AppSpacing.large)) }
+        }
     }
-    fun message(value: Int, error: Boolean = false) { state = state.copy(message = value, messageError = error) }
-    val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        update(state.copy(callerPermission = granted))
-        if (granted) com.callscribe.app.data.CallerResolution.enqueue(context)
-        message(if (granted) R.string.caller_matching_enabled else R.string.caller_matching_off)
+}
+
+/** Flat sections, shared by every settings page; no expandable cards or nested scrolling. */
+@Composable
+internal fun SettingsSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        if (title != null) SectionTitle(title)
+        GroupDivider()
+        content()
     }
-    fun requestPhone() { phonePermission.launch(Manifest.permission.READ_CALL_LOG) }
-    SettingsPage(
-        state = state, onChange = ::update, onBack = onBack, onSetup = onSetup,
-        onAppChange = { app, checked ->
-            update(state.copy(apps = if (checked) state.apps + app else state.apps - app))
-        },
-        onPhonePermission = ::requestPhone,
-        pairing = { DesktopPairingCard(settings) },
-        background = { BatteryGuidance() }, builtInRecorder = { BuiltInRecorderCard(settings) },
-        updates = { UpdateSettingsCard(settings) },
-        news = { NewsSettings(settings) },
-        onTab = onTab, onDetectionLog = onDetectionLog, onWhatsAppRecording = onWhatsAppRecording, onRules = onRules, onAbout = onAbout
+}
+
+@Composable
+internal fun SettingsScreen(settings: AppSettings, onTab: (AppTab) -> Unit = {}, onOpen: (SettingsDestination) -> Unit) {
+    val summaries = rememberSettingsSummaries(settings)
+    SettingsPage(summaries, onTab, onOpen)
+}
+
+@Composable
+internal fun SettingsPage(summaries: Map<SettingsDestination, String> = emptyMap(), onTab: (AppTab) -> Unit = {},
+                          onOpen: (SettingsDestination) -> Unit = {}) {
+    SettingsScaffold(stringResource(R.string.settings), bottomBar = { AppBottomBar(AppTab.SETTINGS, onTab) }) {
+        settingsGroups.forEach { (title, rows) ->
+            item { SettingsSection(stringResource(title)) {
+                rows.forEach { destination ->
+                    SettingsRow(stringResource(destination.title), summaries[destination], destination.icon(), { onOpen(destination) })
+                }
+            } }
+        }
+    }
+}
+
+@Composable
+internal fun rememberSettingsSummaries(settings: AppSettings): Map<SettingsDestination, String> {
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(settings) {
+        val observer = settings.observeSettings { revision++ }
+        onDispose { observer.close() }
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { revision++ }
+    val import by com.callscribe.app.importing.BuiltInRecorderImport.state.collectAsState()
+    val detection = rememberDetectionStatus()
+    // The revision also refreshes values when a preference changes while the drawer is open.
+    val mode = remember(revision) { settings.themeMode }
+    val rules = remember(revision) { settings.rules }
+    val paired = remember(revision) { settings.desktopAddress.isNotBlank() }
+    val paused = remember(revision) { settings.whatsAppPaymentPaused }
+    return mapOf(
+        SettingsDestination.APPEARANCE to themeLabel(mode),
+        SettingsDestination.LANGUAGE to stringResource(if (LocalAppLanguage.current == "hi") R.string.language_hindi else R.string.language_english),
+        SettingsDestination.PHONE_CALLS to stringResource(if (import.enabled && import.permission) R.string.builtin_enabled else R.string.settings_phone_summary),
+        SettingsDestination.WHATSAPP_RECORDING to stringResource(when {
+            paused -> R.string.payment_paused_title
+            detection.active -> R.string.detection_active
+            detection.enabled -> R.string.detection_warning
+            else -> R.string.detection_off
+        }),
+        SettingsDestination.RECORDING_RULES to stringResource(if (rules.mode == com.callscribe.app.core.RuleMode.ALLOWLIST) R.string.rules_selected else R.string.rules_all),
+        SettingsDestination.NOTIFICATIONS to stringResource(R.string.settings_notifications_summary),
+        SettingsDestination.UPDATES to stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
+        SettingsDestination.PRIVACY to stringResource(R.string.settings_privacy_summary),
+        SettingsDestination.SUMMARY to stringResource(if (paired) R.string.settings_desktop_paired else R.string.settings_desktop_unpaired),
+        SettingsDestination.ABOUT to stringResource(R.string.drawer_maker),
+        SettingsDestination.NEWS to stringResource(R.string.settings_news_summary)
     )
 }
 
 @Composable
-internal fun SettingsPage(
-    state: SettingsUiState, onChange: (SettingsUiState) -> Unit = {}, onBack: () -> Unit = {},
-    onSetup: () -> Unit = {}, onAppChange: (CallApp, Boolean) -> Unit = { _, _ -> }, onPhonePermission: () -> Unit = {},
-    pairing: @Composable () -> Unit = {}, background: @Composable () -> Unit = {}, builtInRecorder: @Composable () -> Unit = {},
-    updates: @Composable () -> Unit = {}, news: @Composable () -> Unit = {},
-    onTab: (AppTab) -> Unit = {}, onDetectionLog: () -> Unit = {}, onWhatsAppRecording: () -> Unit = {},
-    onRules: () -> Unit = {}, onAbout: () -> Unit = {}
-) {
-    var showBackground by rememberSaveable { mutableStateOf(false) }
-    Scaffold(topBar = { AppBar(actions = { SetupOverflowMenu() }) }, bottomBar = { AppBottomBar(AppTab.SETTINGS, onTab) }) { padding ->
-        AppList(padding) {
-             item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall) }
-             item {
-                 AppCard {
-                     SectionTitle(stringResource(R.string.appearance))
-                     Column(Modifier.selectableGroup()) {
-                         ThemeMode.entries.forEach { mode ->
-                             SettingsRadio(stringResource(when (mode) {
-                                 ThemeMode.SYSTEM -> R.string.theme_system
-                                 ThemeMode.LIGHT -> R.string.theme_light
-                                 ThemeMode.DARK -> R.string.theme_dark
-                             }), state.themeMode == mode) { onChange(state.copy(themeMode = mode)) }
-                         }
-                     }
-                 }
-             }
-             item { AppCard { SettingsAction(stringResource(R.string.recording_rules), AppIcons.Contacts, onRules) } }
-             item { AppCard { SettingsAction(stringResource(R.string.settings_about), AppIcons.Info, onAbout) } }
-            item { builtInRecorder() }
-            item { updates() }
-            item { news() }
-            item { AppCard { SettingsAction(stringResource(R.string.diagnostics_title), AppIcons.Info, onDetectionLog) } }
-            item { AppCard {
-                SettingsAction(stringResource(R.string.whatsapp_recording_advanced), AppIcons.Accessibility, onWhatsAppRecording)
-                Text(stringResource(R.string.whatsapp_recording_optional), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } }
-            item {
-                SettingsGroup(stringResource(R.string.recording), AppIcons.Mic) {
-                    SettingsAction(stringResource(R.string.open_setup), AppIcons.CheckCircle, onSetup)
-                    TextButton(onClick = { showBackground = !showBackground }, modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)) {
-                        Text(stringResource(if (showBackground) R.string.hide_background_help else R.string.background_recording))
-                    }
-                    if (showBackground) background()
-                    Text(stringResource(R.string.call_auto_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            item {
-                SettingsGroup(stringResource(R.string.settings_apps), AppIcons.Call) {
-                    Text(stringResource(R.string.auto_apps), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    CallApp.entries.forEach { app ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).toggleable(value = app in state.apps, role = Role.Checkbox,
-                            onValueChange = { onAppChange(app, it) }), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                            IconTile(callAppIcon(app.name))
-                            Text(callAppLabel(app), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            Checkbox(app in state.apps, onCheckedChange = null)
-                        }
-                    }
-                    if (CallApp.PHONE in state.apps && !state.callerPermission) {
-                        Text(stringResource(R.string.caller_permission_help), style = MaterialTheme.typography.bodySmall)
-                        SettingsAction(stringResource(R.string.caller_matching), AppIcons.Contacts, onPhonePermission)
-                    }
-                    state.message?.let { Text(stringResource(it), color = if (state.messageError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                }
-            }
-            item { SettingsGroup(stringResource(R.string.settings_summary_sync), AppIcons.Desktop) { pairing() } }
-            item {
-                SettingsGroup(stringResource(R.string.settings_privacy), AppIcons.Shield) {
-                    Text(stringResource(R.string.privacy_storage_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(state.retention, { value ->
-                        if (value.isEmpty() || value.toIntOrNull() in 0..3650) onChange(state.copy(retention = value))
-                    }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.retention_days)) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text(stringResource(R.string.retention_help)) })
-                }
-            }
-            item {
-                SettingsGroup(stringResource(R.string.ui_language), AppIcons.Info) {
-                    LanguagePicker()
-                }
-            }
+internal fun themeLabel(mode: ThemeMode): String = stringResource(when (mode) {
+    ThemeMode.SYSTEM -> R.string.theme_system
+    ThemeMode.LIGHT -> R.string.theme_light
+    ThemeMode.DARK -> R.string.theme_dark
+})
+
+@Composable
+internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)
+        .then(if (onClick != null) Modifier.tapScale().clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .padding(vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
+        if (icon != null) IconTile(icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (LocalDensity.current.fontScale > 1.2f) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onClick != null) Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-internal fun SettingsAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().clickable(role = Role.Button, onClick = onClick).padding(vertical = AppSpacing.small),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        GroupDivider()
-    }
-}
-
-@Composable
-private fun SettingsGroup(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable () -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val state = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
-    GroupCard {
-        Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().clickable(role = Role.Button, onClick = { expanded = !expanded })
-            .semantics { stateDescription = state }.padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap),
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (expanded) {
-            GroupDivider()
-            Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) { content() }
-        }
-    }
-}
+internal fun SettingsAction(label: String, icon: ImageVector, onClick: () -> Unit) = SettingsRow(label, icon = icon, onClick = onClick)
 
 @Composable
 internal fun SettingsToggle(title: String, description: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).toggleable(checked, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).toggleable(checked, role = Role.Switch, onValueChange = onChange)
+        .padding(vertical = AppSpacing.small), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -223,8 +171,9 @@ internal fun SettingsToggle(title: String, description: String?, checked: Boolea
 
 @Composable
 internal fun SettingsRadio(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().selectable(selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .padding(vertical = AppSpacing.tiny), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         RadioButton(selected, onClick = null)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }

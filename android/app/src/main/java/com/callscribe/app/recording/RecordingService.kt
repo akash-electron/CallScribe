@@ -407,7 +407,7 @@ class RecordingService : Service() {
         try {
             if (ShizukuSources.isShizuku(source)) {
                 val builtIn = settings.selfAdbEnabled && SelfAdbController.status.value.state == SelfAdbState.CONNECTED
-                check(builtIn || ShizukuRecordingDecision.useShizuku(true, ShizukuController.status(this))) { "Call audio is not connected. Complete built-in or advanced setup." }
+                check(settings.labEnabled && (builtIn || ShizukuRecordingDecision.useShizuku(true, ShizukuController.status(this)))) { "Lab audio is not connected." }
                 val client: ShellRecorderClient = if (builtIn) SelfAdbRecorderClient() else ShizukuRecorderClient(this)
                 shellRecorder = client
                 client.bind()

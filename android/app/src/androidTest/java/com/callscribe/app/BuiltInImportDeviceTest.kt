@@ -154,8 +154,8 @@ class BuiltInImportDeviceTest {
             settings.uiLanguage = "en"
             settings.darkTheme = true
             launch()
-            device.findObject(By.desc("Settings")).click()
-            device.findObject(By.text("WhatsApp call recording (advanced)")).click()
+            device.findObject(By.text("Settings")).click()
+            device.findObject(By.text("WhatsApp recording")).click()
             assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.whatsapp_mic_honesty))), 10_000))
             screenshot("advanced")
         } finally {

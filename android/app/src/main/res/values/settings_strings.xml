@@ -1,0 +1,27 @@
+<resources>
+    <string name="settings_personalize">Personalize</string>
+    <string name="settings_app">App &amp; data</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_language_help">Choose your app language</string>
+    <string name="settings_phone_summary">Built-in recorder import</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_summary">Recording, saved calls, updates &amp; news</string>
+    <string name="settings_privacy_summary">Encrypted storage &amp; audio retention</string>
+    <string name="settings_desktop_paired">Desktop connected</string>
+    <string name="settings_desktop_unpaired">Connect desktop for transcripts &amp; summaries</string>
+    <string name="settings_news_summary">Apps and news from Electron</string>
+    <string name="settings_notification_categories">Notification categories</string>
+    <string name="settings_recording_notification_help">Android controls this switch. Tap to change the recording channel in system settings. Recording always keeps its required foreground notification.</string>
+    <string name="settings_android_notifications">Android notification settings</string>
+    <string name="settings_notification_permission_help">Allow notifications in Android to receive the alerts you choose here. Android channel settings can also silence individual categories.</string>
+    <string name="settings_accessibility_status">Accessibility status</string>
+    <string name="settings_accessibility_controls">Accessibility controls</string>
+    <string name="settings_advanced_options">Advanced options</string>
+    <string name="drawer_open">Open profile and menu</string>
+    <string name="drawer_close">Close menu</string>
+    <string name="drawer_title">Profile and navigation</string>
+    <string name="drawer_follow">Follow</string>
+    <string name="drawer_star">Star</string>
+    <string name="drawer_maker">Built by Electron · @dev_electron</string>
+    <string name="drawer_about_me">About me · Developer building apps and automations.</string>
+</resources>

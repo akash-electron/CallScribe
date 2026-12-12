@@ -191,6 +191,7 @@ internal fun FlowOnboarding(settings: AppSettings, onDone: () -> Unit) {
                             }
                             4 -> {
                                 item { Text(stringResource(R.string.flow_whatsapp_help)); LiveSetupStatus(status.callDetection) }
+                                item { Text(stringResource(R.string.payment_setup_warning)) }
                                 item { GuideIllustration(1, AppIcons.Accessibility, R.string.flow_accessibility_step, R.string.flow_accessibility_picture) }
                                 item { GuideIllustration(2, AppIcons.Settings, R.string.flow_restricted_step, R.string.flow_restricted_picture) }
                                 item { GuideIllustration(3, AppIcons.CheckCircle, R.string.flow_enable_step, R.string.flow_enable_picture) }

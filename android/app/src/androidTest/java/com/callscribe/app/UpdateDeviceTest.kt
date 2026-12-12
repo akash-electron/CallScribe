@@ -44,6 +44,9 @@ class UpdateDeviceTest {
         device.waitForIdle()
         (device.findObject(By.desc("Settings")) ?: device.findObject(By.text("Settings"))).click()
         device.waitForIdle()
+        UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView("Updates")
+        device.findObject(By.text("Updates")).click()
+        device.waitForIdle()
         alignUpdates()
     }
 

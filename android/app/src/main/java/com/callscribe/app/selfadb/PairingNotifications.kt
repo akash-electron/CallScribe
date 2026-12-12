@@ -16,6 +16,7 @@ object PairingNotifications {
     private const val CHANNEL = "builtin-pairing"
     const val ID = 910
     fun show(context: Context, found: Boolean, error: Boolean = false) {
+        if (!com.callscribe.app.data.AppSettings(context).labEnabled) return
         context.getSystemService(NotificationManager::class.java).notify(ID, build(context, found, error))
     }
     fun build(context: Context, found: Boolean, error: Boolean = false): android.app.Notification {
@@ -44,6 +45,7 @@ class PairingSessionService : android.app.Service() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val timeout = Runnable { stopSelf() }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!com.callscribe.app.data.AppSettings(this).labEnabled) { stopSelf(); return START_NOT_STICKY }
         if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(PairingNotifications.ID, PairingNotifications.build(this, false),
             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(PairingNotifications.ID, PairingNotifications.build(this, false))
@@ -56,6 +58,7 @@ class PairingSessionService : android.app.Service() {
 
 class PairingCodeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!com.callscribe.app.data.AppSettings(context).labEnabled) return
         if (intent.action != "com.callscribe.app.PAIR_CODE") return
         val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PairingNotifications.CODE)?.toString()?.trim()?.toCharArray() ?: return
         intent.replaceExtras(null as android.os.Bundle?)

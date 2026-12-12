@@ -53,10 +53,8 @@ import com.callscribe.app.selfadb.SelfAdbState
         if (granted) SelfAdbController.beginPairing(context)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { SelfAdbController.initialize(context); SelfAdbController.refresh() }
-    BackHandler(onBack = onBack)
-    Scaffold(topBar = { AppBar(stringResource(R.string.better_call_audio), onBack) }) { padding ->
-        AppList(padding) {
-            item { AppCard {
+    SettingsScaffold(stringResource(R.string.better_call_audio), onBack) {
+            item { SettingsSection {
                 Text(stringResource(R.string.adb_recommended), style = MaterialTheme.typography.titleMedium)
                 SettingsToggle(stringResource(R.string.better_call_audio), stringResource(R.string.adb_description), enabled) {
                     enabled = it; settings.selfAdbEnabled = it; SelfAdbController.refresh()
@@ -65,9 +63,9 @@ import com.callscribe.app.selfadb.SelfAdbState
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 Text(stringResource(R.string.adb_fallback), style = MaterialTheme.typography.bodyMedium)
             } }
-            item { AppCard { Text(stringResource(R.string.adb_step1), style = MaterialTheme.typography.titleMedium)
+            item { SettingsSection { Text(stringResource(R.string.adb_step1), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.adb_step1_help)) } }
-            item { AppCard {
+            item { SettingsSection {
                 Text(stringResource(R.string.adb_step2), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.adb_step2_help))
                 PrimaryButton(stringResource(R.string.adb_start_pairing), onClick = {
@@ -80,17 +78,16 @@ import com.callscribe.app.selfadb.SelfAdbState
                 OutlinedButton(onClick = { openSetupSettings(navigation, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), Intent(Settings.ACTION_SETTINGS)) },
                     modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_developer)) }
             } }
-            item { AppCard {
+            item { SettingsSection {
                 Text(stringResource(R.string.adb_step3), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.adb_step3_help))
             } }
-            item { AppCard {
+            item { SettingsSection {
                 Text(stringResource(R.string.adb_reconnect_help))
                 OutlinedButton(onClick = { SelfAdbController.refresh(); SelfAdbController.reconnect() }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.adb_reconnect))
                 }
                 PrimaryButton(stringResource(R.string.test_audio), onTest, Modifier.fillMaxWidth(), enabled = status.state == SelfAdbState.CONNECTED)
             } }
-        }
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 
 class SelfAdbReconnectReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!AppSettings(context).selfAdbEnabled) return
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
         SelfAdbController.initialize(context)
         schedule(context)
@@ -24,6 +25,7 @@ class SelfAdbReconnectReceiver : BroadcastReceiver() {
 }
 class SelfAdbReconnectWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
+        if (!AppSettings(applicationContext).selfAdbEnabled) return Result.success()
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             SelfAdbController.initialize(applicationContext); SelfAdbController.refresh()
         }

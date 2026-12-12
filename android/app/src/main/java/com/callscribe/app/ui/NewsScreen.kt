@@ -27,12 +27,11 @@ fun NewsScreen(onBack: () -> Unit) {
     }
     val items = remember(revision) { store.items.sortedByDescending { it.date } }
     val language = LocalAppLanguage.current
-    Scaffold(topBar = { AppBar(stringResource(R.string.news_title), onBack) }) { padding ->
-        AppList(padding) {
+    SettingsScaffold(stringResource(R.string.news_title), onBack) {
             item { Text(stringResource(R.string.news_privacy), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (items.isEmpty()) item { MessageState(AppIcons.Info, stringResource(R.string.news_empty), null, {}) }
-            items(items, key = { it.id }) { item -> AppCard {
+            items(items, key = { it.id }) { item -> SettingsSection {
                 Text(item.title(language), style = MaterialTheme.typography.titleLarge)
                 Text(item.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(item.body(language), style = MaterialTheme.typography.bodyLarge)
@@ -41,7 +40,6 @@ fun NewsScreen(onBack: () -> Unit) {
                         .onFailure { android.widget.Toast.makeText(context, R.string.news_open_failed, android.widget.Toast.LENGTH_LONG).show() }
                 }, Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.news_read_more)) }
             } }
-        }
     }
 }
 
@@ -49,7 +47,7 @@ fun NewsScreen(onBack: () -> Unit) {
 fun NewsSettings(settings: AppSettings) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(settings.newsNotifications) }
-    AppCard {
+    SettingsSection(stringResource(R.string.settings_notifications)) {
         SettingsToggle(stringResource(R.string.news_title), stringResource(R.string.news_privacy), enabled) {
             enabled = it
             settings.newsNotifications = it
@@ -64,7 +62,7 @@ fun NewsSettings(settings: AppSettings) {
 
 @Composable
 fun UpdatesScreen(settings: AppSettings, onBack: () -> Unit) {
-    Scaffold(topBar = { AppBar(stringResource(R.string.updates_title), onBack) }) { padding ->
-        AppList(padding) { item { UpdateSettingsCard(settings) } }
+    SettingsScaffold(stringResource(R.string.updates_title), onBack) {
+        item { UpdateSettingsCard(settings) }
     }
 }

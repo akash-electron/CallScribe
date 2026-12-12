@@ -107,12 +107,45 @@ class AppSettings(context: Context) {
         set(value) { check(prefs.edit().putLong("builtInImportEnabledAt", value).commit()) }
 
     var shizukuEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SHIZUKU, false)
+        get() = labEnabled && prefs.getBoolean(KEY_SHIZUKU, false)
         set(value) = prefs.edit().putBoolean(KEY_SHIZUKU, value).apply()
 
     var selfAdbEnabled: Boolean
-        get() = prefs.getBoolean("selfAdbEnabled", false)
+        get() = labEnabled && prefs.getBoolean("selfAdbEnabled", false)
         set(value) = prefs.edit().putBoolean("selfAdbEnabled", value).apply()
+
+    /** Enabled only by seven taps on the version in About. Legacy transport flags cannot opt in. */
+    var labEnabled: Boolean
+        get() = prefs.getBoolean("labEnabled", false)
+        set(value) {
+            val editor = prefs.edit().putBoolean("labEnabled", value)
+            if (!value) editor.putBoolean(KEY_SHIZUKU, false).putBoolean("selfAdbEnabled", false)
+            editor.apply()
+        }
+
+    var whatsAppPaymentPaused: Boolean
+        get() = prefs.getBoolean("whatsAppPaymentPaused", false)
+        set(value) = prefs.edit().putBoolean("whatsAppPaymentPaused", value).apply()
+
+    var paymentReminderEnabled: Boolean
+        get() = prefs.getBoolean("paymentReminderEnabled", false)
+        set(value) = prefs.edit().putBoolean("paymentReminderEnabled", value).apply()
+
+    var paymentReminderMinutes: Int
+        get() = prefs.getInt("paymentReminderMinutes", 10).coerceIn(1, 120)
+        set(value) = prefs.edit().putInt("paymentReminderMinutes", value.coerceIn(1, 120)).apply()
+
+    var devOptionsWarningDismissedMask: Int
+        get() = prefs.getInt("devOptionsWarningDismissedMask", 0)
+        set(value) = prefs.edit().putInt("devOptionsWarningDismissedMask", value).apply()
+
+    fun observePaymentSafety(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in setOf("whatsAppPaymentPaused", "devOptionsWarningDismissedMask")) onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     var testCallType: CallType
         get() = CallType.fromName(prefs.getString(KEY_TEST_CALL_TYPE, null))
@@ -155,6 +188,7 @@ class AppSettings(context: Context) {
     }
 
     fun saveSpeakerFreeSource(source: Int, type: CallType) {
+        require(labEnabled || !ShizukuSources.isShizuku(source)) { "Shell audio is available only in Lab" }
         val editor = prefs.edit().putInt("preferredSource.${type.name}", source).putBoolean(KEY_SPEAKER, false)
         if (type == CallType.WHATSAPP) editor.remove("whatsAppAudioSetup")
         if (ShizukuSources.isShizuku(source)) {
@@ -274,6 +308,20 @@ class AppSettings(context: Context) {
     var newsNotifications: Boolean
         get() = prefs.getBoolean("newsNotifications", true)
         set(value) = prefs.edit().putBoolean("newsNotifications", value).apply()
+
+    var savedNotifications: Boolean
+        get() = prefs.getBoolean("savedNotifications", true)
+        set(value) = prefs.edit().putBoolean("savedNotifications", value).apply()
+
+    var updateNotifications: Boolean
+        get() = prefs.getBoolean("updateNotifications", true)
+        set(value) = prefs.edit().putBoolean("updateNotifications", value).apply()
+
+    fun observeSettings(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onChanged() }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     fun observeTheme(onChanged: () -> Unit): AutoCloseable {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "themeMode" || key == "darkTheme") onChanged() }

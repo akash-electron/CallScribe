@@ -67,6 +67,7 @@ class ShizukuController(private val context: Context) : AutoCloseable {
         const val PACKAGE = "moe.shizuku.privileged.api"
 
         fun status(context: Context): ShizukuStatus {
+            if (!com.callscribe.app.data.AppSettings(context).labEnabled) return ShizukuStatus.NOT_INSTALLED
             val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
             val installed = runCatching { context.packageManager.getApplicationInfo(PACKAGE, 0); true }.getOrDefault(false)
             val granted = running && runCatching {

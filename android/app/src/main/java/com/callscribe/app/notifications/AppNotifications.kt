@@ -59,7 +59,7 @@ object AppNotifications {
     fun saved(context: Context, recording: Recording) {
         try {
             channels(context)
-            if (!allowed(context, SAVED)) return
+            if (!AppSettings(context).savedNotifications || !allowed(context, SAVED)) return
             val strings = localized(context)
             val message = recording.displayCaller
             context.getSystemService(NotificationManager::class.java).notify("saved-${recording.id}", 18,

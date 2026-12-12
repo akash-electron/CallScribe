@@ -108,15 +108,13 @@ fun WhatsAppAudioTestScreen(settings: AppSettings, onBack: () -> Unit) {
         } catch (_: Exception) { error = playError; stopPlayback() }
     }
 
-    BackHandler(onBack = onBack)
     DisposableEffect(Unit) { refreshPermissions(); onDispose { stopPlayback() } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshPermissions() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPlayback() }
     LaunchedEffect(state.busy, recording) { if (state.busy || recording) stopPlayback() }
 
-    Scaffold(topBar = { AppBar(stringResource(R.string.matrix_title), onBack) }) { padding ->
-        AppList(padding) {
-            item { AppCard {
+    SettingsScaffold(stringResource(R.string.matrix_title), onBack) {
+            item { SettingsSection {
                 Text(stringResource(R.string.matrix_help))
                 Text(stringResource(R.string.matrix_public_help), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.matrix_status, stringResource(when {
@@ -166,14 +164,14 @@ fun WhatsAppAudioTestScreen(settings: AppSettings, onBack: () -> Unit) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             } }
             state.run?.let { run ->
-                item { AppCard {
+                item { SettingsSection {
                     Text(stringResource(R.string.matrix_results), style = MaterialTheme.typography.titleMedium)
                     Text(run.relativePath)
                     Text(stringResource(R.string.matrix_results_help))
                     run.error?.let { Text(matrixError(it), color = MaterialTheme.colorScheme.error) }
                 } }
                 items(run.samples, key = { it.index }) { sample ->
-                    AppCard {
+                    SettingsSection {
                         Text(stringResource(AudioSourceSupport.label(sample.setup.source)), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(if (sample.setup.hints) R.string.matrix_hints_on else R.string.matrix_hints_off))
                         Text(stringResource(R.string.matrix_gain, sample.setup.gain))
@@ -209,7 +207,6 @@ fun WhatsAppAudioTestScreen(settings: AppSettings, onBack: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
 

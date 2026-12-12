@@ -1,0 +1,23 @@
+<resources>
+    <string name="whatsapp_recording">WhatsApp रिकॉर्डिंग</string>
+    <string name="payment_pause">पेमेंट के लिए रोकें</string>
+    <string name="payment_turn_back_on">WhatsApp रिकॉर्डिंग फिर चालू करें</string>
+    <string name="payment_paused_title">WhatsApp रिकॉर्डिंग रुकी हुई है</string>
+    <string name="payment_paused_notification">WhatsApp रिकॉर्डिंग रुकी हुई है। फिर चालू करने के लिए टैप करें</string>
+    <string name="payment_recording_notification">WhatsApp रिकॉर्डिंग चालू है। इसकी Accessibility सेवा पूरी तरह बंद करने के लिए पेमेंट के लिए रोकें दबाएँ।</string>
+    <string name="payment_pause_unavailable">पेमेंट से पहले Accessibility सेटिंग्स खोलकर CallScribe बंद करें।</string>
+    <string name="payment_apps">पेमेंट ऐप्स</string>
+    <string name="payment_apps_help">कुछ बैंकिंग और पेमेंट ऐप्स किसी दूसरे ऐप की Accessibility सेवा चालू होने पर नहीं खुलते। पेमेंट के लिए रोकें दबाने से CallScribe की सेवा पूरी तरह बंद हो जाती है। SIM कॉल की रिकॉर्डिंग और इम्पोर्ट के लिए Accessibility नहीं चाहिए।</string>
+    <string name="payment_apps_steps">1. यहाँ, स्थायी नोटिफ़िकेशन में या WhatsApp रिकॉर्डिंग Quick Settings टाइल में पेमेंट के लिए रोकें दबाएँ।\n2. अपना पेमेंट करें।\n3. रुकी हुई रिकॉर्डिंग के नोटिफ़िकेशन या WhatsApp रिकॉर्डिंग फिर चालू करें पर टैप करें। Accessibility सेटिंग्स में CallScribe खुद चालू करें। जहाँ फ़ोन में सुविधा हो, CallScribe का पेज सीधे खुलेगा।\nQuick Settings में Edit दबाकर WhatsApp रिकॉर्डिंग टाइल जोड़ें। CallScribe Accessibility अपने आप कभी चालू नहीं करता।</string>
+    <string name="payment_remind">फिर चालू करने की याद दिलाएँ</string>
+    <string name="payment_remind_help">अगली बार रोकने के बाद वैकल्पिक नोटिफ़िकेशन आएगा। Android इसे देर से भेज सकता है। इसे पाने के लिए नोटिफ़िकेशन की अनुमति दें। रिकॉर्डिंग आपके खुद चालू करने तक बंद रहती है।</string>
+    <string name="payment_remind_after">इतनी देर बाद याद दिलाएँ</string>
+    <string name="payment_minutes">%1$d मिनट</string>
+    <string name="payment_setup_warning">इसके चालू रहने पर कुछ पेमेंट ऐप्स नहीं खुलते, इसलिए आप इसे एक टैप में रोक सकते हैं।</string>
+    <string name="payment_dev_title">Developer options चालू हैं</string>
+    <string name="payment_dev_warning">Developer options चालू हैं। इनके चालू रहने पर कुछ बैंकिंग और पेमेंट ऐप्स काम नहीं करते। CallScribe को इनकी ज़रूरत नहीं है। Developer options के ऊपर वाले स्विच से इन्हें बंद करें। पेमेंट ऐप फिर भी न खुले तो USB debugging और Wireless debugging भी जाँचें।</string>
+    <string name="payment_dismiss">हटाएँ</string>
+    <string name="lab_title">Lab</string>
+    <string name="lab_help">प्रयोग के लिए ऑडियो टूल। Debugging और Shizuku के कारण बैंकिंग और पेमेंट ऐप्स काम करना बंद कर सकते हैं। रोज़ के इस्तेमाल में Lab बंद रखें।</string>
+    <string name="lab_turn_off">Lab बंद करें</string>
+</resources>

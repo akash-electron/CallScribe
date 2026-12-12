@@ -108,7 +108,7 @@ class WhatsAppAudioMatrixDeviceTest {
         assertTrue(device.wait(Until.hasObject(By.text("Settings")), 10_000))
         (device.findObject(By.desc("Settings")) ?: device.findObject(By.text("Settings"))).click()
         device.waitForIdle()
-        tap(By.text("WhatsApp call recording (advanced)"))
+        tap(By.text("WhatsApp recording"))
         tap(By.text("Audio test (during a call)"))
         visible(By.text("Latest test results"))
         assertTrue(device.takeScreenshot(File(context.getExternalFilesDir(null), "v014-audiotest-results.png")))

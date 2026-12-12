@@ -103,7 +103,7 @@ class EmulatorSmoke:
                 time.sleep(0.4)
                 continue
             self.tap(("Settings", "सेटिंग्स"), "open-settings")
-            self.tap(("Recording", "रिकॉर्डिंग"), "recording-settings", scroll_clear=True)
+            self.tap(("Phone calls", "फ़ोन कॉल", "फ़ोन कॉल्स"), "phone-call-settings", scroll_clear=True)
             self.tap(("Open setup wizard", "सेटअप विज़ार्ड खोलें"), "reopen-setup")
         raise RuntimeError("Could not reopen the Language page without clearing application data.")
 
@@ -182,8 +182,32 @@ class EmulatorSmoke:
         if not {"Phone calls", "WhatsApp", "Search name or number"} <= {n.get("text") for n in calls.iter("node")}:
             raise RuntimeError("Calls sections/search did not appear.")
         self.tap(("WhatsApp",), "voip-section")
+        self.settings_navigation()
         self.assert_healthy()
-        print(f"PASS: release launched, completed optional setup and opened Calls sections on {self.serial}.", flush=True)
+        print(f"PASS: release launched, optional setup, Calls, settings pages and right drawer on {self.serial}.", flush=True)
+
+    def settings_navigation(self):
+        self.tap(("Settings",), "settings-root")
+        root = self.window("settings-list")
+        if any(n.get("class") in {"android.widget.Switch", "android.widget.RadioButton", "android.widget.EditText"} for n in root.iter("node")):
+            raise RuntimeError("Settings root unexpectedly contains inline setting controls.")
+        self.tap(("Appearance",), "appearance-row")
+        appearance = self.window("appearance-page")
+        if not {"System", "Light", "Dark"} <= {n.get("text") for n in appearance.iter("node")}:
+            raise RuntimeError("Appearance did not open its own screen.")
+        self.tap(("Back",), "appearance-back")
+        self.tap(("Phone calls",), "phone-row")
+        self.tap(("Back",), "phone-back")
+        self.tap(("WhatsApp recording",), "whatsapp-row")
+        self.tap(("Back",), "whatsapp-back")
+        self.tap(("Open profile and menu",), "open-right-drawer")
+        drawer = self.window("right-drawer")
+        if not {"Electron", "Follow", "CallScribe"} <= {n.get("text") for n in drawer.iter("node")}:
+            raise RuntimeError("The profile drawer did not appear.")
+        self.tap(("Appearance",), "drawer-appearance")
+        if "Close menu" in {n.get("content-desc") for n in self.window("drawer-closed").iter("node")}:
+            raise RuntimeError("Drawer did not close before opening Appearance.")
+        self.tap(("Back",), "drawer-route-back")
 
 
 def main():

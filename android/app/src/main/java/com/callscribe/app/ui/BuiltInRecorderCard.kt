@@ -82,12 +82,12 @@ internal fun rememberBuiltInImportAction(settings: AppSettings): BuiltInImportAc
 }
 
 @Composable
-fun BuiltInRecorderCard(settings: AppSettings, inChecklist: Boolean = false) {
+fun BuiltInRecorderCard(settings: AppSettings, inChecklist: Boolean = false, inSettings: Boolean = false) {
     val context = LocalContext.current
     val state by BuiltInRecorderImport.state.collectAsStateWithLifecycle()
     val action = rememberBuiltInImportAction(settings)
     val content: @Composable ColumnScope.() -> Unit = {
-        Text(stringResource(R.string.builtin_title), style = MaterialTheme.typography.titleMedium)
+        if (!inSettings) Text(stringResource(R.string.builtin_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.builtin_recommended), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary)
         Text(stringResource(if (state.recorderDetected) R.string.builtin_phone_recorded else R.string.builtin_phone_instructions))
@@ -114,7 +114,8 @@ fun BuiltInRecorderCard(settings: AppSettings, inChecklist: Boolean = false) {
             }
         }
     }
-    if (inChecklist) {
+    if (inSettings) SettingsSection(stringResource(R.string.builtin_title), content)
+    else if (inChecklist) {
         Surface(color = if (state.recorderDetected) LocalSetupStatusColors.current.neededContainer
             else MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth().padding(AppSpacing.medium),

@@ -46,6 +46,7 @@ Last updated: 11 December 2026. Everything below is still open. Finished work is
   - [ ] Settings as uniform rows that each open their own screen (Appearance, Language, Phone calls, WhatsApp, Recording rules, Notifications, Updates, Privacy, Summary, About).
   - [ ] Right-side drawer: owner profile + Follow/Star/Instagram at the top, CallScribe, About me, version, section list, footer (android/ui-v2/UI-7-SETTINGS-DRAWER.md).
   - [ ] Version: owner mentioned "0.2"; confirm v0.2.0 vs v0.1.4 before tagging.
+  - [ ] Pay during a WhatsApp call: recording continues after "Pause for payments"; call end is detected by audio mode (android/FIX-V014-PAY-DURING-CALL.md).
   - [ ] Record only from answer, not during ringing (android/FIX-V014-ANSWER-START.md).
   - [ ] Release, then move downloads to CallScribe-releases, then make the code repo private (owner's "haan" needed for each).
 - NEXT (owner): on-phone automatic summary + smart title for every call, offline.

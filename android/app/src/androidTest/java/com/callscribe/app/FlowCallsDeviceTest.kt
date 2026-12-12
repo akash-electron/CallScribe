@@ -163,12 +163,7 @@ class FlowCallsDeviceTest {
             tap("Calls")
             capture("calls-dark")
             tap("Settings")
-            show("Recording")
-            // Bring the expandable row clear of the fixed tab bar before tapping.
-            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4,
-                device.displayWidth / 2, device.displayHeight / 3, 20)
-            device.waitForIdle()
-            tap("Recording")
+            tap("Phone calls")
             tap("Open setup wizard")
             show("Choose your language")
             capture("reopened-dark")

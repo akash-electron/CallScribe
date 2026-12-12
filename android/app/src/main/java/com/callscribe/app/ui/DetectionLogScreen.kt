@@ -35,7 +35,7 @@ import java.time.format.DateTimeFormatter
     val navigation = LocalActivity.current ?: context
     val status = rememberDetectionStatus()
     if (!status.enabled) {
-        AppCard {
+        SettingsSection(stringResource(R.string.settings_accessibility_status)) {
             Text(stringResource(R.string.normal_mode), style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Text(stringResource(R.string.normal_mode_help), style = MaterialTheme.typography.bodySmall,
@@ -49,7 +49,7 @@ import java.time.format.DateTimeFormatter
         DetectionStatus.MAY_BE_PAUSED -> R.string.detection_heartbeat_missing
         else -> R.string.detection_healthy
     }
-    AppCard(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    SettingsSection(stringResource(R.string.settings_accessibility_status)) {
         Text(stringResource(when (status) {
             DetectionStatus.MAY_BE_PAUSED -> R.string.detection_warning
             DetectionStatus.ACTIVE -> R.string.detection_active
@@ -68,8 +68,7 @@ import java.time.format.DateTimeFormatter
     val exportLabel = stringResource(R.string.export_detection_log)
     val entries by DetectionDiagnostics.entries.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { DetectionDiagnostics.initialize(context) }
-    Scaffold(topBar = { AppBar(stringResource(R.string.diagnostics_title), onBack) }) { padding ->
-        AppList(padding) {
+    SettingsScaffold(stringResource(R.string.diagnostics_title), onBack) {
             item { DetectionHealthRow() }
             item { SectionTitle(stringResource(R.string.detection_log)) }
             item { Text(stringResource(R.string.detection_log_help), style = MaterialTheme.typography.bodyMedium) }
@@ -93,6 +92,5 @@ import java.time.format.DateTimeFormatter
                     GroupDivider()
                 }
             }
-        }
     }
 }

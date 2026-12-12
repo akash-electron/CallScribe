@@ -196,6 +196,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
     testImplementation("org.json:json:20260814")
     testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("androidx.work:work-testing:2.12.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")

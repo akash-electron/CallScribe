@@ -115,11 +115,7 @@ fun HomeScreen(
         }
     }
     val finishedCalls = recordings.filterNot { isRecording && it.id == activeCall?.id }
-    Scaffold(topBar = { AppBar(actions = {
-        IconButton(onClick = onSettings, modifier = Modifier.size(AppSpacing.touchTarget)) {
-            Icon(AppIcons.Settings, stringResource(R.string.settings))
-        }
-    }) }, bottomBar = {
+    Scaffold(topBar = { AppBar() }, bottomBar = {
         AppBottomBar(if (callsOnly) AppTab.CALLS else AppTab.HOME) { tab ->
             when (tab) { AppTab.HOME -> onHome(); AppTab.CALLS -> onCalls(); AppTab.SETTINGS -> onSettings() }
         }

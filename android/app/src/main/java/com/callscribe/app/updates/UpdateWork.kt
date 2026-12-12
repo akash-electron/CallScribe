@@ -264,6 +264,7 @@ object UpdateNotifications {
     fun cancel(context: Context) { context.getSystemService(NotificationManager::class.java).cancel(ID) }
     fun available(context: Context, release: AndroidRelease): Boolean {
         if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
+        if (!AppSettings(context).updateNotifications) return true
         com.callscribe.app.notifications.AppNotifications.channels(context)
         if (!com.callscribe.app.notifications.AppNotifications.allowed(context, CHANNEL)) return false
         val strings = com.callscribe.app.notifications.AppNotifications.localized(context)
@@ -282,6 +283,7 @@ object UpdateNotifications {
     }
     fun ready(context: Context) {
         if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
+        if (!AppSettings(context).updateNotifications) return
         val language = AppSettings(context).uiLanguage
         val localized = if (android.os.Build.VERSION.SDK_INT >= 33 || language.isEmpty()) context else context.createConfigurationContext(
             android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(language)) })

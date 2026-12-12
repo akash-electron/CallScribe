@@ -1,0 +1,23 @@
+<resources>
+    <string name="whatsapp_recording">WhatsApp recording</string>
+    <string name="payment_pause">Pause for payments</string>
+    <string name="payment_turn_back_on">Turn WhatsApp recording back on</string>
+    <string name="payment_paused_title">WhatsApp recording paused</string>
+    <string name="payment_paused_notification">WhatsApp recording paused. Tap to turn back on</string>
+    <string name="payment_recording_notification">WhatsApp recording is on. Pause for payments to turn its Accessibility service off.</string>
+    <string name="payment_pause_unavailable">Open Accessibility settings and turn CallScribe off before making a payment.</string>
+    <string name="payment_apps">Payment apps</string>
+    <string name="payment_apps_help">Some banking and payment apps refuse to open while a third-party Accessibility service is enabled. Pause for payments fully turns CallScribe’s service off. SIM-call recording and import do not need Accessibility.</string>
+    <string name="payment_apps_steps">1. Tap Pause for payments here, in the persistent notification, or in the WhatsApp recording Quick Settings tile.\n2. Make your payment.\n3. Tap the paused notification or Turn WhatsApp recording back on. Enable CallScribe yourself in Accessibility settings. On supported phones, its entry opens directly.\nAdd WhatsApp recording using the Edit button in Quick Settings. CallScribe never enables Accessibility automatically.</string>
+    <string name="payment_remind">Remind me to turn it back on</string>
+    <string name="payment_remind_help">An optional notification after your next pause. Android may deliver it later. Allow notifications to receive it. Recording stays off until you enable it yourself.</string>
+    <string name="payment_remind_after">Remind me after</string>
+    <string name="payment_minutes">%1$d minutes</string>
+    <string name="payment_setup_warning">Some payment apps don’t open while this is on, so you can pause it in one tap.</string>
+    <string name="payment_dev_title">Developer options are on</string>
+    <string name="payment_dev_warning">Developer options are on. Some banking and payment apps refuse to work while they’re on. CallScribe doesn’t need them. Turn them off using the top switch in Developer options. Also check USB debugging and Wireless debugging if a payment app still refuses to open.</string>
+    <string name="payment_dismiss">Dismiss</string>
+    <string name="lab_title">Lab</string>
+    <string name="lab_help">Experimental audio tools. Debugging and Shizuku can prevent banking and payment apps from working. Keep Lab off for everyday use.</string>
+    <string name="lab_turn_off">Turn Lab off</string>
+</resources>

@@ -124,11 +124,7 @@ fun ShizukuSetupScreen(onBack: () -> Unit, onTest: () -> Unit) {
 @Composable
 internal fun ShizukuSetupPage(status: ShizukuStatus, message: String? = null, onBack: () -> Unit = {}, onTest: () -> Unit = {},
                               onInstall: () -> Unit = {}, onOpen: () -> Unit = {}, onPermission: () -> Unit = {}, onDeveloper: () -> Unit = {}) {
-    BackHandler(onBack = onBack)
-    Scaffold(topBar = {
-        AppBar(stringResource(R.string.shizuku_setup), onBack)
-    }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    SettingsScaffold(stringResource(R.string.shizuku_setup), onBack) {
             item {
                 Text(stringResource(R.string.shizuku_record_silent), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.shizuku_description), Modifier.padding(top = 8.dp))
@@ -170,7 +166,6 @@ internal fun ShizukuSetupPage(status: ShizukuStatus, message: String? = null, on
                 }
             }
             item { Text(stringResource(R.string.shizuku_restart), fontWeight = FontWeight.SemiBold) }
-        }
     }
 }
 
@@ -184,11 +179,9 @@ internal fun shizukuLabel(status: ShizukuStatus): String = stringResource(when (
 
 @Composable
 private fun SetupStep(title: String, description: String, actions: @Composable () -> Unit = {}) {
-    GroupCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsSection {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(description)
             actions()
-        }
     }
 }

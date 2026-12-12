@@ -92,11 +92,11 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
     }
     manual?.let { list -> ManualRuleDialog(onDismiss = { manual = null }, onAdd = { add(list, it); manual = null }) }
     browse?.let { list -> RuleContactsDialog(onDismiss = { browse = null }, onChoose = { add(list, it); browse = null }) }
-    Scaffold(topBar = { AppBar(stringResource(R.string.recording_rules), onBack) }) { padding ->
-        AppList(padding) {
+    SettingsScaffold(stringResource(R.string.recording_rules), onBack) {
+            item { RecordingAppsSettings(settings) }
             item { Text(stringResource(R.string.rules_help), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { AppCard {
+            item { SettingsSection {
                 SectionTitle(stringResource(R.string.rules_mode))
                 Column(Modifier.selectableGroup()) {
                     SettingsRadio(stringResource(R.string.rules_all), rules.mode == RuleMode.EVERYONE) {
@@ -112,7 +112,7 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium) } }
             RuleList.entries.forEach { list ->
                 val entries = if (list == RuleList.NEVER) rules.excludedContacts else rules.selectedContacts
-                item { AppCard {
+                item { SettingsSection {
                     val listName = stringResource(if (list == RuleList.NEVER) R.string.rules_never else R.string.rules_always)
                     val pickLabel = stringResource(R.string.pick_contact) + " · " + listName
                     val manualLabel = stringResource(R.string.rules_enter_number) + " · " + listName
@@ -137,7 +137,7 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 } }
-                items(entries, key = { "${list.name}-${it.id}" }) { entry -> AppCard {
+                items(entries, key = { "${list.name}-${it.id}" }) { entry -> SettingsSection {
                     Column {
                         Text(entry.name ?: stringResource(R.string.contact_number_only), style = MaterialTheme.typography.titleMedium)
                         Text(entry.number ?: stringResource(R.string.contact_name_match), style = MaterialTheme.typography.bodyMedium,
@@ -152,7 +152,6 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
             item { Text(stringResource(R.string.rules_local), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item { Spacer(Modifier.height(AppSpacing.medium)) }
-        }
     }
 }
 

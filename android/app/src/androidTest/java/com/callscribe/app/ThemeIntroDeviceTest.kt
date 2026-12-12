@@ -11,6 +11,8 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.ThemeMode
@@ -30,6 +32,8 @@ class ThemeIntroDeviceTest {
         .bufferedReader().use { it.readText().trim() }
 
     private fun tap(text: String) {
+        if (!device.wait(Until.hasObject(By.text(text)), 1_000))
+            UiScrollable(UiSelector().scrollable(true)).scrollTextIntoView(text)
         assertTrue("Visible control: $text", device.wait(Until.hasObject(By.text(text)), 5_000))
         device.findObject(By.text(text)).click()
         device.waitForIdle()
@@ -80,6 +84,7 @@ class ThemeIntroDeviceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Settings")), 8_000))
             (device.findObject(By.desc("Settings")) ?: device.findObject(By.text("Settings"))).click()
             device.waitForIdle()
+            tap("Appearance")
             tap("Light")
             assertEquals(ThemeMode.LIGHT, AppSettings(context).themeMode)
             bars(false)
@@ -99,6 +104,8 @@ class ThemeIntroDeviceTest {
             shell("cmd uimode night yes")
             device.waitForIdle()
             bars(true)
+            device.findObject(By.desc("Back")).click()
+            device.waitForIdle()
             tap("Calls")
             device.pressBack()
             device.waitForIdle()

@@ -1,6 +1,6 @@
 # CallScribe Android
 
-CallScribe is a personal-use Android recorder that encrypts recordings locally and can send them to a securely paired CallScribe Desktop for summaries. **Phone calls (built-in recorder)** is the recommended automatic SIM-call path: your Phone app records the call and CallScribe imports its audio without a tap. Microphone and notifications support manual recording; WhatsApp Accessibility backup stays optional under Advanced.
+CallScribe is a personal-use Android recorder that encrypts recordings locally and can send them to a securely paired CallScribe Desktop for summaries. **Phone calls (built-in recorder)** is the recommended automatic SIM-call path: your Phone app records the call and CallScribe imports its audio without a tap. Microphone and notifications support manual recording; WhatsApp Accessibility backup stays optional under **Settings → WhatsApp recording**.
 
 > Known issues (WhatsApp auto-record on vivo, banking apps vs Developer options, Accessibility): see [../KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
@@ -19,16 +19,26 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 2. Install and open CallScribe. The first-run wizard follows the OS language (English/Hindi), lets you change it and saves your current step. Reopen it or change language later in **Settings**. Non-technical English/Hindi installation instructions are in the [root guide](../README.md#download).
 3. The pager has Language → Welcome → Permissions → Keep CallScribe running → optional WhatsApp Accessibility guide → Done. Every step permits **Continue / Later**, including denied permissions. On **Permissions**, allow **Music & audio** to enable phone-recording import (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` earlier). Enable **Phone app → Settings → Call recording → Auto record all calls**. Microphone supports manual capture; notification access shows recording/saved alerts. Contacts, call log and **Show earbuds name** (`BLUETOOTH_CONNECT` on Android 12+) are optional. Setup can be reopened from Settings.
 4. In Normal mode, no Accessibility, Developer options, Shizuku or speaker fallback is required. Android does not let a normal app record WhatsApp call audio alongside the call app, so Normal mode cannot record WhatsApp calls.
-5. If you need WhatsApp call recording, open **Settings → WhatsApp call recording (advanced)** and opt into Accessibility. Your voice is clear. The other person is recorded only as loud as your microphone hears the earpiece, unless you turn on the optional speaker fallback. Some banking apps refuse to run while an unknown Accessibility app is on. Developer options are needed only for the optional shell helper.
+5. If you need WhatsApp call recording, open **Settings → WhatsApp recording** and opt into Accessibility. Your voice is clear. The other person is recorded only as loud as your microphone hears the earpiece, unless you turn on the optional speaker fallback. Some banking apps refuse to run while an Accessibility app is on. Use **Pause for payments** to turn CallScribe’s service fully off, then enable it yourself again from the paused notification or Home card.
 6. Follow the battery/autostart advice selected from your phone manufacturer. It covers Xiaomi/Redmi/Poco, Oppo, Vivo/iQOO, Realme, OnePlus, Samsung, Huawei/Honor and a generic Android fallback; menu names vary by Android version.
 7. Use **Test audio sources** during a call with Speaker off. Listen to each test and mark whether the other side is audible. A working source is saved automatically, and auto-speaker stays off.
 8. Select the apps and caller rules in Settings. Manual **Start recording** bypasses these automatic-recording filters.
 9. For summaries, scan any CallScribe desktop's HTTPS pairing QR in Settings, or copy its HTTPS address, required token and SHA-256 certificate fingerprint. Use the same Wi-Fi. The desktop must serve HTTPS with the matching certificate; an older HTTP-only desktop needs its matching security update first.
 
-Accessibility, Better call audio, Shizuku and speaker fallback live in **Settings → WhatsApp call recording (advanced)** and are off by default.
+Accessibility and speaker fallback live in **Settings → WhatsApp recording** and are off by default. Experimental shell transports are isolated behind **About → tap the version seven times → Lab**, off by default, with pairing service/provider disabled outside Lab. Setup, Home and ordinary recording screens have no debugging setup links; legacy transport flags cannot enable them.
 **Settings → Copy diagnostics** copies app/Android versions, a generic device type,
 permission and component status. It never copies calls, caller names/numbers,
 tokens, addresses, fingerprints, file contents or custom device identifiers.
+
+### Payment apps (v0.1.4)
+
+CallScribe does not require Developer options or USB/Wireless debugging. Home reads the three system flags and offers a dismissible explanation and **Open Developer options** button when any is on. Turn them off with the system's top switch. CallScribe never writes these settings or hides them from another app.
+
+When WhatsApp Accessibility is connected, its persistent notification, Home and the **WhatsApp recording** Quick Settings tile offer **Pause for payments**. It calls Android's `AccessibilityService.disableSelf()` and stops detection. The paused notification and Home card open the service's Accessibility entry where supported, falling back to Accessibility settings. Android requires you to enable it yourself. **Settings → WhatsApp recording → Payment apps** explains this in English and Hindi and offers an optional WorkManager reminder (off by default, 10 minutes when selected; Android can delay it). Allow notifications to receive the persistent control and reminder; the tile and Home also work with notifications denied. SIM-call recorder import continues without Accessibility.
+
+Accessibility requests only call-window state/content events and view IDs for WhatsApp/Business and selected dialers. It is explicitly **not** an accessibility tool. Runtime window traversal rejects other packages, including other VoIP and payment apps; it never reads their text.
+
+Validation: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest lint assembleRelease`. The Robolectric payment-safety tests verify the `disableSelf()` call boundary, persistent/paused notification actions, opt-in reminder scheduling and cancellation, and the Lab-only transport gate. `python3 scripts/smoke_release.py <signed-release-copy.apk> --serial emulator-5554` checks the release binary on an emulator only. Without release credentials, sign an emulator-only copy with a test key; the normal release output remains unsigned.
 
 ### App language
 
@@ -345,15 +355,13 @@ Choose **Normal phone call** or **WhatsApp call** before testing. Play a clip to
 
 Only after every available source has been reviewed as missing the other side or has failed does the screen offer **Enable auto-speaker**, with the privacy note **“Others nearby can hear the call”**. Nothing enables it automatically. Exiting the screen stops an unfinished test and removes test audio. Reviewed results remain available for comparison during the current app process.
 
-## Better call audio (built-in, recommended)
+## Experimental built-in audio (Lab only)
 
-On Android 11+, open **Settings / Setup → Better call audio (built-in)**. Enable
-Developer options, connect to Wi-Fi, tap **Start pairing**, then open **Developer
-options → Wireless debugging → Pair device with pairing code**. Keep that screen
-open. Pull down notifications, tap CallScribe's **Enter pairing code**, enter the
-six digits and send. No port/address entry, third-party app or root is required.
-A three-minute pairing foreground session keeps discovery/reply available while
-Settings is in front. Return to CallScribe and wait for **Connected** before testing.
+The retained Android 11+ shell experiment is reachable only through **About →
+tap the version seven times → Lab**. It is off by default and absent from setup,
+Home and normal recording screens. Use an already configured test connection;
+debugging can block banking and payment apps. The pairing foreground component
+is disabled unless Lab is explicitly enabled. Normal recording does not need it.
 
 CallScribe discovers `_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp` with
 `NsdManager`, using only their ports on `127.0.0.1`. Pairing uses TLS 1.3 with its
@@ -378,31 +386,24 @@ ordinary mic sources. Auto-speaker remains a separate explicit opt-in. Shell
 silence/disconnect falls back while preserving finalized audio portions. The
 source test screen uses the same shared shell sources and transport.
 
-Wi-Fi and Wireless debugging must be available. Status explicitly shows
+Inside Lab, Wi-Fi and an existing debugging connection must be available. Status explicitly shows
 **Connected**, **Needs Wi-Fi**, or **Needs re-pair** (with intermediate discovery /
 connection states). Boot, unlock, package update and Wi-Fi changes trigger
-reconnection attempts. Android may require Wireless debugging to be enabled or
-the Wi-Fi network approved again after reboot; the app cannot enable that switch.
+reconnection attempts only when Lab and the transport are enabled. The app cannot enable system debugging switches.
 If pairing was forgotten, repeat the notification flow. Until connected, normal
 mic recording and optional speaker fallback remain available.
 
-## Shizuku mode (Advanced, optional; no root)
+## Experimental Shizuku mode (Lab only; no root)
 
-**Off by default.** Open **Settings → Shizuku mode (no root)** to enable it. Live status shows **not installed**, **not running**, **permission needed** or **ready**. The card includes **Request Shizuku permission**, **Open Shizuku app** and a dedicated **Step-by-step Shizuku setup** screen. Shizuku mode does not enable speaker; the separate auto-speaker setting still requires explicit opt-in. Keep accessibility call detection enabled for automatic WhatsApp detection and normal audio fallback.
+**Off by default, gated by Lab.** Its provider and saved enable flag are inactive outside Lab. The retained card shows **not installed**, **not running**, **permission needed** or **ready**, with permission/app controls for an existing experimental connection. Shizuku does not enable speaker; the separate speaker setting requires explicit opt-in.
 
-### Android 11 and later: Wireless debugging
+### Existing test connections
 
-1. Install the free, open-source [Shizuku app](https://shizuku.rikka.app/download/).
-2. Open Android **Settings → About phone** and tap **Build number** seven times to enable **Developer options**. Some phones use **OS version** instead.
-3. Connect to Wi-Fi. Open **Developer options → Wireless debugging** and enable it.
-4. Open Shizuku and choose **Pairing**. In Wireless debugging choose **Pair device with pairing code**, then enter the code in Shizuku's pairing notification.
-5. Return to Shizuku and tap **Start** under **Start via Wireless debugging**. Wait for its running status. On Android 11, keep the phone unlocked when starting capture: the shell process briefly starts Android's shell activity to meet that version's foreground requirement.
-6. Return to CallScribe and tap **Request Shizuku permission**, then allow access. Enable **Shizuku mode (no root)**.
-7. During a real call with Speaker off, open **Test audio sources**, choose the call type, compare the Shizuku sources, listen and mark both sides audible, then save the best source.
+The code supports the free, open-source [Shizuku app](https://shizuku.rikka.app/download/) with a running shell server and explicit CallScribe permission. It is retained for isolated testing. Turn Lab off afterward; no normal setup step asks for debugging.
 
 ### Android 8–10: start from a PC
 
-Install Shizuku, enable **Developer options → USB debugging**, connect to a PC with Android platform-tools, and authorize that PC on the phone. Run:
+On an existing authorized PC test connection, the legacy helper command is:
 
 ```bash
 adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh
