@@ -9,19 +9,19 @@ class CallSignalsTest {
         val app = CallApp.WHATSAPP
         val ringing = DetectedCall(app, CallerIdentity(name = "प्रिया शर्मा"))
         assertNull(tracker.update(false, app, incoming = ringing))
-        assertEquals("प्रिया शर्मा", tracker.update(true, app)?.caller?.name)
+        assertEquals("प्रिया शर्मा", tracker.update(true, app, DetectedCall(app, CallerIdentity()))?.caller?.name)
         val changed = DetectedCall(app, CallerIdentity(name = "Incoming voice call"))
         assertEquals("प्रिया शर्मा", tracker.update(true, app, changed)?.caller?.name)
         assertEquals("प्रिया शर्मा", tracker.update(true, null)?.caller?.name)
         assertEquals("प्रिया शर्मा", tracker.update(true, app, DetectedCall(app, CallerIdentity(name = "Other label")))?.caller?.name)
         assertNull(tracker.update(false, null))
-        assertNull(tracker.update(true, app)?.caller?.name) // A new call cannot inherit the old identity.
+        assertNull(tracker.update(true, app, DetectedCall(app, CallerIdentity()))?.caller?.name) // A new call cannot inherit the old identity.
     }
 
     @Test fun notificationNameEnrichesAnAlreadyStartedUnknownCallAndKeepsItsNumber() {
         val tracker = CallSignals()
         val app = CallApp.WHATSAPP_BUSINESS
-        tracker.update(true, app)
+        tracker.update(true, app, DetectedCall(app, CallerIdentity()))
         val identity = CallerIdentity(name = "Priya", number = "+919876543210")
         assertEquals(identity, tracker.update(true, null, notifications = setOf(app), notificationCallers = mapOf(app to identity))?.caller)
         assertEquals(identity, tracker.update(true, null, notifications = setOf(app), notificationCallers = mapOf(app to CallerIdentity()))?.caller)
@@ -31,13 +31,15 @@ class CallSignalsTest {
     @Test fun lateIncomingHeaderCanEnrichACallWithoutFullScreenControls() {
         val tracker = CallSignals()
         val app = CallApp.WHATSAPP
-        assertTrue(tracker.update(true, app)!!.caller.isUnknown)
+        assertTrue(tracker.update(true, app, DetectedCall(app, CallerIdentity()))!!.caller.isUnknown)
         assertEquals("Priya", tracker.update(true, app, incoming = DetectedCall(app, CallerIdentity(name = "Priya")))?.caller?.name)
     }
 
-    @Test fun modeAndOwningWindowStartEvenWithoutRecognizableControls() {
+    @Test fun modeRequiresCallScreenOrNotificationRatherThanAnOrdinaryChatWindow() {
         val tracker = CallSignals()
-        assertEquals(CallApp.WHATSAPP, tracker.update(true, CallApp.WHATSAPP)?.app)
+        assertNull(tracker.update(true, CallApp.WHATSAPP))
+        assertEquals(CallApp.WHATSAPP, tracker.update(true, CallApp.WHATSAPP,
+            DetectedCall(CallApp.WHATSAPP, CallerIdentity()))?.app)
     }
 
     @Test fun notificationAnsweredInBackgroundStartsAndMinimisingDoesNotStop() {

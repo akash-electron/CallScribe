@@ -382,6 +382,8 @@
     <string name="test_missing">दूसरी तरफ़ नहीं सुनाई दी</string>
     <string name="test_use_source">यह स्रोत इस्तेमाल करें</string>
     <string name="notification_recording">रिकॉर्डिंग चल रही है। दूसरे व्यक्ति को बताना याद रखें।</string>
+    <string name="notification_waiting_title">कॉल उठने का इंतज़ार</string>
+    <string name="notification_waiting_for_answer">कॉल जुड़ने के बाद ही ऑडियो सेव होगा।</string>
     <string name="notification_speaker">रिकॉर्डिंग चल रही है। दूसरे व्यक्ति को बताएँ। दोनों की आवाज़ के लिए WhatsApp में Speaker दबाएँ।</string>
     <string name="notification_test">%1$s का 4 सेकंड टेस्ट। स्पीकर बंद रखें।</string>
     <string name="notification_test_title">ऑडियो स्रोत का टेस्ट</string>

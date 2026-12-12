@@ -76,7 +76,12 @@ class PaymentDuringCallTest {
         val recording = Robolectric.buildService(RecordingService::class.java).create()
         val recorderService = recording.get()
         val store = RecordingStore(context)
-        val root = AccessibilityNodeInfo.obtain().apply { packageName = "com.whatsapp" }
+        val root = AccessibilityNodeInfo.obtain().apply {
+            packageName = "com.whatsapp"; isVisibleToUser = true
+            for (label in listOf("End call", "Mute")) shadowOf(this).addChild(AccessibilityNodeInfo.obtain().apply {
+                packageName = "com.whatsapp"; contentDescription = label; isVisibleToUser = true; isClickable = true
+            })
+        }
         var detectionDestroyed = false
         try {
             shadowOf(service).setRootInActiveWindow(root)

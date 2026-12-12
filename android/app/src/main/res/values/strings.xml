@@ -384,6 +384,8 @@
     <string name="test_missing">Other side missing</string>
     <string name="test_use_source">Use this source</string>
     <string name="notification_recording">Recording. Remember to tell the other person.</string>
+    <string name="notification_waiting_title">Waiting for call answer</string>
+    <string name="notification_waiting_for_answer">Audio will be saved only after the call connects.</string>
     <string name="notification_speaker">Recording. Tell the other person. Tap Speaker in WhatsApp to capture both sides.</string>
     <string name="notification_test">Testing %1$s for 4 seconds. Keep speaker off.</string>
     <string name="notification_test_title">Testing audio source</string>

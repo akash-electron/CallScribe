@@ -70,6 +70,9 @@ class SilenceFallbackPcmInput(
         input?.stop()
     }
 
+    /** Ringback/preparation must not consume the connected call's silence watchdog. */
+    fun resetSilenceWindow() { startedAt = nowMs(); heardAudio = false }
+
     override fun close(): Unit = synchronized(lock) {
         stopped = true
         val current = input

@@ -71,9 +71,17 @@ class AutoRecordRegressionTest {
             shadowOf(service).setRootInActiveWindow(root)
             ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertNull(application.nextStartedService)
+            assertEquals(RecordingService.ACTION_PREPARE_CALL, application.nextStartedService.action)
             assertEquals("प्रिया शर्मा", CallScreenDetection.incoming("com.whatsapp", service.collectNodes(root))?.caller?.name)
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            service.onAccessibilityEvent(event)
+            // An early audio-mode change while Answer/Decline remain visible is not an answer.
+            assertNull(application.nextStartedService)
+            val answered = node(id = "call_screen_root")
+            shadowOf(answered).addChild(node("00:00", "subtitle"))
+            shadowOf(answered).addChild(node("End call", "end_call_button", clickable = true))
+            shadowOf(answered).addChild(node("Mute", "mute_button", clickable = true))
+            shadowOf(service).setRootInActiveWindow(answered)
             service.onAccessibilityEvent(event)
             val start = application.nextStartedService
             assertEquals("प्रिया शर्मा", start.getStringExtra(RecordingService.EXTRA_CALLER_NAME))
@@ -153,12 +161,13 @@ class AutoRecordRegressionTest {
         val controller = Robolectric.buildService(CallAccessibilityService::class.java).create()
         val service = controller.get()
         val application = shadowOf(context as android.app.Application)
-        val root = AccessibilityNodeInfo.obtain().apply { packageName = "com.whatsapp"; text = "Connecting" }
+        val root = connectedControls()
         val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         try {
             shadowOf(service).setRootInActiveWindow(root)
             ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
             shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(RecordingService.ACTION_PREPARE_CALL, application.nextStartedService.action)
             WhatsAppAudioTest.arm()
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             service.onAccessibilityEvent(event)
@@ -186,25 +195,22 @@ class AutoRecordRegressionTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun whatsAppCommunicationModeStartsImmediatelyWithoutDetectedCallScreen() {
+    @Test fun whatsAppCommunicationModeStartsWithCallControlsAndKeepsTheSessionWhileMinimised() {
         val audio = context.getSystemService(AudioManager::class.java)
         audio.mode = AudioManager.MODE_NORMAL
         val controller = Robolectric.buildService(CallAccessibilityService::class.java).create()
         val service = controller.get()
         val application = shadowOf(context as android.app.Application)
         val gate = ReflectionHelpers.getField<CallRecordingGate>(CallConsentCoordinator, "gate")
-        val root = AccessibilityNodeInfo.obtain().apply {
-            packageName = "com.whatsapp"
-            text = "Connecting"
-        }
+        val root = connectedControls()
         val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         try {
             shadowOf(service).setRootInActiveWindow(root)
-            assertNull(CallScreenDetection.detect("com.whatsapp", listOf(CallScreenNode(text = "Connecting"))))
             ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
             shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(RecordingService.ACTION_PREPARE_CALL, application.nextStartedService.action)
             assertNull(application.nextStartedService)
-            assertNull(gate.current(CallApp.WHATSAPP))
+            assertFalse(gate.current(CallApp.WHATSAPP)!!.connected)
 
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             val modeStartedAt = SystemClock.elapsedRealtime()
@@ -234,5 +240,13 @@ class AutoRecordRegressionTest {
             CallConsentCoordinator.endAll(context)
             event.recycle()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun connectedControls(): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
+        packageName = "com.whatsapp"; isVisibleToUser = true
+        for (label in listOf("End call", "Mute")) shadowOf(this).addChild(AccessibilityNodeInfo.obtain().apply {
+            packageName = "com.whatsapp"; contentDescription = label; isVisibleToUser = true; isClickable = true
+        })
     }
 }

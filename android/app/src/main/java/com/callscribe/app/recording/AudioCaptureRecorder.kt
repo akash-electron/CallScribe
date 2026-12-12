@@ -3,6 +3,7 @@ package com.callscribe.app.recording
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaMuxer
+import android.os.SystemClock
 import java.io.File
 
 /** Small PCM -> AAC/MP4 encoder. Keeping this in the app avoids a third-party recorder dependency. */
@@ -18,14 +19,34 @@ class AudioCaptureRecorder(
     private val hintLock = Any()
     private var hintLease: AutoCloseable? = null
     private var hintsStopped = false
+    private val preparationLock = Any()
+    private var prepared: PreRollPcmInput? = null
+    private var connectionPoint = 0L
+    private var preparationError: String? = null
     @Volatile private var fallbackInput: SilenceFallbackPcmInput? = null
     private val capture = PcmAacRecorder(sampleRate, createInput = {
-        if (silenceSources == null) openInput(audioSource) else
-            SilenceFallbackPcmInput(silenceSources, ::openInput, onSilenceSwitch).also { fallbackInput = it }
+        synchronized(preparationLock) {
+            (prepared?.connect(connectionPoint) ?: configuredInput()).also { fallbackInput?.resetSilenceWindow() }
+        }
     }, createMuxer = {
         output.parentFile?.mkdirs()
         MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     }, gain = gain)
+
+    private fun configuredInput(): PcmInput = if (silenceSources == null) openInput(audioSource) else
+        SilenceFallbackPcmInput(silenceSources, ::openInput, onSilenceSwitch).also { fallbackInput = it }
+
+    /** No output file or encoder exists until start() confirms a connection. Called on IO. */
+    fun prepare(): Boolean = synchronized(preparationLock) {
+        try {
+            check(!hintsStopped)
+            prepared = PreRollPcmInput(configuredInput(), sampleRate)
+            true
+        } catch (_: Exception) {
+            preparationError = "Microphone preparation unavailable"
+            false
+        }
+    }
 
     private fun openInput(source: Int): PcmInput {
         val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -63,15 +84,20 @@ class AudioCaptureRecorder(
 
     val source: Int get() = fallbackInput?.source ?: audioSource
     val hasAudio: Boolean get() = capture.hasAudio && output.length() >= 32
-    val error: String? get() = capture.error
+    val error: String? get() = capture.error ?: preparationError
     val peak: Int get() = capture.peak
     val level: Int get() = capture.level
     val rms: Double get() = capture.rms
     val sampleCount: Long get() = capture.sampleCount
     val isRunning: Boolean get() = capture.isRunning
     val isTerminated: Boolean get() = capture.isTerminated
-    fun start(): Boolean = capture.start()
-    fun stop() { try { capture.stop() } finally { restoreHints() } }
+    fun start(connectedAtMs: Long = SystemClock.elapsedRealtime()): Boolean { connectionPoint = connectedAtMs; return capture.start() }
+    fun stop() {
+        try {
+            capture.stop()
+            synchronized(preparationLock) { prepared?.close(); prepared = null }
+        } finally { restoreHints() }
+    }
 
     /** Synchronous service-death cleanup, also safe before asynchronous startup finishes. */
     fun restoreHints() = synchronized(hintLock) {

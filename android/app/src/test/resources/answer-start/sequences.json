@@ -1,0 +1,27 @@
+{
+  "outgoing_answered": [
+    {"at":0,"status":"Calling…","mode":"normal","controls":"outgoing","starts":0},
+    {"at":1000,"status":"Ringing","mode":"communication","controls":"outgoing","starts":0},
+    {"at":4000,"status":"00:00","mode":"communication","controls":"outgoing","starts":1},
+    {"at":5000,"status":"00:01","mode":"communication","controls":"outgoing","starts":1},
+    {"at":6000,"status":"","mode":"communication","controls":"minimised","starts":1},
+    {"at":9000,"status":"Call ended","mode":"normal","controls":"none","starts":1}
+  ],
+  "outgoing_unanswered": [
+    {"at":0,"status":"Calling...","mode":"normal","controls":"outgoing","starts":0},
+    {"at":1000,"status":"Ringing…","mode":"communication","controls":"outgoing","starts":0},
+    {"at":5000,"status":"Call ended","mode":"normal","controls":"none","starts":0}
+  ],
+  "incoming_answered": [
+    {"at":0,"status":"Incoming voice call","mode":"ringtone","controls":"incoming","starts":0},
+    {"at":1000,"status":"Incoming voice call","mode":"communication","controls":"incoming","starts":0},
+    {"at":3000,"status":"00:00","mode":"communication","controls":"outgoing","starts":1},
+    {"at":4000,"status":"00:01","mode":"communication","controls":"outgoing","starts":1},
+    {"at":8000,"status":"Call ended","mode":"normal","controls":"none","starts":1}
+  ],
+  "incoming_declined": [
+    {"at":0,"status":"आने वाली वॉइस कॉल","mode":"ringtone","controls":"incoming","starts":0},
+    {"at":1000,"status":"आने वाली वॉइस कॉल","mode":"communication","controls":"incoming","starts":0},
+    {"at":3000,"status":"कॉल समाप्त","mode":"normal","controls":"none","starts":0}
+  ]
+}

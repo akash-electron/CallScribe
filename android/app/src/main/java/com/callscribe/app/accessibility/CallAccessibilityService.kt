@@ -31,6 +31,7 @@ class CallAccessibilityService : AccessibilityService() {
     private var callActive = false
     private var callPackage: String? = null
     private var recordingId: String? = null
+    private var preparedApp: CallApp? = null
     private var autoSpeaker = false
     private var speakerClickAttempted = false
     private var speakerConfirmed = false
@@ -120,20 +121,39 @@ class CallAccessibilityService : AccessibilityService() {
             val nodes = if (root != null && app != null) collectNodes(root) else emptyList()
             val screen = CallScreenDetection.detect(CallPackageResolver.detectionPackage(packageName), nodes)
             val incoming = CallScreenDetection.incoming(CallPackageResolver.detectionPackage(packageName), nodes)
+            val connection = CallScreenDetection.connection(CallPackageResolver.detectionPackage(packageName), nodes)
             val notifications = CallNotifications.calls.values.filter { it.app in settings.selectedApps }.groupBy { it.app }
                 .mapValues { (_, calls) -> calls.fold(CallerIdentity()) { caller, call -> caller.keepFirstGood(call.caller) } }
+            val ringingNotifications = CallNotifications.calls.values.filter { it.ringing }.map { it.app }.toSet()
             val detected = signals.update(audioSignals?.communicating == true, app, screen,
-                notifications.keys, audioSignals?.activeApps().orEmpty(), notifications, incoming)
+                notifications.keys, audioSignals?.activeApps().orEmpty(), notifications, incoming, connection,
+                SystemClock.elapsedRealtime(), ringingNotifications)
                 ?.takeIf { it.app in settings.selectedApps }
+            val preparing = signals.preparing?.takeIf { it.app in settings.selectedApps }
+            if (preparedApp != null && preparedApp != (detected ?: preparing)?.app) {
+                preparedApp?.let { CallConsentCoordinator.end(this, it) }
+                preparedApp = null
+            }
+            if (preparing != null && !connection.connected && !connection.ended) {
+                CallConsentCoordinator.prepare(this, preparing.app, preparing.caller)?.let {
+                    preparedApp = it.app
+                }
+            }
             when {
                 detected == null && callActive -> stopRecording()
+                connection.ended -> {
+                    val ended = app ?: preparedApp
+                    ended?.let { CallConsentCoordinator.end(this, it) }
+                    preparedApp = null
+                }
                 detected != null && (!callActive || CallPackageResolver.fromPackage(callPackage) != detected.app) -> {
                     if (callActive) stopRecording()
                     startRecording(root, detected)
                 }
                 detected != null -> {
                     // Some apps publish the contact label after the call controls appear.
-                    recordingId = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true)?.id
+                    recordingId = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true,
+                        connectedAtMs = detected.connectedAtMs)?.id
                     if (root != null && screen != null && detected.app in setOf(CallApp.WHATSAPP, CallApp.WHATSAPP_BUSINESS)) updateSpeaker(root)
                 }
             }
@@ -163,6 +183,7 @@ class CallAccessibilityService : AccessibilityService() {
     }
 
     private fun startRecording(root: AccessibilityNodeInfo?, detected: DetectedCall) {
+        preparedApp = null
         callActive = true
         callPackage = root?.packageName?.toString()?.takeIf { CallPackageResolver.fromPackage(it) == detected.app }
             ?: detected.app.packages.first()
@@ -172,7 +193,8 @@ class CallAccessibilityService : AccessibilityService() {
         speakerClickAttempted = false
         speakerConfirmed = false
         speakerRetryDeadline = SystemClock.uptimeMillis() + SPEAKER_RETRY_WINDOW_MS
-        val call = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true) { start ->
+        val call = CallConsentCoordinator.observe(this, detected.app, detected.caller, connected = true,
+            connectedAtMs = detected.connectedAtMs) { start ->
             recordingId = start.id
             // Prefer WhatsApp's own control before the recording service requests audio routing.
             speakerConfirmed = autoSpeaker && root != null && CallPackageResolver.fromPackage(root.packageName?.toString()) == detected.app &&
@@ -193,6 +215,7 @@ class CallAccessibilityService : AccessibilityService() {
         callActive = false
         callPackage = null
         recordingId = null
+        preparedApp = null
         handler.removeCallbacks(speakerRetry)
     }
 
@@ -332,6 +355,8 @@ class CallAccessibilityService : AccessibilityService() {
     }
 
     private fun detachDetection() {
+        preparedApp?.let { CallConsentCoordinator.end(this, it) }
+        preparedApp = null
         val app = CallPackageResolver.fromPackage(callPackage)
         // The foreground recorder owns an active VoIP call and its end detection from here on.
         if (app != null && !(RecordingService.isRecording.value && RecordingService.activeCall.value?.callApp == app.name))

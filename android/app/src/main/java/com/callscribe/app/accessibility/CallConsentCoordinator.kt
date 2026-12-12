@@ -44,6 +44,7 @@ object CallConsentCoordinator {
     }
 
     fun observe(context: Context, app: CallApp, caller: CallerIdentity, connected: Boolean,
+                 connectedAtMs: Long? = null,
                  beforeStart: ((CallRecordingGate.Session) -> Boolean)? = null): CallRecordingGate.Session? {
         com.callscribe.app.updates.UpdateInstaller.deferForCall(context)
         observeSettings(context)
@@ -52,9 +53,9 @@ object CallConsentCoordinator {
         if (app !in settings.selectedApps || AudioTestSession.isActive) return null
         if (WhatsAppAudioTest.onDetected(context, app, connected) || WhatsAppAudioTest.blocksRecording) return null
         val previous = gate.current(app)
-        val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime())
+        val call = gate.observe(app, caller, settings.rules, connected, SystemClock.elapsedRealtime(), connectedAtMs)
         RecordingService.updateCaller(call.id, call.caller)
-        if (call.startRequested && call.decision == RuleDecision.SKIP && previous?.decision != RuleDecision.SKIP) {
+        if ((call.startRequested || call.prepareRequested) && call.decision == RuleDecision.SKIP && previous?.decision != RuleDecision.SKIP) {
             gate.skip(app)
             stopRecording(context, app, discard = true, id = call.id)
             DetectionDiagnostics.record(DetectionEvent.RULES_BLOCKED, app)
@@ -63,10 +64,36 @@ object CallConsentCoordinator {
             cancelNotification(context, previous.id)
             stopRecording(context, app)
         }
-        if (call.decision == RuleDecision.ASK) ask(context, call) else cancelNotification(context, call.id)
+        if (call.decision == RuleDecision.ASK && (connected || app == CallApp.PHONE)) ask(context, call) else cancelNotification(context, call.id)
         if (previous == null && call.decision != RuleDecision.RECORD) DetectionDiagnostics.record(
             if (call.decision == RuleDecision.ASK) DetectionEvent.CONSENT_PENDING else DetectionEvent.RULES_BLOCKED, app)
         startIfReady(context, call, beforeStart)
+        return gate.current(app)
+    }
+
+    /**
+     * Prepare only an in-memory microphone pre-roll while a VoIP call is ringing. The gate
+     * remains disconnected, so no RecordingService capture/file may be started from this path.
+     */
+    fun prepare(context: Context, app: CallApp, caller: CallerIdentity): CallRecordingGate.Session? {
+        if (app == CallApp.PHONE) return null
+        val call = observe(context, app, caller, connected = false) ?: return null
+        val settings = AppSettings(context)
+        if (call.decision != RuleDecision.RECORD) return call
+        val prepared = gate.requestPrepare(app, call.id, settings.rules, settings.selectedApps) ?: return gate.current(app)
+        val intent = Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_PREPARE_CALL)
+            .putExtra(RecordingService.EXTRA_ID, prepared.id)
+            .putExtra(RecordingService.EXTRA_CALL_TYPE, prepared.app.callType.name)
+            .putExtra(RecordingService.EXTRA_CALL_APP, prepared.app.name)
+            .putExtra(RecordingService.EXTRA_CALLER_LABEL, prepared.caller.label)
+            .putExtra(RecordingService.EXTRA_CALLER_NAME, prepared.caller.name)
+            .putExtra(RecordingService.EXTRA_CALLER_NUMBER, prepared.caller.normalizedNumber)
+        try {
+            check(CallAccessibilityService.startAutomatic(intent)) { "Call detection service is not connected" }
+        } catch (_: RuntimeException) {
+            // The connected path retries through ACTION_START. A failed preparation must not
+            // grant recording permission or create a saved item.
+        }
         return gate.current(app)
     }
 
@@ -118,6 +145,7 @@ object CallConsentCoordinator {
             val intent = Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
                     .putExtra(RecordingService.EXTRA_ID, start.id)
                     .putExtra(RecordingService.EXTRA_CALL_SESSION, start.id)
+                    .putExtra(RecordingService.EXTRA_CONNECTED_AT, start.connectedAtMs ?: SystemClock.elapsedRealtime())
                     .putExtra(RecordingService.EXTRA_CALL_TYPE, start.app.callType.name)
                     .putExtra(RecordingService.EXTRA_CALL_APP, start.app.name)
                     .putExtra(RecordingService.EXTRA_AUTO_SPEAKER, settings.autoSpeaker)
@@ -157,6 +185,12 @@ object CallConsentCoordinator {
         return !AudioTestSession.isActive && !WhatsAppAudioTest.blocksRecording && gate.canStart(app, sessionId, settings.rules, settings.selectedApps)
     }
 
+    fun canPrepare(context: Context, app: CallApp, sessionId: String?): Boolean {
+        val settings = AppSettings(context)
+        return !AudioTestSession.isActive && !WhatsAppAudioTest.blocksRecording && !settings.whatsAppPaymentPaused &&
+            gate.canPrepare(app, sessionId, settings.rules, settings.selectedApps)
+    }
+
     fun skip(context: Context, app: CallApp, sessionId: String?) {
         if (gate.current(app)?.id != sessionId) return
         gate.skip(app)?.let { cancelNotification(context, it.id) }
@@ -176,7 +210,7 @@ object CallConsentCoordinator {
     }
 
     private fun stopRecording(context: Context, app: CallApp, discard: Boolean = false, id: String? = null) {
-        if (RecordingService.isRecording.value) context.startService(
+        if (RecordingService.isRecording.value || RecordingService.isPreparing(app)) context.startService(
             Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_STOP_CALL)
                 .putExtra(RecordingService.EXTRA_CALL_APP, app.name)
                 .putExtra(RecordingService.EXTRA_ID, id).putExtra(RecordingService.EXTRA_DISCARD, discard))

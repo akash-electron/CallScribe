@@ -12,7 +12,9 @@ class CallRecordingGate {
         val createdAt: Long,
         val rules: RecordingRules,
         val choice: RuleDecision? = null,
-        val startRequested: Boolean = false
+        val startRequested: Boolean = false,
+        val prepareRequested: Boolean = false,
+        val connectedAtMs: Long? = null
     ) {
         val decision: RuleDecision get() = rules.decide(caller, app).let {
             if (choice == RuleDecision.SKIP) RuleDecision.SKIP
@@ -23,19 +25,21 @@ class CallRecordingGate {
     private val calls = mutableMapOf<CallApp, Session>()
 
     @Synchronized
-    fun observe(app: CallApp, caller: CallerIdentity, rules: RecordingRules, connected: Boolean, now: Long): Session {
+    fun observe(app: CallApp, caller: CallerIdentity, rules: RecordingRules, connected: Boolean, now: Long, connectedAtMs: Long? = null): Session {
         val previous = calls[app]
         val numberChanged = previous?.caller?.normalizedNumber?.let { old -> caller.normalizedNumber?.let { old != it } } == true
         val nameChanged = previous?.caller?.normalizedName?.let { old -> caller.normalizedName?.let { old != it } } == true &&
             (previous?.caller?.normalizedNumber == null || caller.normalizedNumber == null)
         val newRingingCall = app == CallApp.PHONE && previous?.connected == true && !connected
         val session = if (previous == null || (app == CallApp.PHONE && (numberChanged || nameChanged)) || newRingingCall) {
-            Session(UUID.randomUUID().toString(), app, caller, connected, now, rules)
+            Session(UUID.randomUUID().toString(), app, caller, connected, now, rules, connectedAtMs = if (connected) connectedAtMs ?: now else null)
         } else {
             previous.copy(
                 caller = previous.caller.keepFirstGood(caller),
                 connected = previous.connected || connected,
-                rules = rules
+                rules = rules,
+                createdAt = if (app != CallApp.PHONE && connected && !previous.connected) now else previous.createdAt,
+                connectedAtMs = previous.connectedAtMs ?: if (connected) connectedAtMs ?: now else null
             )
         }
         calls[app] = session
@@ -43,6 +47,19 @@ class CallRecordingGate {
     }
 
     @Synchronized fun current(app: CallApp): Session? = calls[app]
+
+    @Synchronized
+    fun requestPrepare(app: CallApp, id: String, rules: RecordingRules, selectedApps: Set<CallApp>): Session? {
+        val call = calls[app]?.takeIf { it.id == id && !it.prepareRequested } ?: return null
+        if (!canPrepare(app, id, rules, selectedApps)) return null
+        return call.copy(prepareRequested = true).also { calls[app] = it }
+    }
+
+    @Synchronized
+    fun canPrepare(app: CallApp, id: String?, rules: RecordingRules, selectedApps: Set<CallApp>): Boolean = calls[app]?.let {
+        it.id == id && !it.connected && app != CallApp.PHONE && app in selectedApps && it.decision == RuleDecision.RECORD &&
+            rules.decide(it.caller, app) == RuleDecision.RECORD
+    } == true
     @Synchronized fun end(app: CallApp): Session? = calls.remove(app)
     @Synchronized fun skip(app: CallApp): Session? = calls[app]?.copy(choice = RuleDecision.SKIP)?.also { calls[app] = it }
 

@@ -9,6 +9,7 @@ object CallNotificationDetection {
             "incoming call", "incoming voice call", "incoming video call", "ongoing call", "whatsapp voice call", "whatsapp video call",
             "इनकमिंग कॉल", "इनकमिंग वॉइस कॉल", "आने वाली कॉल", "आने वाली वॉइस कॉल", "कॉल जारी है", "whatsapp वॉइस कॉल") }
         if (!callCategory && !callStyle && !(ongoing && callStatus)) return null
-        return DetectedCall(app, labels.fold(CallerIdentity()) { caller, label -> caller.keepFirstGood(CallerLabels.identity(label)) })
+        return DetectedCall(app, labels.fold(CallerIdentity()) { caller, label -> caller.keepFirstGood(CallerLabels.identity(label)) },
+            ringing = labels.any(CallScreenDetection::isRingingLabel))
     }
 }
