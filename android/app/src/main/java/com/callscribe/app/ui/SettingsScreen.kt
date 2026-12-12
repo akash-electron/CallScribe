@@ -10,10 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
 import com.callscribe.app.data.AppSettings
@@ -59,7 +57,6 @@ internal fun SettingsScaffold(title: String, onBack: (() -> Unit)? = null,
     Scaffold(topBar = { AppBar(title, onBack) }, bottomBar = bottomBar) { padding ->
         AppList(padding, spacing = AppSpacing.medium) {
             content()
-            item { Spacer(Modifier.height(AppSpacing.large)) }
         }
     }
 }
@@ -87,7 +84,7 @@ internal fun SettingsPage(summaries: Map<SettingsDestination, String> = emptyMap
         settingsGroups.forEach { (title, rows) ->
             item { SettingsSection(stringResource(title)) {
                 rows.forEach { destination ->
-                    SettingsRow(stringResource(destination.title), summaries[destination], destination.icon(), { onOpen(destination) })
+                    SettingsRow(stringResource(destination.title), summaries[destination], destination.icon(), onClick = { onOpen(destination) })
                 }
             } }
         }
@@ -112,7 +109,8 @@ internal fun rememberSettingsSummaries(settings: AppSettings): Map<SettingsDesti
     return mapOf(
         SettingsDestination.APPEARANCE to themeLabel(mode),
         SettingsDestination.LANGUAGE to stringResource(if (LocalAppLanguage.current == "hi") R.string.language_hindi else R.string.language_english),
-        SettingsDestination.PHONE_CALLS to stringResource(if (import.enabled && import.permission) R.string.builtin_enabled else R.string.settings_phone_summary),
+        SettingsDestination.PHONE_CALLS to stringResource(if (import.enabled && import.permission &&
+            com.callscribe.app.core.CallApp.PHONE in settings.selectedApps) R.string.builtin_enabled else R.string.settings_phone_summary),
         SettingsDestination.WHATSAPP_RECORDING to stringResource(when {
             paused -> R.string.payment_paused_title
             detection.active -> R.string.detection_active
@@ -137,17 +135,18 @@ internal fun themeLabel(mode: ThemeMode): String = stringResource(when (mode) {
 })
 
 @Composable
-internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)
-        .then(if (onClick != null) Modifier.tapScale().clickable(role = Role.Button, onClick = onClick) else Modifier)
+internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVector? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.action)
+        .then(if (onClick != null) Modifier.tapScale().clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
         .padding(vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
         if (icon != null) IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (LocalDensity.current.fontScale > 1.2f) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                maxLines = Int.MAX_VALUE)
         }
         if (onClick != null) Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -157,24 +156,24 @@ internal fun SettingsRow(title: String, summary: String? = null, icon: ImageVect
 internal fun SettingsAction(label: String, icon: ImageVector, onClick: () -> Unit) = SettingsRow(label, icon = icon, onClick = onClick)
 
 @Composable
-internal fun SettingsToggle(title: String, description: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).toggleable(checked, role = Role.Switch, onValueChange = onChange)
+internal fun SettingsToggle(title: String, description: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.action).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
         .padding(vertical = AppSpacing.small), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Switch(checked, onCheckedChange = null)
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
 @Composable
 internal fun SettingsRadio(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget).tapScale().selectable(selected, role = Role.RadioButton, onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.action).tapScale().selectable(selected, role = Role.RadioButton, onClick = onClick)
         .padding(vertical = AppSpacing.tiny), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-        RadioButton(selected, onClick = null)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        RadioButton(selected, onClick = null)
     }
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="polish_allowed">Allowed ✓</string>
+    <string name="polish_manage_permission">Tap to open system settings</string>
+    <string name="polish_auto_summary">Auto-record: %1$s · %2$s</string>
+    <string name="polish_phone_on">On for phone calls</string>
+    <string name="polish_phone_off">Phone calls off</string>
+    <string name="polish_whatsapp_on">WhatsApp on</string>
+    <string name="polish_whatsapp_off">WhatsApp off</string>
+    <string name="polish_phone_recorded">Phone calls are recorded by your phone ✓</string>
+    <string name="polish_phone_not_imported">Phone calls are not imported</string>
+    <string name="polish_import_automatically">Import automatically</string>
+    <string name="polish_open_phone_recorder">Open phone recorder settings</string>
+    <string name="polish_clear_search">Clear search</string>
+    <string name="polish_filter_all">All apps</string>
+    <string name="polish_search_calls">Search calls</string>
+    <string name="polish_import_help">Imports the last 24 hours and new phone recordings with audio access. Older calls wait for your choice. Originals stay untouched; Google Phone’s private recordings are unavailable.</string>
+</resources>

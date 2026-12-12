@@ -40,6 +40,7 @@ import com.callscribe.app.ui.theme.AppMotion
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.LocalMotionEnabled
 import com.callscribe.app.ui.theme.MotionIconButton as IconButton
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import kotlinx.coroutines.launch
 
 internal val LocalOpenSettingsDrawer = staticCompositionLocalOf<(() -> Unit)?> { null }

@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -35,6 +34,8 @@ import com.callscribe.app.core.permissionDestination
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.importing.BuiltInRecorderImport
 import com.callscribe.app.ui.theme.AppSpacing
+import com.callscribe.app.ui.theme.AppIcons
+import com.callscribe.app.core.CallApp
 import com.callscribe.app.ui.theme.LocalSetupStatusColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -85,36 +86,37 @@ internal fun rememberBuiltInImportAction(settings: AppSettings): BuiltInImportAc
 fun BuiltInRecorderCard(settings: AppSettings, inChecklist: Boolean = false, inSettings: Boolean = false) {
     val context = LocalContext.current
     val state by BuiltInRecorderImport.state.collectAsStateWithLifecycle()
+    var apps by remember { mutableStateOf(settings.selectedApps) }
+    DisposableEffect(settings) {
+        val observer = settings.observeRules { apps = settings.selectedApps }
+        onDispose { observer.close() }
+    }
     val action = rememberBuiltInImportAction(settings)
     val content: @Composable ColumnScope.() -> Unit = {
         if (!inSettings) Text(stringResource(R.string.builtin_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.builtin_recommended), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary)
-        Text(stringResource(if (state.recorderDetected) R.string.builtin_phone_recorded else R.string.builtin_phone_instructions))
-        Text(stringResource(R.string.builtin_import_help), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!state.enabled || !state.permission) {
-            PrimaryButton(stringResource(if (action.enabling) R.string.builtin_enabling else R.string.builtin_enable),
-                onClick = action.request, modifier = Modifier.fillMaxWidth(), enabled = !action.enabling)
-        } else {
-            Text(stringResource(R.string.builtin_enabled), color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            OutlinedButton(onClick = { BuiltInRecorderImport.importOlder(context) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget),
-                enabled = state.olderCount > 0 && !state.running) {
-                Text(stringResource(R.string.builtin_import_older, state.olderCount))
-            }
+        StatusLabel(stringResource(if (state.recorderDetected) R.string.polish_phone_recorded else R.string.polish_phone_not_imported),
+            state.recorderDetected)
+        SettingsToggle(stringResource(R.string.polish_import_automatically),
+            if (action.enabling) stringResource(R.string.builtin_enabling) else null,
+            state.enabled && state.permission && CallApp.PHONE in apps, enabled = !action.enabling) { enabled ->
+            if (enabled) {
+                settings.selectedApps = settings.selectedApps + CallApp.PHONE
+                action.request()
+            } else settings.selectedApps = settings.selectedApps - CallApp.PHONE
         }
+        Text(stringResource(R.string.polish_import_help), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsRow(stringResource(R.string.builtin_import_older, state.olderCount), icon = AppIcons.Calls,
+            enabled = state.enabled && state.permission && state.olderCount > 0 && !state.running,
+            onClick = { BuiltInRecorderImport.importOlder(context) })
+        SettingsAction(stringResource(R.string.polish_open_phone_recorder), AppIcons.Settings) { openPhoneRecorderSettings(context) }
         if (action.failed || state.failed) {
             Text(stringResource(R.string.builtin_import_failed), color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            OutlinedButton(onClick = action.request,
-                modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget), enabled = !action.enabling && !state.running) {
-                Text(stringResource(R.string.retry))
-            }
+            SettingsRow(stringResource(R.string.retry), icon = AppIcons.Retry, enabled = !action.enabling && !state.running, onClick = action.request)
         }
     }
-    if (inSettings) SettingsSection(stringResource(R.string.builtin_title), content)
+    if (inSettings) androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.rowGap), content = content)
     else if (inChecklist) {
         Surface(color = if (state.recorderDetected) LocalSetupStatusColors.current.neededContainer
             else MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -122,4 +124,14 @@ fun BuiltInRecorderCard(settings: AppSettings, inChecklist: Boolean = false, inS
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small), content = content)
         }
     } else AppCard(content = content)
+}
+
+/** OEMs own call-recording settings; open their call settings, then the dialer's app page. */
+internal fun openPhoneRecorderSettings(context: android.content.Context) {
+    val dialer = context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+    openSetupSettings(context, *listOfNotNull(
+        android.content.Intent(android.telecom.TelecomManager.ACTION_SHOW_CALL_SETTINGS).apply { dialer?.let(::setPackage) },
+        dialer?.let { android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$it")) },
+        android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+    ).toTypedArray())
 }

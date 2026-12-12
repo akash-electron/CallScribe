@@ -168,6 +168,26 @@ class BuiltInRecorderImportTest {
         assertEquals(enabledAt, AppSettings(context).builtInImportEnabledAt)
     }
 
+    @Test fun automaticImportSwitchStopsCopiesAndResumesWithoutResettingHistoryCutoff() = runBlocking {
+        val settings = AppSettings(context)
+        val enabledAt = 200_000_999L
+        settings.builtInImportEnabledAt = enabledAt
+        provider.addedAt = enabledAt / 1_000 - 60
+        provider.extraRows = listOf(AudioRow(3, "Older.m4a", enabledAt / 1_000 - 24 * 60 * 60 - 1))
+        provider.audioAvailable = true
+        settings.selectedApps = settings.selectedApps - com.callscribe.app.core.CallApp.PHONE
+        assertTrue(BuiltInRecorderImport.scan(context))
+        assertEquals("Off must never copy new phone recordings", 0, provider.reads)
+        assertTrue(RecordingStore(context).all().isEmpty())
+        assertEquals(enabledAt, settings.builtInImportEnabledAt)
+        settings.selectedApps = settings.selectedApps + com.callscribe.app.core.CallApp.PHONE
+        BuiltInRecorderImport.enable(context)
+        assertEquals("Resuming must keep the original cutoff", enabledAt, settings.builtInImportEnabledAt)
+        assertEquals(1, provider.reads)
+        assertEquals(1, RecordingStore(context).all().size)
+        assertEquals("History still needs the separate explicit action", 1, BuiltInRecorderImport.state.value.olderCount)
+    }
+
     @Test fun recorderIsDetectedWithoutAudioPermissionFromEitherVivoSignal() = runBlocking {
         shadowOf(context as Application).denyPermissions(BuiltInRecorderImport.permission())
         Settings.Global.putInt(context.contentResolver, "call_record_state_global", 1)

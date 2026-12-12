@@ -9,12 +9,14 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Menu
 
 /** Google Material Symbols Outlined, 24px/400, Apache-2.0.
  * Source: github.com/google/material-design-icons/tree/master/symbols/web
  * Kept as vectors so icons stay sharp, work offline and need no font/dependency changes.
  */
 object AppIcons {
+    val Menu get() = androidx.compose.material.icons.Icons.Outlined.Menu
     val Appearance get() = androidx.compose.material.icons.Icons.Outlined.Palette
     val Language get() = androidx.compose.material.icons.Icons.Outlined.Language
     val Close get() = androidx.compose.material.icons.Icons.Outlined.Close

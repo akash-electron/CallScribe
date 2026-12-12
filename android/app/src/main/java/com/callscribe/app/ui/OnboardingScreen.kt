@@ -71,15 +71,9 @@ import kotlinx.coroutines.launch
 fun LanguagePicker() {
     val change = LocalLanguageChange.current
     val selected = LocalAppLanguage.current
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.ui_language), style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
         listOf("en" to R.string.language_english, "hi" to R.string.language_hindi).forEach { (tag, label) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tapScale().selectable(selected = selected == tag,
-                role = Role.RadioButton, onClick = { change(tag) }), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RadioButton(selected = selected == tag, onClick = null)
-                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-            }
+            SettingsRadio(stringResource(label), selected == tag) { change(tag) }
         }
     }
 }

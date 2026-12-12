@@ -87,8 +87,8 @@ internal fun OnboardingRecordingTestContent(state: MicTestState = MicTestState()
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(if (state.phase == MicTestPhase.IDLE) R.string.setup_test_record else R.string.setup_test_again))
                 }
-                if (!micGranted) Text(stringResource(R.string.setup_test_mic_missing), color = MaterialTheme.colorScheme.error)
-                if (callRecording) Text(stringResource(R.string.setup_test_busy), color = MaterialTheme.colorScheme.error)
+                if (!micGranted) Text(stringResource(R.string.setup_test_mic_missing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (callRecording) Text(stringResource(R.string.setup_test_busy), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text(stringResource(R.string.setup_test_limits), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

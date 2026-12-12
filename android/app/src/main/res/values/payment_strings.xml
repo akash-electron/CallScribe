@@ -25,7 +25,7 @@
     <string name="payment_minutes">%1$d minutes</string>
     <string name="payment_setup_warning">Some payment apps don’t open while this is on, so you can pause it in one tap.</string>
     <string name="payment_dev_title">Developer options are on</string>
-    <string name="payment_dev_warning">Developer options are on. Some banking and payment apps refuse to work while they’re on. CallScribe doesn’t need them. Turn them off using the top switch in Developer options. Also check USB debugging and Wireless debugging if a payment app still refuses to open.</string>
+    <string name="payment_dev_warning">Developer options may affect payments.</string>
     <string name="payment_dismiss">Dismiss</string>
     <string name="lab_title">Lab</string>
     <string name="lab_help">Experimental audio tools. Debugging and Shizuku can prevent banking and payment apps from working. Keep Lab off for everyday use.</string>

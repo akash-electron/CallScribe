@@ -250,7 +250,7 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {},
             }
             item {
                 SettingsSection {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.test_call_type), fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.test_call_type_help), style = MaterialTheme.typography.bodySmall)
                         CallType.entries.forEach { type ->
@@ -258,8 +258,8 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {},
                                 selected = type == callType, enabled = !recording, role = Role.RadioButton,
                                 onClick = { onCallType(type) }
                             ), verticalAlignment = Alignment.CenterVertically) {
+                                Text(callTypeLabel(type), Modifier.weight(1f))
                                 RadioButton(selected = type == callType, onClick = null, enabled = !recording)
-                                Text(callTypeLabel(type), Modifier.padding(start = 8.dp))
                             }
                         }
                     }
@@ -267,11 +267,11 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {},
             }
             item {
                 SettingsSection {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(if (connected) R.string.test_detection_connected else R.string.normal_mode), fontWeight = FontWeight.SemiBold)
                         Text(stringResource(if (connected) R.string.test_detection_help else R.string.normal_mode_help), style = MaterialTheme.typography.bodySmall)
                         if (!micGranted) {
-                            Text(stringResource(R.string.test_mic_required), color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.test_mic_required), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedButton(onClick = onMicrophone) { Text(stringResource(R.string.test_allow_mic)) }
                         }
                         Row(
@@ -281,8 +281,8 @@ internal fun TestAudioPage(state: AudioTestUiState, onBack: () -> Unit = {},
                             ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text(stringResource(R.string.test_speaker_off), Modifier.weight(1f))
                             Checkbox(checked = speakerOffConfirmed, onCheckedChange = null, enabled = !recording)
-                            Text(stringResource(R.string.test_speaker_off), Modifier.padding(start = 8.dp))
                         }
                     }
                 }

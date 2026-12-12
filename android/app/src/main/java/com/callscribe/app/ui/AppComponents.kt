@@ -2,10 +2,7 @@ package com.callscribe.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +14,16 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,28 +31,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import com.callscribe.app.ui.theme.MotionButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -65,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import com.callscribe.app.R
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.CallType
@@ -78,72 +71,44 @@ import com.callscribe.app.ui.theme.AppMotion
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.AppRadii
 import com.callscribe.app.ui.theme.LocalBrandColors
-import com.callscribe.app.ui.theme.LocalMotionEnabled
 import com.callscribe.app.ui.theme.listItemFadeIn
 import com.callscribe.app.ui.theme.ListEntrance
 import com.callscribe.app.ui.theme.appAnimateContentSize
 import com.callscribe.app.ui.theme.tapScale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppBar(title: String = stringResource(R.string.app_name), onBack: (() -> Unit)? = null,
            actions: @Composable RowScope.() -> Unit = {}) {
     val brand = stringResource(R.string.app_name)
     val openDrawer = LocalOpenSettingsDrawer.current
-    val trailing: @Composable RowScope.() -> Unit = {
-        actions()
-        if (openDrawer != null) IconButton(onClick = openDrawer, modifier = Modifier.size(AppSpacing.touchTarget)) {
-            val label = stringResource(R.string.drawer_open)
-            Box(Modifier.semantics { contentDescription = label }) {
-                AppBrandMark(Modifier.size(AppSpacing.logo).clearAndSetSemantics {})
-            }
-        }
-    }
-    // At large font sizes the title gets a full-width, naturally measured line below the controls.
-    if (LocalDensity.current.fontScale > 1.3f) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.statusBarsPadding().padding(bottom = AppSpacing.small)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.small), verticalAlignment = Alignment.CenterVertically,
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxWidth().padding(horizontal = AppSpacing.page).padding(bottom = AppSpacing.medium)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = AppSpacing.action), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                     if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(AppSpacing.touchTarget)) {
                         Icon(AppIcons.ArrowBack, stringResource(R.string.back))
                     }
-                    AppBrandMark(Modifier.size(AppSpacing.logo))
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    trailing()
+                    AppBrandMark(Modifier.size(AppSpacing.logo).clearAndSetSemantics {})
+                    Text(brand, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    actions()
+                    if (openDrawer != null) IconButton(onClick = openDrawer, modifier = Modifier.size(AppSpacing.touchTarget)) {
+                        Icon(AppIcons.Menu, stringResource(R.string.drawer_open))
+                    }
                 }
-                Text(title, Modifier.padding(horizontal = AppSpacing.page).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (title != brand) Text(title, Modifier.padding(top = AppSpacing.small).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall)
             }
         }
-        return
     }
-    TopAppBar(
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
-                AppBrandMark(Modifier.size(AppSpacing.logo))
-                Column {
-                    if (title != brand) Text(brand, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
-                }
-            }
-        },
-        navigationIcon = {
-            if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(AppSpacing.touchTarget)) {
-                Icon(AppIcons.ArrowBack, stringResource(R.string.back))
-            }
-        }, actions = { Row(Modifier.padding(end = AppSpacing.small), verticalAlignment = Alignment.CenterVertically, content = trailing) },
-        expandedHeight = AppSpacing.action * LocalDensity.current.fontScale.coerceAtLeast(1f),
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
-            actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-    )
 }
 
 @Composable
 fun AppList(padding: PaddingValues, spacing: androidx.compose.ui.unit.Dp = AppSpacing.medium, content: LazyListScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
         ListEntrance { LazyColumn(
             modifier = Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = AppSpacing.page, vertical = AppSpacing.none),
+            contentPadding = PaddingValues(start = AppSpacing.page, end = AppSpacing.page, bottom = AppSpacing.large),
             verticalArrangement = Arrangement.spacedBy(spacing), content = content
         ) }
     }
@@ -182,7 +147,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
                   icon: ImageVector? = null, compact: Boolean = false) {
     val colors = LocalBrandColors.current
     Button(onClick, modifier.heightIn(min = if (compact) AppSpacing.touchTarget else AppSpacing.action), enabled = enabled,
-        shape = RoundedCornerShape(if (compact) AppSpacing.rowInset else AppRadii.medium),
+        shape = RoundedCornerShape(AppRadii.button),
         colors = ButtonDefaults.buttonColors(containerColor = colors.button, contentColor = colors.onButton,
             disabledContainerColor = colors.disabledButton, disabledContentColor = colors.onDisabledButton)) {
         if (icon != null) { Icon(icon, null, Modifier.size(AppSpacing.iconSmall)); androidx.compose.foundation.layout.Spacer(Modifier.size(AppSpacing.small)) }
@@ -191,14 +156,14 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** The visible pill is compact; its independent hit rectangle is always at least 48 dp. */
+/** Small rectangular action with the same corners and 48dp target as other buttons. */
 @Composable
-fun ActionPill(text: String, onClick: () -> Unit, outlined: Boolean = false, description: String = text) {
+fun CompactAction(text: String, onClick: () -> Unit, outlined: Boolean = false, description: String = text) {
     Box(Modifier.heightIn(min = AppSpacing.touchTarget).widthIn(min = AppSpacing.touchTarget).tapScale()
-        .clip(RoundedCornerShape(AppRadii.pill)).clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+        .clip(RoundedCornerShape(AppRadii.button)).clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = if (outlined) Color.Transparent else MaterialTheme.colorScheme.primary,
-            contentColor = if (outlined) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
+        Surface(shape = RoundedCornerShape(AppRadii.button), color = if (outlined) Color.Transparent else LocalBrandColors.current.button,
+            contentColor = if (outlined) MaterialTheme.colorScheme.onSurface else LocalBrandColors.current.onButton,
             border = if (outlined) BorderStroke(hairlineWidth(), MaterialTheme.colorScheme.outlineVariant) else null) {
             Text(text, Modifier.padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.small), style = MaterialTheme.typography.labelLarge)
         }
@@ -245,7 +210,7 @@ fun MessageState(icon: ImageVector, message: String, action: String? = null, onA
             Icon(icon, null, Modifier.size(AppSpacing.illustration),
                 tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             Text(message, style = MaterialTheme.typography.bodyLarge)
-            if (action != null) Button(onClick = onAction, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(action) }
+            if (action != null) TextButton(onClick = onAction, modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(action) }
         }
     }
 }

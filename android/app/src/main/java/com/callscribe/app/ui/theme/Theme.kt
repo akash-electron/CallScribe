@@ -11,11 +11,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Monochrome base surfaces keep splash, intro and app chrome on one surface.
-// Warm containers/clay emphasis remain; small clay labels still meet WCAG AA.
+// Warm neutral controls keep routine statuses distinct from error red.
 internal val LightColors = lightColorScheme(
-    primary = Color(0xFF97452F), onPrimary = Color(0xFFFFFAF5),
-    primaryContainer = Color(0xFFF3DED3), onPrimaryContainer = Color(0xFF592817),
-    inversePrimary = Color(0xFFE69B7D),
+    primary = Color(0xFF2B2A27), onPrimary = Color(0xFFFAF9F5),
+    primaryContainer = Color(0xFFEAE2D6), onPrimaryContainer = Color(0xFF3F352C),
+    inversePrimary = Color(0xFFEAE2D6),
     secondary = Color(0xFF5D5147), onSecondary = Color(0xFFFFFAF5),
     secondaryContainer = Color(0xFFEAE2D6), onSecondaryContainer = Color(0xFF3F352C),
     tertiary = Color(0xFF465C4A), onTertiary = Color(0xFFFFFAF5),
@@ -23,7 +23,7 @@ internal val LightColors = lightColorScheme(
     background = Color.White, onBackground = Color.Black,
     surface = Color.White, onSurface = Color.Black,
     surfaceVariant = Color(0xFFEAE4D9), onSurfaceVariant = Color(0xFF60594F),
-    surfaceTint = Color(0xFFC96442), inverseSurface = Color(0xFF32302C), inverseOnSurface = Color(0xFFF5F0E7),
+    surfaceTint = Color(0xFF2B2A27), inverseSurface = Color(0xFF32302C), inverseOnSurface = Color(0xFFF5F0E7),
     surfaceDim = Color(0xFFE3DBCE), surfaceBright = Color(0xFFFFFEFB),
     surfaceContainerLowest = Color(0xFFFFFEFB), surfaceContainerLow = Color(0xFFF5F1EA),
     surfaceContainer = Color(0xFFF0EBE2), surfaceContainerHigh = Color(0xFFEAE4D9),
@@ -40,9 +40,9 @@ internal val LightColors = lightColorScheme(
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFFE69B7D), onPrimary = Color(0xFF351C12),
-    primaryContainer = Color(0xFF513328), onPrimaryContainer = Color(0xFFF4CDBB),
-    inversePrimary = Color(0xFF97452F),
+    primary = Color(0xFFEAE2D6), onPrimary = Color(0xFF2B2A27),
+    primaryContainer = Color(0xFF423A31), onPrimaryContainer = Color(0xFFEDE1D1),
+    inversePrimary = Color(0xFF2B2A27),
     secondary = Color(0xFFD5C4AF), onSecondary = Color(0xFF30271F),
     secondaryContainer = Color(0xFF423A31), onSecondaryContainer = Color(0xFFEDE1D1),
     tertiary = Color(0xFFBDCEB6), onTertiary = Color(0xFF233426),
@@ -50,7 +50,7 @@ internal val DarkColors = darkColorScheme(
     background = Color.Black, onBackground = Color.White,
     surface = Color.Black, onSurface = Color.White,
     surfaceVariant = Color(0xFF36332E), onSurfaceVariant = Color(0xFFC6BDB0),
-    surfaceTint = Color(0xFFE69B7D), inverseSurface = Color(0xFFF1EDE4), inverseOnSurface = Color(0xFF2B2A27),
+    surfaceTint = Color(0xFFEAE2D6), inverseSurface = Color(0xFFF1EDE4), inverseOnSurface = Color(0xFF2B2A27),
     surfaceDim = Color(0xFF1F1E1C), surfaceBright = Color(0xFF3B3731),
     surfaceContainerLowest = Color(0xFF191816), surfaceContainerLow = Color(0xFF262624),
     surfaceContainer = Color(0xFF2C2B27), surfaceContainerHigh = Color(0xFF33312C),
@@ -84,11 +84,11 @@ data class BrandColors(
 )
 
 internal val DarkBrand = BrandColors(
-    Color(0xFFBDCEB6), Color(0xFFE7C88E), Color(0xFFF1ADA2), Color(0xFF322A25), Color(0xFF655044),
+    Color(0xFFBDCEB6), Color(0xFFE7C88E), Color(0xFFBDCEB6), Color(0xFF322A25), Color(0xFF655044),
     Color(0xFFEAE2D6), Color(0xFF2B2A27), Color(0xFF3B3731), Color(0xFFBDB3A5), Color(0xFFE69B7D)
 )
 internal val LightBrand = BrandColors(
-    Color(0xFF34543A), Color(0xFF634716), Color(0xFF9C302C), Color(0xFFF3E9DF), Color(0xFFD6BFAE),
+    Color(0xFF34543A), Color(0xFF634716), Color(0xFF34543A), Color(0xFFF3E9DF), Color(0xFFD6BFAE),
     Color(0xFF2B2A27), Color(0xFFFAF9F5), Color(0xFFE3DBCE), Color(0xFF60594F), Color(0xFFC96442)
 )
 val LocalBrandColors = staticCompositionLocalOf { DarkBrand }

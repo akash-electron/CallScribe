@@ -87,7 +87,9 @@ import com.callscribe.app.selfadb.SelfAdbState
                 OutlinedButton(onClick = { SelfAdbController.refresh(); SelfAdbController.reconnect() }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.adb_reconnect))
                 }
-                PrimaryButton(stringResource(R.string.test_audio), onTest, Modifier.fillMaxWidth(), enabled = status.state == SelfAdbState.CONNECTED)
+                OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = status.state == SelfAdbState.CONNECTED) {
+                    Text(stringResource(R.string.test_audio))
+                }
             } }
     }
 }

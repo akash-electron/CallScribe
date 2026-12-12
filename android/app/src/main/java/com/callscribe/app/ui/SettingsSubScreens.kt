@@ -50,13 +50,15 @@ fun LanguageScreen(onBack: () -> Unit) {
     val change = LocalLanguageChange.current
     val language = LocalAppLanguage.current
     SettingsScaffold(stringResource(R.string.ui_language), onBack) {
-        item { SettingsSection(stringResource(R.string.settings_language_help)) {
+        item { Text(stringResource(R.string.settings_language_help), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item {
             Column(Modifier.selectableGroup()) {
                 listOf("en" to R.string.language_english, "hi" to R.string.language_hindi).forEach { (tag, label) ->
                     SettingsRadio(stringResource(label), language == tag) { change(tag) }
                 }
             }
-        } }
+        }
     }
 }
 
@@ -76,17 +78,16 @@ fun PhoneCallsScreen(settings: AppSettings, onBack: () -> Unit, onSetup: () -> U
     SettingsScaffold(stringResource(R.string.calls_phone), onBack) {
         item { BuiltInRecorderCard(settings, inSettings = true) }
         item { SettingsSection(stringResource(R.string.caller_matching)) {
-            Text(stringResource(R.string.caller_permission_help), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.caller_permission_help), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             SettingsRow(stringResource(R.string.caller_matching), stringResource(if (permission) R.string.caller_matching_enabled else R.string.caller_matching_off), AppIcons.Contacts) {
                 if (permission) openSetupSettings(context, appInfoIntent(context)) else launcher.launch(Manifest.permission.READ_CALL_LOG)
             }
             message?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         } }
-        item { SettingsSection(stringResource(R.string.recording)) {
+        item { SettingsSection {
             SettingsAction(stringResource(R.string.open_setup), AppIcons.CheckCircle, onSetup)
-            Text(stringResource(R.string.call_auto_help), style = MaterialTheme.typography.bodyMedium)
         } }
-        item { SettingsSection(stringResource(R.string.background_recording)) { BatteryGuidance() } }
     }
 }
 

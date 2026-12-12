@@ -15,9 +15,9 @@ object AppSpacing {
     val tiny = 4.dp
     val small = 8.dp
     val rowGap = 12.dp
-    val rowInset = 14.dp
+    val rowInset = 16.dp
     val medium = 16.dp
-    val page = 20.dp
+    val page = 16.dp
     val large = 24.dp
     val extraLarge = 32.dp
     val icon = 24.dp
@@ -31,6 +31,7 @@ object AppSpacing {
 }
 
 object AppRadii {
+    val button = 12.dp
     val small = 8.dp
     val tile = 10.dp
     val medium = 16.dp

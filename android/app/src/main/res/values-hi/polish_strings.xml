@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="polish_allowed">अनुमति है ✓</string>
+    <string name="polish_manage_permission">सिस्टम सेटिंग्स खोलने के लिए टैप करें</string>
+    <string name="polish_auto_summary">ऑटो-रिकॉर्ड: %1$s · %2$s</string>
+    <string name="polish_phone_on">फ़ोन कॉल्स चालू</string>
+    <string name="polish_phone_off">फ़ोन कॉल्स बंद</string>
+    <string name="polish_whatsapp_on">WhatsApp चालू</string>
+    <string name="polish_whatsapp_off">WhatsApp बंद</string>
+    <string name="polish_phone_recorded">फ़ोन की रिकॉर्डिंग पहचानी गई ✓</string>
+    <string name="polish_phone_not_imported">फ़ोन कॉल्स इम्पोर्ट नहीं हो रही हैं</string>
+    <string name="polish_import_automatically">अपने आप इम्पोर्ट करें</string>
+    <string name="polish_open_phone_recorder">फ़ोन रिकॉर्डर की सेटिंग्स खोलें</string>
+    <string name="polish_clear_search">खोज साफ़ करें</string>
+    <string name="polish_filter_all">सभी ऐप्स</string>
+    <string name="polish_search_calls">कॉल खोजें</string>
+    <string name="polish_import_help">ऑडियो की अनुमति से पिछले 24 घंटे और नई रिकॉर्डिंग इम्पोर्ट होंगी। पुरानी कॉल आपके चुनने पर आएँगी। मूल फ़ाइलें सुरक्षित रहेंगी; Google Phone की निजी रिकॉर्डिंग उपलब्ध नहीं हैं।</string>
+</resources>

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.callscribe.app.ui.theme.MotionButton as Button
@@ -85,7 +87,7 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
     }
     if (details) ModalBottomSheet(onDismissRequest = { details = false }, modifier = Modifier.modalEnter(), containerColor = MaterialTheme.colorScheme.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.shizuku_mode), fontWeight = FontWeight.SemiBold)
@@ -96,7 +98,8 @@ fun ShizukuSettingsCard(settings: AppSettings, onSetup: () -> Unit) {
             }
             Text(shizukuLabel(status), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.shizuku_fallback_help), style = MaterialTheme.typography.bodySmall)
-            Button(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED,
+            if (status == ShizukuStatus.READY) LiveSetupStatus(true)
+            else OutlinedButton(onClick = { message = controller.requestPermission()?.let { actionFailed } }, enabled = status == ShizukuStatus.PERMISSION_NEEDED,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
             OutlinedButton(onClick = { message = controller.openApp()?.let { actionFailed } }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_open)) }
             TextButton(onClick = { details = false; onSetup() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_guide)) }
@@ -132,7 +135,8 @@ internal fun ShizukuSetupPage(status: ShizukuStatus, message: String? = null, on
             }
             item {
                 SetupStep(stringResource(R.string.shizuku_step1), stringResource(R.string.shizuku_step1_help)) {
-                    OutlinedButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_install)) }
+                    if (status == ShizukuStatus.NOT_INSTALLED) OutlinedButton(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_install)) }
+                    else LiveSetupStatus(true)
                 }
             }
             item { SetupStep(stringResource(R.string.shizuku_step2), stringResource(R.string.shizuku_step2_help)) }
@@ -155,8 +159,8 @@ internal fun ShizukuSetupPage(status: ShizukuStatus, message: String? = null, on
             }
             item {
                 SetupStep(stringResource(R.string.shizuku_step6), stringResource(R.string.shizuku_step6_help)) {
-                    Button(onClick = onPermission, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
-                    if (status == ShizukuStatus.READY) Text(stringResource(R.string.shizuku_permission_ready), color = MaterialTheme.colorScheme.primary)
+                     if (status == ShizukuStatus.READY) LiveSetupStatus(true)
+                     else OutlinedButton(onClick = onPermission, enabled = status == ShizukuStatus.PERMISSION_NEEDED, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shizuku_request)) }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
             }

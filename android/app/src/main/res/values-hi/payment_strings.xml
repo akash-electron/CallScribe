@@ -25,7 +25,7 @@
     <string name="payment_minutes">%1$d मिनट</string>
     <string name="payment_setup_warning">इसके चालू रहने पर कुछ पेमेंट ऐप्स नहीं खुलते, इसलिए आप इसे एक टैप में रोक सकते हैं।</string>
     <string name="payment_dev_title">Developer options चालू हैं</string>
-    <string name="payment_dev_warning">Developer options चालू हैं। इनके चालू रहने पर कुछ बैंकिंग और पेमेंट ऐप्स काम नहीं करते। CallScribe को इनकी ज़रूरत नहीं है। Developer options के ऊपर वाले स्विच से इन्हें बंद करें। पेमेंट ऐप फिर भी न खुले तो USB debugging और Wireless debugging भी जाँचें।</string>
+    <string name="payment_dev_warning">Developer options से पेमेंट रुक सकते हैं।</string>
     <string name="payment_dismiss">हटाएँ</string>
     <string name="lab_title">Lab</string>
     <string name="lab_help">प्रयोग के लिए ऑडियो टूल। Debugging और Shizuku के कारण बैंकिंग और पेमेंट ऐप्स काम करना बंद कर सकते हैं। रोज़ के इस्तेमाल में Lab बंद रखें।</string>

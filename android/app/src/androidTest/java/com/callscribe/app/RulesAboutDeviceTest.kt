@@ -174,7 +174,7 @@ class RulesAboutDeviceTest {
             device.pressBack()
             assertTrue(device.wait(Until.gone(By.text("Record all calls")), 5_000))
             tap("About")
-            show(By.text("Made with ❤️ · Built by Electron"))
+            show(By.text(context.getString(R.string.about_credit)))
             show(By.text("Star on GitHub"))
             show(By.text("Follow"))
             capture("v2-about")

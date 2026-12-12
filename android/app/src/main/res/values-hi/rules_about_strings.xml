@@ -18,7 +18,7 @@
     <string name="rules_remove">%1$s को हटाएँ</string>
     <string name="rules_local">नियम इसी फ़ोन पर रहते हैं। संपर्क चुनने पर सिर्फ़ वही संपर्क पढ़ा जाता है।</string>
     <string name="rules_legacy_consent">ऊपर कोई मोड चुनने तक आपकी पुरानी “हर बार मुझसे पूछें” सेटिंग चालू रहेगी।</string>
-    <string name="about_credit">Made with ❤️ · Built by Electron</string>
+    <string name="about_credit">स्नेह से बनाया · Electron ने बनाया</string>
     <string name="about_electron">Electron से जुड़ें</string>
     <string name="about_star">Star on GitHub</string>
     <string name="about_follow">Follow</string>

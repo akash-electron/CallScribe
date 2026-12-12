@@ -270,10 +270,11 @@ private fun CallScribeApp(notificationIntent: Intent?) {
             }, onHome = { tab(AppTab.HOME) }, onCalls = { tab(AppTab.CALLS) }, callsOnly = screen == Screen.CALLS,
             detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi,
             autoRecordStatus = {
-                com.callscribe.app.ui.PaymentSafetyHomeCards(settings)
                 com.callscribe.app.ui.AutoRecordStatusCard(settings,
                 onFixSetup = { settings.setupStep = 2; show(Screen.ONBOARDING) },
-                onFixAdvanced = { show(Screen.WHATSAPP_RECORDING) }, onFixSettings = { tab(AppTab.SETTINGS) }) }
+                onFixAdvanced = { show(Screen.WHATSAPP_RECORDING) }, onFixSettings = { show(Screen.RECORDING_RULES) },
+                onPhone = { show(Screen.PHONE_CALLS) })
+                com.callscribe.app.ui.PaymentSafetyHomeCards(settings) }
         )
         Screen.DETAIL -> DetailScreen(
             recording = recordings.firstOrNull { it.id == selectedId }, active = isRecording && activeCall?.id == selectedId,

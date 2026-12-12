@@ -259,7 +259,7 @@ class FinalScreensDeviceTest {
                 capture("recording-rules-$theme")
                 device.pressBack()
                 tap("About")
-                show("Made with ❤️ · Built by Electron")
+                show(context.getString(R.string.about_credit))
                 capture("about-$theme")
                 tap("News from Electron")
                 show("Welcome to CallScribe")

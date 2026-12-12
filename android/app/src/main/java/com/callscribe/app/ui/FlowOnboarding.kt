@@ -176,8 +176,9 @@ internal fun FlowOnboarding(settings: AppSettings, onDone: () -> Unit) {
                                 item { AppCard {
                                     SectionTitle(stringResource(R.string.setup_battery), AppIcons.Battery)
                                     Text(stringResource(R.string.setup_why_battery))
-                                    LiveSetupStatus(status.batteryUnrestricted)
-                                    PrimaryButton(stringResource(R.string.allow_background), { requestUnrestrictedBattery(activity ?: context) }, Modifier.fillMaxWidth())
+                                     PermissionSetting(status.batteryUnrestricted, stringResource(R.string.allow_background)) {
+                                         requestUnrestrictedBattery(activity ?: context)
+                                     }
                                 } }
                                 item { AppCard {
                                     SectionTitle(stringResource(R.string.setup_autostart), AppIcons.Power)
@@ -190,12 +191,14 @@ internal fun FlowOnboarding(settings: AppSettings, onDone: () -> Unit) {
                                 } }
                             }
                             4 -> {
-                                item { Text(stringResource(R.string.flow_whatsapp_help)); LiveSetupStatus(status.callDetection) }
+                                 item { Text(stringResource(R.string.flow_whatsapp_help)) }
                                 item { Text(stringResource(R.string.payment_setup_warning)) }
                                 item { GuideIllustration(1, AppIcons.Accessibility, R.string.flow_accessibility_step, R.string.flow_accessibility_picture) }
                                 item { GuideIllustration(2, AppIcons.Settings, R.string.flow_restricted_step, R.string.flow_restricted_picture) }
                                 item { GuideIllustration(3, AppIcons.CheckCircle, R.string.flow_enable_step, R.string.flow_enable_picture) }
-                                item { PrimaryButton(stringResource(R.string.flow_open_detection), { openCallDetectionSettings(activity ?: context) }, Modifier.fillMaxWidth()) }
+                                 item { PermissionSetting(status.callDetection, stringResource(R.string.flow_open_detection)) {
+                                     openCallDetectionSettings(activity ?: context)
+                                 } }
                                 item { TextButton(onClick = { openSetupSettings(activity ?: context, appInfoIntent(context)) }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
                                     Text(stringResource(R.string.open_app_settings))
                                 } }
@@ -232,8 +235,15 @@ internal fun LiveSetupStatus(granted: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (granted) AppIcons.CheckCircle else AppIcons.Info, null, Modifier.size(AppSpacing.iconSmall),
             tint = if (granted) LocalBrandColors.current.success else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(if (granted) R.string.setup_status_granted else R.string.flow_not_enabled), style = MaterialTheme.typography.labelLarge)
+         Text(stringResource(if (granted) R.string.polish_allowed else R.string.flow_not_enabled), style = MaterialTheme.typography.labelLarge)
     }
+}
+
+/** A granted step remains inspectable, without repeating its Allow action. */
+@Composable
+internal fun PermissionSetting(granted: Boolean, action: String, onOpen: () -> Unit) {
+    if (granted) SettingsToggle(stringResource(R.string.polish_allowed), stringResource(R.string.polish_manage_permission), true) { onOpen() }
+    else OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)) { Text(action) }
 }
 
 @Composable

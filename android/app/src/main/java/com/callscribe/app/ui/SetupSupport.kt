@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -178,6 +180,10 @@ fun copyDiagnostics(context: Context) {
 fun BatteryGuidance() {
     val context = LocalContext.current
     val navigationContext = LocalActivity.current ?: context
+    var allowed by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        allowed = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    }
     val advice = when (BatteryBrand.from(Build.MANUFACTURER)) {
         BatteryBrand.XIAOMI -> R.string.battery_xiaomi
         BatteryBrand.OPPO -> R.string.battery_oppo
@@ -191,11 +197,7 @@ fun BatteryGuidance() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(advice))
         Text(stringResource(R.string.battery_variation))
-        OutlinedButton(onClick = { requestUnrestrictedBattery(navigationContext) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.allow_background))
-        }
-        OutlinedButton(onClick = { openSetupSettings(navigationContext, appInfoIntent(context)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.open_app_settings))
-        }
+        PermissionSetting(allowed, stringResource(R.string.allow_background)) { requestUnrestrictedBattery(navigationContext) }
+        SettingsAction(stringResource(R.string.open_app_settings), AppIcons.Settings) { openSetupSettings(navigationContext, appInfoIntent(context)) }
     }
 }

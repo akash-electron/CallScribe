@@ -18,7 +18,7 @@
     <string name="rules_remove">Remove %1$s</string>
     <string name="rules_local">Rules stay on this phone. Picking a contact reads only your selection.</string>
     <string name="rules_legacy_consent">Your previous “Ask me each time” setting stays active until you choose a mode above.</string>
-    <string name="about_credit">Made with ❤️ · Built by Electron</string>
+    <string name="about_credit">Made with care · Built by Electron</string>
     <string name="about_electron">Connect with Electron</string>
     <string name="about_star">Star on GitHub</string>
     <string name="about_follow">Follow</string>

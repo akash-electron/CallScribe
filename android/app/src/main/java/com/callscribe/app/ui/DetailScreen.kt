@@ -92,7 +92,7 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
     if (confirmDelete && recording != null && !active) MotionAlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text(stringResource(R.string.call_delete_title)) }, text = { Text(stringResource(R.string.call_delete_help)) },
         confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(recording) }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
-            Text(stringResource(R.string.call_delete), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.call_delete))
         } }, dismissButton = { TextButton(onClick = { confirmDelete = false }, Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.call_cancel)) } })
     Scaffold(topBar = { AppBar(stringResource(R.string.recording_details), onBack) }) { padding ->
         AppList(padding) {
@@ -134,7 +134,7 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                         Text(stringResource(R.string.share_audio))
                     }
                     if (!active) TextButton(onClick = { confirmDelete = true }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
-                        Text(stringResource(R.string.call_delete), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.call_delete))
                     }
                 }
             }
@@ -154,7 +154,7 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     { if (recording.audioDeleted || active) onBack() else onSend(recording) }, error = true)
             }
             if (!active && !recording.audioDeleted && recording.status != RecordingStatus.SUMMARIZED && recording.status != RecordingStatus.FAILED) item {
-                Button(onClick = { onSend(recording) }, enabled = recording.status != RecordingStatus.UPLOADING,
+                TextButton(onClick = { onSend(recording) }, enabled = recording.status != RecordingStatus.UPLOADING,
                     modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.action)) {
                     Icon(AppIcons.Desktop, null)
                     Spacer(Modifier.size(AppSpacing.small))

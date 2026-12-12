@@ -1,7 +1,6 @@
 package com.callscribe.app.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
@@ -27,19 +26,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.items
-import com.callscribe.app.ui.theme.MotionButton as Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import com.callscribe.app.ui.theme.MotionFilterChip as FilterChip
+import com.callscribe.app.ui.theme.MotionTextButton as TextButton
 import androidx.compose.material3.Tab
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
@@ -63,6 +62,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -105,6 +105,7 @@ fun HomeScreen(
     var section by rememberSaveable { mutableStateOf(CallSection.PHONE) }
     var phoneQuery by rememberSaveable { mutableStateOf("") }
     var voipQuery by rememberSaveable { mutableStateOf("") }
+    var appFilter by rememberSaveable { mutableStateOf<CallApp?>(null) }
     val motion = LocalMotionEnabled.current
     val query = if (section == CallSection.PHONE) phoneQuery else voipQuery
     var elapsed by remember(activeCall) { mutableLongStateOf(activeCall?.elapsedAt(SystemClock.elapsedRealtime()) ?: 0) }
@@ -120,8 +121,14 @@ fun HomeScreen(
             when (tab) { AppTab.HOME -> onHome(); AppTab.CALLS -> onCalls(); AppTab.SETTINGS -> onSettings() }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (callsOnly) Column(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.page), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            Crossfade(section, Modifier.weight(1f), animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
+            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
+            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery)
+                .filter { shownSection != CallSection.WHATSAPP || appFilter == null || it.callApp == appFilter?.name }
+                else finishedCalls.sortedByDescending { it.createdAt }.take(10)
+            AppList(PaddingValues(), spacing = 0.dp) {
+            if (callsOnly) item { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)
                 Column {
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
@@ -135,18 +142,30 @@ fun HomeScreen(
                         .background(MaterialTheme.colorScheme.primary))
                 }
                 ExpandSearch {
-                    OutlinedTextField(query, { if (section == CallSection.PHONE) phoneQuery = it else voipQuery = it },
-                        Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.calls_search)) },
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) })
+                    TextField(query, { if (section == CallSection.PHONE) phoneQuery = it else voipQuery = it },
+                        Modifier.fillMaxWidth().heightIn(min = AppSpacing.action), singleLine = true,
+                        placeholder = { Text(stringResource(if (LocalDensity.current.fontScale > 1.3f) R.string.polish_search_calls else R.string.calls_search), maxLines = 1) },
+                        shape = RoundedCornerShape(AppRadii.large),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent),
+                        leadingIcon = { Icon(Icons.Outlined.Search, stringResource(R.string.calls_search)) },
+                        trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = {
+                            if (section == CallSection.PHONE) phoneQuery = "" else voipQuery = ""
+                        }) { Icon(AppIcons.Close, stringResource(R.string.polish_clear_search)) } }) else null)
                 }
-            }
-            Crossfade(section, Modifier.weight(1f), animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
-            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
-            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery) else finishedCalls.sortedByDescending { it.createdAt }.take(10)
-            AppList(PaddingValues(), spacing = 0.dp) {
-            if (!callsOnly) item { Column(Modifier.padding(bottom = AppSpacing.medium)) { autoRecordStatus() } }
+                if (section == CallSection.WHATSAPP) LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    item { FilterChip(appFilter == null, { appFilter = null }, { Text(stringResource(R.string.polish_filter_all)) }, Modifier.heightIn(min = AppSpacing.touchTarget)) }
+                    items(CallApp.entries.filter { it != CallApp.PHONE }) { app ->
+                        FilterChip(appFilter == app, { appFilter = app }, { Text(callAppLabel(app)) }, Modifier.heightIn(min = AppSpacing.touchTarget))
+                    }
+                }
+            } }
+            if (!callsOnly) item { Column(Modifier.padding(bottom = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) { autoRecordStatus() } }
             if (!callsOnly) item { RecordingStatusCard(isRecording, activeCall, elapsed, onRecord, onStop, onDiscard, detectedApps, levels) }
-            if (!callsOnly) item { QuickCallStats(finishedCalls) }
+            if (!callsOnly && finishedCalls.isNotEmpty()) item { QuickCallStats(finishedCalls) }
             if (!callsOnly) item {
                 Column(Modifier.padding(top = AppSpacing.large, bottom = AppSpacing.small)) {
                     SectionTitle(stringResource(R.string.recent_calls))
@@ -162,8 +181,7 @@ fun HomeScreen(
                     Text(stringResource(R.string.loading_calls), Modifier.padding(start = AppSpacing.medium))
                 } }
                 failed -> item { MessageState(AppIcons.Error, stringResource(R.string.calls_load_error), stringResource(R.string.retry), onRetry, error = true) }
-                visibleCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(if (callsOnly) R.string.calls_no_matches else R.string.empty_help),
-                    if (isRecording) null else stringResource(R.string.record_start), onRecord) }
+                visibleCalls.isEmpty() -> item { MessageState(AppIcons.Call, stringResource(if (callsOnly) R.string.calls_no_matches else R.string.empty_help)) }
                 else -> {
                     CallSections.groups(visibleCalls).forEach { (date, calls) ->
                     item(key = "date-$date") {
@@ -215,7 +233,7 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
     Surface(shape = RoundedCornerShape(AppRadii.recording), color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(hairlineWidth(), brand.recordingBorder), modifier = Modifier.fillMaxWidth().listItemFadeIn().appAnimateContentSize()) {
         Column(Modifier.background(Brush.linearGradient(listOf(brand.recordingStart, MaterialTheme.colorScheme.surfaceContainerLow)))
-            .padding(18.dp)) {
+            .padding(AppSpacing.medium)) {
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
                 if (isRecording) Box(Modifier.size(17.dp).background(brand.recordingDot.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(9.dp).background(brand.recordingDot, CircleShape))
@@ -234,8 +252,7 @@ internal fun RecordingStatusCard(isRecording: Boolean, call: ActiveCall?, elapse
                 RecordingLevels(levels, Modifier.padding(top = AppSpacing.rowGap, bottom = AppSpacing.medium))
                 Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
                     PrimaryButton(stringResource(R.string.stop), onStop, Modifier.weight(1f), icon = AppIcons.Stop, compact = true)
-                    Button(onDiscard, Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget), shape = RoundedCornerShape(AppSpacing.rowInset),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                     TextButton(onDiscard, Modifier.weight(1f).heightIn(min = AppSpacing.touchTarget)) {
                         Text(stringResource(R.string.dont_save), style = MaterialTheme.typography.titleSmall)
                     }
                 }
@@ -291,21 +308,32 @@ internal fun RecordingLevels(levels: List<Float>, modifier: Modifier = Modifier)
 
 @Composable
 internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, waiting: Boolean = false,
-                           shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true, index: Int = 0) {
+                            shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true, index: Int = 0) {
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val caller: @Composable () -> Unit = {
+        Text(callerLabel(recording.displayCaller), style = MaterialTheme.typography.titleMedium)
+        recording.secondaryCallerNumber?.let { number ->
+            Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(stringResource(R.string.call_metadata, recordingAppLabel(recording.callApp), relativeCallDate(recording.createdAt)),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AudioDeviceRow(recording)
+    }
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(hairlineWidth(), MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().listItemFadeIn(index).tapScale().clip(shape).clickable(role = Role.Button, onClick = { onOpen(recording.id) })) {
-        Row(Modifier.heightIn(min = AppSpacing.touchTarget).padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
+        if (largeText) Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            CallAppBadge(recording.callApp)
+            caller()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                Text(formatCallDuration(recording.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RecordingStatusChip(recording, waiting)
+            }
+        } else Row(Modifier.heightIn(min = AppSpacing.touchTarget).padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
             CallAppBadge(recording.callApp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
-                Text(callerLabel(recording.displayCaller), style = MaterialTheme.typography.titleMedium)
-                recording.secondaryCallerNumber?.let { number ->
-                    Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(stringResource(R.string.call_metadata, recordingAppLabel(recording.callApp), relativeCallDate(recording.createdAt)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AudioDeviceRow(recording)
+                caller()
             }
             Column(Modifier.widthIn(max = 112.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                 Text(formatCallDuration(recording.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -69,7 +69,7 @@ class IntroMotionDeviceTest {
         SystemClock.sleep(350)
         tap("Settings")
         tap("About")
-        assertTrue(device.wait(Until.hasObject(By.text("Made with ❤️ · Built by Electron")), 5_000))
+        assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.about_credit))), 5_000))
         SystemClock.sleep(500)
     }
 

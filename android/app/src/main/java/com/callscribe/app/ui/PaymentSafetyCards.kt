@@ -8,6 +8,13 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -32,6 +39,7 @@ import com.callscribe.app.recording.RecordingService
 import com.callscribe.app.ui.theme.AppIcons
 import com.callscribe.app.ui.theme.AppSpacing
 import com.callscribe.app.ui.theme.MotionTextButton as TextButton
+import com.callscribe.app.ui.theme.MotionIconButton as IconButton
 
 @Composable
 fun PaymentSafetyHomeCards(settings: AppSettings) {
@@ -56,26 +64,39 @@ fun PaymentSafetyHomeCards(settings: AppSettings) {
     val options = remember(revision) { DeveloperOptions.read(context) }
     // Turning all three off clears dismissal so a later enable is explained again.
     LaunchedEffect(options.mask) { if (options.mask == 0) settings.devOptionsWarningDismissedMask = 0 }
-    if (!options.showWarning(settings.devOptionsWarningDismissedMask) && !settings.whatsAppPaymentPaused && !connected) return
-    Column(Modifier.padding(bottom = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-        if (options.showWarning(settings.devOptionsWarningDismissedMask)) AppCard {
-            SectionTitle(stringResource(R.string.payment_dev_title), AppIcons.Info)
-            Text(stringResource(R.string.payment_dev_warning))
-            PrimaryButton(stringResource(R.string.open_developer), {
+    if (!options.showWarning(settings.devOptionsWarningDismissedMask) && !settings.whatsAppPaymentPaused) return
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+        if (options.showWarning(settings.devOptionsWarningDismissedMask)) DeveloperOptionsBanner(onSettings = {
                 openSetupSettings(navigation, android.content.Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), android.content.Intent(Settings.ACTION_SETTINGS))
-            }, Modifier.fillMaxWidth())
-            TextButton(onClick = { settings.devOptionsWarningDismissedMask = options.mask; revision++ }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
-                Text(stringResource(R.string.payment_dismiss))
-            }
-        }
+            }, onDismiss = { settings.devOptionsWarningDismissedMask = options.mask; revision++ })
         if (settings.whatsAppPaymentPaused) AppCard {
             SectionTitle(stringResource(if (continues) R.string.payment_detection_paused_title else R.string.payment_paused_title), AppIcons.Shield)
             Text(stringResource(if (continues) R.string.payment_recording_continues else R.string.payment_paused_notification))
             PaymentReopenButtons(PaymentApps.selected(context))
-            if (!continues) PrimaryButton(stringResource(R.string.payment_turn_back_on), { openCallDetectionSettings(navigation) }, Modifier.fillMaxWidth())
-        } else if (connected) AppCard {
-            SectionTitle(stringResource(R.string.whatsapp_recording), AppIcons.Accessibility)
-            PaymentPauseButton()
+            if (!continues) SettingsAction(stringResource(R.string.payment_turn_back_on), AppIcons.Accessibility) { openCallDetectionSettings(navigation) }
+        }
+    }
+}
+
+@Composable
+internal fun DeveloperOptionsBanner(onSettings: () -> Unit, onDismiss: () -> Unit) {
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val settingsAction: @Composable () -> Unit = {
+        TextButton(onClick = onSettings, modifier = Modifier.heightIn(min = AppSpacing.touchTarget),
+            contentPadding = PaddingValues(horizontal = AppSpacing.small)) { Text(stringResource(R.string.setup_open_settings)) }
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(start = AppSpacing.rowGap, end = AppSpacing.tiny)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                Icon(AppIcons.Info, null, Modifier.size(AppSpacing.iconSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.payment_dev_warning), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!largeText) settingsAction()
+                IconButton(onClick = onDismiss, modifier = Modifier.size(AppSpacing.touchTarget)) {
+                    Icon(AppIcons.Close, stringResource(R.string.payment_dismiss), Modifier.size(AppSpacing.iconSmall))
+                }
+            }
+            if (largeText) settingsAction()
         }
     }
 }
@@ -84,7 +105,7 @@ fun PaymentSafetyHomeCards(settings: AppSettings) {
 private fun PaymentReopenButtons(selected: PaymentApp?) {
     val context = LocalContext.current
     val label = if (selected == null) stringResource(R.string.payment_choose_app) else stringResource(R.string.payment_open_again, selected.label)
-    PrimaryButton(label, { context.startActivity(PaymentApps.reopenIntent(context)) }, Modifier.fillMaxWidth())
+    SettingsAction(label, AppIcons.Call) { context.startActivity(PaymentApps.reopenIntent(context)) }
     if (selected != null) TextButton(onClick = { context.startActivity(PaymentApps.reopenIntent(context, choose = true)) },
         modifier = Modifier.heightIn(min = AppSpacing.touchTarget)) { Text(stringResource(R.string.payment_choose_app)) }
     Text(stringResource(R.string.payment_reopen_tip), style = MaterialTheme.typography.bodyMedium)
@@ -94,12 +115,12 @@ private fun PaymentReopenButtons(selected: PaymentApp?) {
 private fun PaymentPauseButton() {
     val context = LocalContext.current
     val navigation = LocalActivity.current ?: context
-    PrimaryButton(stringResource(R.string.payment_pause), {
+    SettingsAction(stringResource(R.string.payment_pause), AppIcons.Shield) {
         if (!WhatsAppPaymentSafety.pause(context)) {
             Toast.makeText(context, R.string.payment_pause_unavailable, Toast.LENGTH_LONG).show()
             openCallDetectionSettings(navigation)
         }
-    }, Modifier.fillMaxWidth())
+    }
 }
 
 @Composable
@@ -120,8 +141,8 @@ fun PaymentAppsHelp(settings: AppSettings) {
         Text(stringResource(R.string.payment_apps_help))
         Text(stringResource(R.string.payment_apps_steps), style = MaterialTheme.typography.bodyMedium)
         if (connected) PaymentPauseButton()
-        else PrimaryButton(stringResource(if (paused) R.string.payment_turn_back_on else R.string.open_accessibility),
-            { openCallDetectionSettings(navigation) }, Modifier.fillMaxWidth())
+        else SettingsAction(stringResource(if (paused) R.string.payment_turn_back_on else R.string.open_accessibility),
+            AppIcons.Accessibility) { openCallDetectionSettings(navigation) }
         if (paused) PaymentReopenButtons(PaymentApps.selected(context))
         SettingsToggle(stringResource(R.string.payment_remind), stringResource(R.string.payment_remind_help), remind) {
             remind = it

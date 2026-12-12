@@ -256,12 +256,13 @@ private fun SetupChecklistCard(
     )
     var showHelp by rememberSaveable { mutableStateOf(false) }
     val button = when {
+        item.granted -> R.string.setup_open_settings
         permission != null && !blocked -> R.string.setup_grant
         item.id == SetupItemId.DESKTOP -> R.string.setup_pair_desktop
         else -> R.string.setup_open_settings
     }
     val hint = when {
-        permission != null && blocked -> R.string.setup_hint_app_permissions
+        permission != null && (blocked || item.granted) -> R.string.setup_hint_app_permissions
         permission != null -> R.string.setup_hint_permission
         item.id == SetupItemId.BATTERY -> R.string.setup_hint_battery
         item.id == SetupItemId.AUTOSTART -> autostartHint()
@@ -280,7 +281,7 @@ private fun SetupChecklistCard(
                     showHelp = false
                     when {
                         permission != null -> {
-                            if (blocked) openSetupSettings(navigationContext, appInfoIntent(context))
+                             if (blocked || item.granted) openSetupSettings(navigationContext, appInfoIntent(context))
                             else try { launcher.launch(permission) }
                             catch (_: RuntimeException) { openSetupSettings(navigationContext, appInfoIntent(context)) }
                         }
@@ -325,7 +326,7 @@ internal fun SetupChecklistRow(item: SetupItem, onAction: () -> Unit = {}) {
                 SetupItemId.DESKTOP, SetupItemId.AUTOSTART -> R.string.set_up
                 else -> R.string.allow
             })
-            ActionPill(label, onAction, outlined = !item.required,
+            CompactAction(label, onAction, outlined = !item.required,
                 description = stringResource(R.string.setup_item_action, label, stringResource(setupItemTitle(item.id))))
         }
     }
