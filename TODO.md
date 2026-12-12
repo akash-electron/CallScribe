@@ -41,6 +41,17 @@ Last updated: 11 December 2026. Everything below is still open. Finished work is
 
 ## 4. Other Android items
 
+- In progress (owner, 2026-12-12):
+  - [ ] Payment-safe: no Developer options/Wireless debugging in normal use, a dev-options warning card, "Pause for payments" (notification + QS tile), and a turn-back-on reminder (android/FIX-V014-PAYMENT-SAFE.md).
+  - [ ] Settings as uniform rows that each open their own screen (Appearance, Language, Phone calls, WhatsApp, Recording rules, Notifications, Updates, Privacy, Summary, About).
+  - [ ] Right-side drawer: owner profile + Follow/Star/Instagram at the top, CallScribe, About me, version, section list, footer (android/ui-v2/UI-7-SETTINGS-DRAWER.md).
+  - [ ] Version: owner mentioned "0.2"; confirm v0.2.0 vs v0.1.4 before tagging.
+  - [ ] Record only from answer, not during ringing (android/FIX-V014-ANSWER-START.md).
+  - [ ] Release, then move downloads to CallScribe-releases, then make the code repo private (owner's "haan" needed for each).
+- NEXT (owner): on-phone automatic summary + smart title for every call, offline.
+  - vivo's Recorder AI title (BlueLM) is a private vivo service with no public API, so it can't be used.
+  - Plan (free/OSS): whisper.cpp on-device transcription (Hindi/English, base/small model, optional download), then a small open-weight LLM (Gemma 3 1B / Qwen2.5 1.5B via llama.cpp) for the title, summary and action items. Run it after the call when charging or idle, with a fallback to the desktop app.
+- Web version of the intro animation for the website (web/intro/, brief web/INTRO-WEB.md; first run in progress); later a landing/download page around it. Hosting to be decided by the owner.
 - App hardening (owner's request, later): if Developer options / USB debugging / a debugger / root / hooking (Frida, Xposed) / emulator / a tampered signature is detected, refuse to open, except on the owner's own device (allowlist by a signed owner token, not by a hardcoded ID).
   Notes before building:
   - Many normal users keep Developer options ON, so a hard block on that alone would lock them out. Prefer: block debugger, root/hooks and tampered APKs; show a warning for Developer options.
