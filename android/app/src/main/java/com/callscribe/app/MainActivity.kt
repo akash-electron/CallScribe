@@ -136,6 +136,9 @@ class MainActivity : ComponentActivity() {
             // Remove the platform splash at first draw; no second system exit animation.
             splashScreen.setOnExitAnimationListener { it.remove(); splashFinished = true }
         }
+        // The platform splash (and its exit callback) is skipped on warm/restored starts and some
+        // vivo launches; never let the intro wait for a callback that will not come.
+        window.decorView.postDelayed({ splashFinished = true }, 600L)
         // Owner wants the full intro every time the app is opened fresh from the launcher
         // (after it was closed), never on rotation/theme/language recreation or notification taps.
         val introRequested = intent?.action == Intent.ACTION_MAIN &&

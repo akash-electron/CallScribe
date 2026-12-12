@@ -15,10 +15,10 @@ internal suspend fun playIntro(
 ) {
     try {
         val timeline = IntroTimeline(firstLaunch)
-        // Frame callbacks run before draw. The second callback means the first frame was submitted.
-        val firstFrame = nextFrame()
-        timeline.frame(firstFrame)
+        // Every frame wait, including the first, is inside the hard deadline.
         withTimeoutOrNull(timeline.timeoutMillis) {
+            // Frame callbacks run before draw. The second callback means the first frame was submitted.
+            timeline.frame(nextFrame())
             val secondFrame = nextFrame()
             if (!motion) delay(AppMotion.introStatic.toLong())
             else {
