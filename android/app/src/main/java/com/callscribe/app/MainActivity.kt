@@ -72,7 +72,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Process-wide, so a vivo-killed process restored from saved state still counts as a fresh open. */
+private object IntroSession { var playedInProcess = false }
+
 class MainActivity : ComponentActivity() {
+    // Owner rule: the full intro plays every time the user opens the app again after leaving it
+    // (fresh process, Back, Home or Recents), but not for rotation/theme/language recreation,
+    // notification taps, or returning from a screen CallScribe itself opened (settings, permissions, payments).
+    private var introVisible by mutableStateOf(false)
+    private var backgroundedAt = 0L
+    private var leftForOwnLaunch = false
+    private var isChangingConfig = false
     private var splashFinished by mutableStateOf(android.os.Build.VERSION.SDK_INT < 31)
     private var notificationIntent by mutableStateOf<Intent?>(null)
     private var startupReady = false
@@ -83,9 +93,37 @@ class MainActivity : ComponentActivity() {
         notificationIntent = intent
     }
 
+    override fun startActivity(intent: Intent?, options: Bundle?) {
+        leftForOwnLaunch = true
+        super.startActivity(intent, options)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        leftForOwnLaunch = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        isChangingConfig = isChangingConfigurations
+        if (!isChangingConfig) backgroundedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
     override fun onResume() {
         super.onResume()
+        val returning = backgroundedAt != 0L && !isChangingConfig
+        if (returning && !leftForOwnLaunch && intent?.action == Intent.ACTION_MAIN &&
+            notificationIntent?.action == Intent.ACTION_MAIN &&
+            android.os.SystemClock.elapsedRealtime() - backgroundedAt >= 1_500L) introVisible = true
+        backgroundedAt = 0L
+        leftForOwnLaunch = false
         if (startupReady) (application as CallScribeApplication).onUiReady(introShown = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("intro_visible", introVisible)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,7 +138,10 @@ class MainActivity : ComponentActivity() {
         }
         // Owner wants the full intro every time the app is opened fresh from the launcher
         // (after it was closed), never on rotation/theme/language recreation or notification taps.
-        val introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        val introRequested = intent?.action == Intent.ACTION_MAIN &&
+            (!IntroSession.playedInProcess || savedInstanceState == null)
+        if (savedInstanceState?.getBoolean("intro_visible") == true || introRequested) introVisible = true
+        IntroSession.playedInProcess = true
         enableEdgeToEdge()
         setContent {
             // Keystore, preferences and legacy migration never run in Activity.onCreate/draw.
@@ -134,8 +175,7 @@ class MainActivity : ComponentActivity() {
                 AppLanguage {
                     CallScribeTheme(darkTheme = darkTheme) {
                         AppMotionPolicy {
-                            // Saveable so recreation for theme/language/rotation never replays it.
-                            var intro by rememberSaveable { mutableStateOf(introRequested) }
+                            val intro = introVisible
                             LaunchedEffect(intro) {
                                 if (!intro) {
                                     startupReady = true
@@ -144,7 +184,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Surface(Modifier.fillMaxSize()) {
                                 if (intro) IntroScreen(ready = splashFinished, firstLaunch = firstLaunch,
-                                    onFinished = { intro = false })
+                                    onFinished = { introVisible = false })
                                 else CallScribeApp(notificationIntent)
                             }
                         }
