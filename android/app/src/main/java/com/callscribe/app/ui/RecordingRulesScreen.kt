@@ -32,6 +32,7 @@ import com.callscribe.app.core.ContactRule
 import com.callscribe.app.core.PhoneNumbers
 import com.callscribe.app.core.RecordingRules
 import com.callscribe.app.core.RuleMode
+import com.callscribe.app.core.SummaryOverride
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.RuleContacts
 import com.callscribe.app.ui.theme.AppIcons
@@ -142,6 +143,19 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
                         Text(entry.name ?: stringResource(R.string.contact_number_only), style = MaterialTheme.typography.titleMedium)
                         Text(entry.number ?: stringResource(R.string.contact_name_match), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.sum_override), style = MaterialTheme.typography.labelLarge)
+                        Column(Modifier.selectableGroup()) {
+                            SummaryOverride.entries.forEach { choice ->
+                                SettingsRadio(stringResource(when (choice) {
+                                    SummaryOverride.DEFAULT -> R.string.sum_default
+                                    SummaryOverride.ALWAYS -> R.string.sum_always
+                                    SummaryOverride.NEVER -> R.string.sum_never
+                                }), choice == entry.autoSummary) {
+                                    val changed = entries.map { if (it.id == entry.id) it.copy(autoSummary = choice) else it }
+                                    update(if (list == RuleList.NEVER) rules.copy(neverRecord = changed) else rules.copy(alwaysRecord = changed))
+                                }
+                            }
+                        }
                         val removeLabel = stringResource(R.string.rules_remove, entry.name ?: entry.number.orEmpty())
                         TextButton(onClick = {
                             update(if (list == RuleList.NEVER) rules.copy(neverRecord = entries - entry) else rules.copy(alwaysRecord = entries - entry))
@@ -156,7 +170,7 @@ fun RecordingRulesScreen(settings: AppSettings, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ManualRuleDialog(onDismiss: () -> Unit, onAdd: (ContactRule) -> Unit) {
+internal fun ManualRuleDialog(onDismiss: () -> Unit, onAdd: (ContactRule) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var number by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }

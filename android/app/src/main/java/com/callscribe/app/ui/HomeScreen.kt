@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Checkbox
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
@@ -107,7 +109,7 @@ fun HomeScreen(
     onSettings: () -> Unit, onTestAudio: () -> Unit, onRetry: () -> Unit,
     onDiscard: () -> Unit = {}, onHome: () -> Unit = {}, onCalls: () -> Unit = {}, callsOnly: Boolean = false,
     detectedApps: Set<CallApp> = emptySet(), levels: List<Float> = emptyList(), waitingForWifi: Set<String> = emptySet(),
-    autoRecordStatus: @Composable () -> Unit = {}
+    onDeleteCalls: (List<Recording>) -> Unit = {}, autoRecordStatus: @Composable () -> Unit = {}
 ) {
     var section by rememberSaveable { mutableStateOf(CallSection.PHONE) }
     var phoneQuery by rememberSaveable { mutableStateOf("") }
@@ -122,8 +124,26 @@ fun HomeScreen(
             delay(1_000)
         }
     }
-    val finishedCalls = recordings.filterNot { isRecording && it.id == activeCall?.id }
-    Scaffold(topBar = { AppBar() }, bottomBar = {
+    val finishedCalls = recordings.filterNot { it.id == activeCall?.id }
+    fun filtered(target: CallSection) = CallSections.filter(finishedCalls, target,
+        if (target == CallSection.PHONE) phoneQuery else voipQuery)
+        .filter { target != CallSection.WHATSAPP || appFilter == null || it.callApp == appFilter?.name }
+    var selection by remember(section, query, appFilter, callsOnly) { mutableStateOf(CallSelection()) }
+    var confirm by remember(selection) { mutableStateOf(false) }
+    val selected = if (selection.ids.isEmpty()) emptyList() else selection.targets(filtered(section), activeCall?.id)
+    val selecting = selected.isNotEmpty()
+    BackHandler(selecting) { selection = CallSelection() }
+    if (selecting && confirm) MotionAlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.bulk_title, selected.size)) },
+        text = { Text(stringResource(R.string.bulk_body)) },
+        confirmButton = { TextButton(onClick = { onDeleteCalls(selected); selection = CallSelection() }) { Text(stringResource(R.string.call_delete)) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.call_cancel)) } })
+    Scaffold(topBar = {
+        if (!selecting) AppBar() else AppBar(stringResource(R.string.bulk_count, selected.size), { selection = CallSelection() }) {
+            TextButton(onClick = { selection = CallSelection.all(filtered(section), activeCall?.id) }) { Text(stringResource(R.string.bulk_all)) }
+            TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.call_delete)) }
+        }
+    }, bottomBar = {
         AppBottomBar(if (callsOnly) AppTab.CALLS else AppTab.HOME) { tab ->
             when (tab) { AppTab.HOME -> onHome(); AppTab.CALLS -> onCalls(); AppTab.SETTINGS -> onSettings() }
         }
@@ -131,7 +151,7 @@ fun HomeScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
         val compactHeight = callsOnly && maxHeight < 480.dp
         Column(Modifier.fillMaxSize().then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-            if (callsOnly) Column(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxWidth().align(Alignment.CenterHorizontally)
+            if (callsOnly && !selecting) Column(Modifier.widthIn(max = AppSpacing.contentWidth).fillMaxWidth().align(Alignment.CenterHorizontally)
                 .padding(horizontal = AppSpacing.page).padding(top = AppSpacing.small, bottom = AppSpacing.medium)) {
                 Text(stringResource(R.string.calls), style = MaterialTheme.typography.headlineSmall)
                 PrimaryTabRow(selectedTabIndex = section.ordinal,
@@ -173,10 +193,8 @@ fun HomeScreen(
             }
             Crossfade(section, if (compactHeight) Modifier.height(360.dp) else Modifier.weight(1f),
                 animationSpec = tween(if (motion) AppMotion.standard else 0, easing = AppMotion.emphasized), label = "call section") { shownSection ->
-            val shownQuery = if (shownSection == CallSection.PHONE) phoneQuery else voipQuery
             val sectionCalls = CallSections.filter(finishedCalls, shownSection, "")
-            val visibleCalls = if (callsOnly) CallSections.filter(finishedCalls, shownSection, shownQuery)
-                .filter { shownSection != CallSection.WHATSAPP || appFilter == null || it.callApp == appFilter?.name }
+            val visibleCalls = if (callsOnly) filtered(shownSection)
                 else finishedCalls.sortedByDescending { it.createdAt }.take(10)
             if (callsOnly && !loading && !failed && visibleCalls.isEmpty()) {
                 CallsEmptyState(shownSection, filtered = sectionCalls.isNotEmpty())
@@ -217,7 +235,10 @@ fun HomeScreen(
                             topEnd = if (index == 0) AppRadii.group else 0.dp,
                             bottomStart = if (index == calls.lastIndex) AppRadii.group else 0.dp,
                             bottomEnd = if (index == calls.lastIndex) AppRadii.group else 0.dp)
-                        RecordingRow(recording, onOpen, recording.id in waitingForWifi, shape, index == 0, index)
+                        val toggle = { selection = selection.toggle(recording.id, activeCall?.id) }
+                        RecordingRow(recording, { if (selecting) toggle() else onOpen(it) }, recording.id in waitingForWifi,
+                            shape, index == 0, index, if (selecting) recording.id in selection.ids else null,
+                            if (callsOnly) toggle else null)
                     }
                     }
                 }
@@ -345,7 +366,8 @@ internal fun RecordingLevels(levels: List<Float>, modifier: Modifier = Modifier)
 
 @Composable
 internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, waiting: Boolean = false,
-                            shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true, index: Int = 0) {
+                            shape: RoundedCornerShape = RoundedCornerShape(AppRadii.group), first: Boolean = true, index: Int = 0,
+                            checked: Boolean? = null, onLongClick: (() -> Unit)? = null) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     val caller: @Composable () -> Unit = {
         Text(callerLabel(recording.displayCaller), style = MaterialTheme.typography.titleMedium)
@@ -358,9 +380,10 @@ internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, w
     }
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(hairlineWidth(), MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().listItemFadeIn(index).tapScale().clip(shape).clickable(role = Role.Button, onClick = { onOpen(recording.id) })) {
+        modifier = Modifier.fillMaxWidth().listItemFadeIn(index).tapScale().clip(shape).combinedClickable(
+            role = Role.Button, onLongClick = onLongClick, onClick = { onOpen(recording.id) })) {
         if (largeText) Column(Modifier.padding(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            CallAppBadge(recording.callApp)
+            if (checked != null) Checkbox(checked, null) else CallAppBadge(recording.callApp)
             caller()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 Text(formatCallDuration(recording.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -368,7 +391,7 @@ internal fun RecordingRow(recording: Recording, onOpen: (String) -> Unit = {}, w
             }
         } else Row(Modifier.heightIn(min = AppSpacing.touchTarget).padding(horizontal = AppSpacing.rowInset, vertical = AppSpacing.rowGap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.rowGap)) {
-            CallAppBadge(recording.callApp)
+            if (checked != null) Checkbox(checked, null) else CallAppBadge(recording.callApp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                 caller()
             }

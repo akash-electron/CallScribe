@@ -611,7 +611,7 @@ class RecordingService : Service() {
                 withContext(Dispatchers.IO) {
                     if (discardRequested || excludedByRules(recording)) {
                         store.discardCapture(recording)
-                        store.all().filter { it.id in callPortions }.forEach(store::delete)
+                        store.all().filter { it.id in callPortions }.forEach(store::discardCapture)
                     } else {
                         val finished = store.seal(CallerResolution.resolve(this@RecordingService, recording.copy(durationMs = duration)))
                         if (finished.status != RecordingStatus.FAILED) com.callscribe.app.notifications.AppNotifications.saved(this@RecordingService, finished)

@@ -8,6 +8,9 @@ import androidx.work.WorkerParameters
 import com.callscribe.app.core.ApiUrlBuilder
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.RecordingStore
+import com.callscribe.app.data.SummaryEngine
+import com.callscribe.app.data.SummaryState
+import com.callscribe.app.summary.callActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -21,7 +24,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val pairing = runCatching { com.callscribe.app.data.AppSettings(applicationContext).pairing() }.getOrElse { return@withContext Result.failure() }
         val recording = store.all().firstOrNull { it.id == id } ?: return@withContext Result.failure()
         if (recording.audioDeleted) return@withContext Result.failure()
-        store.update(id) { it.copy(status = RecordingStatus.UPLOADING, error = null) }
+        if (applicationContext.callActive()) return@withContext Result.retry()
+        store.update(id) { it.copy(status = RecordingStatus.UPLOADING, error = null,
+            summaryEngine = SummaryEngine.DESKTOP, summaryState = SummaryState.SUMMARIZING) }
 
         runCatching {
             val boundary = "CallScribe-${System.currentTimeMillis()}"
@@ -61,7 +66,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 Result.success()
             },
             onFailure = {
-                store.update(id) { it.copy(status = RecordingStatus.FAILED, error = applicationContext.getString(com.callscribe.app.R.string.upload_error)) }
+                store.update(id) { it.copy(status = RecordingStatus.FAILED, summaryState = SummaryState.FAILED,
+                    error = applicationContext.getString(com.callscribe.app.R.string.upload_error)) }
                 if (runAttemptCount < 3) Result.retry() else Result.failure()
             }
         )

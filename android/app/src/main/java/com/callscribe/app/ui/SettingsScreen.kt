@@ -104,7 +104,7 @@ internal fun rememberSettingsSummaries(settings: AppSettings): Map<SettingsDesti
     // The revision also refreshes values when a preference changes while the drawer is open.
     val mode = remember(revision) { settings.themeMode }
     val rules = remember(revision) { settings.rules }
-    val paired = remember(revision) { settings.desktopAddress.isNotBlank() }
+    val engine = remember(revision) { settings.summaryEngine }
     val paused = remember(revision) { settings.whatsAppPaymentPaused }
     return mapOf(
         SettingsDestination.APPEARANCE to themeLabel(mode),
@@ -121,7 +121,7 @@ internal fun rememberSettingsSummaries(settings: AppSettings): Map<SettingsDesti
         SettingsDestination.NOTIFICATIONS to stringResource(R.string.settings_notifications_summary),
         SettingsDestination.UPDATES to stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
         SettingsDestination.PRIVACY to stringResource(R.string.settings_privacy_summary),
-        SettingsDestination.SUMMARY to stringResource(if (paired) R.string.settings_desktop_paired else R.string.settings_desktop_unpaired),
+        SettingsDestination.SUMMARY to stringResource(engine.label()),
         SettingsDestination.ABOUT to stringResource(R.string.drawer_maker),
         SettingsDestination.NEWS to stringResource(R.string.settings_news_summary)
     )

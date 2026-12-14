@@ -9,13 +9,18 @@ import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.Recording
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.enhance.EnhanceWorker
+import com.callscribe.app.summary.SummaryWorker
+import com.callscribe.app.summary.shouldSummarize
+import com.callscribe.app.data.SummaryEngine
 
 /** All finalized recordings use the same paired desktop / configured desktop-cloud pipeline. */
 object RecordingProcessing {
     fun enqueueIfConfigured(context: Context, recording: Recording): androidx.work.Operation? {
         if (recording.status != RecordingStatus.RECORDED || recording.audioDeleted) return null
-        return if (runCatching { AppSettings(context).pairing() }.isSuccess) enqueue(context, recording)
-            else EnhanceWorker.enqueue(context, recording)
+        val settings = AppSettings(context)
+        val auto = settings.shouldSummarize(recording)
+        val enhance = if (!auto || settings.summaryEngine != SummaryEngine.DESKTOP) EnhanceWorker.enqueue(context, recording) else null
+        return if (auto) SummaryWorker.enqueue(context, recording, auto = true) else enhance
     }
 
     fun enqueue(context: Context, recording: Recording): androidx.work.Operation {

@@ -17,7 +17,7 @@ class RecordingStore(private val context: Context) {
     private val captureRoot = File(context.noBackupFilesDir, "capture").apply { mkdirs() }
     private val importRoot = File(context.noBackupFilesDir, "import-staging").apply { mkdirs() }
 
-    fun all(): List<Recording> = synchronized(LOCK) { decode(prefs.getString(KEY_RECORDINGS, "[]") ?: "[]")
+    fun all(): List<Recording> = synchronized(LOCK) { RecordingJson.decode(prefs.getString(KEY_RECORDINGS, "[]") ?: "[]")
         .sortedByDescending { it.createdAt }
     }
 
@@ -43,6 +43,11 @@ class RecordingStore(private val context: Context) {
     }
 
     fun delete(recording: Recording) = synchronized(LOCK) {
+        check(all().none { it.id == recording.id && it.filePath in activePaths })
+        remove(recording)
+    }
+
+    private fun remove(recording: Recording) {
         val current = all().find { it.id == recording.id } ?: recording
         deleteAudio(current)
         saveList(all().filterNot { it.id == recording.id })
@@ -50,7 +55,7 @@ class RecordingStore(private val context: Context) {
 
     /** Called only after capture stops, for the user's Don't save action. */
     fun discardCapture(recording: Recording) = synchronized(LOCK) {
-        delete(recording)
+        remove(recording)
         activePaths.remove(File(recording.filePath).absolutePath)
     }
 
@@ -151,10 +156,18 @@ class RecordingStore(private val context: Context) {
     }
 
     private fun saveList(items: List<Recording>) {
-        check(prefs.edit().putString(KEY_RECORDINGS, encode(items)).commit()) { "Could not save recordings" }
+        check(prefs.edit().putString(KEY_RECORDINGS, RecordingJson.encode(items)).commit()) { "Could not save recordings" }
     }
 
-    private fun encode(items: List<Recording>): String = JSONArray().apply {
+    companion object {
+        private val LOCK = Any()
+        private val activePaths = mutableSetOf<String>()
+        private const val KEY_RECORDINGS = "items"
+    }
+}
+
+internal object RecordingJson {
+    fun encode(items: List<Recording>): String = JSONArray().apply {
         items.forEach { item ->
             put(JSONObject().apply {
                 put("id", item.id)
@@ -165,6 +178,10 @@ class RecordingStore(private val context: Context) {
                 put("status", item.status.name)
                 put("noteId", item.noteId)
                 put("summary", item.summary)
+                put("summaryState", item.summaryState.name)
+                put("summaryProgress", item.summaryProgress)
+                put("summaryEngine", item.summaryEngine?.name)
+                put("title", item.title)
                 put("transcript", item.transcript)
                 put("error", item.error)
                 put("callType", item.callType.name)
@@ -192,7 +209,7 @@ class RecordingStore(private val context: Context) {
         }
     }.toString()
 
-    private fun decode(value: String): List<Recording> = runCatching {
+    fun decode(value: String): List<Recording> = runCatching {
         val array = JSONArray(value)
         buildList {
             for (index in 0 until array.length()) {
@@ -208,6 +225,11 @@ class RecordingStore(private val context: Context) {
                             .getOrDefault(RecordingStatus.RECORDED),
                         noteId = item.optString("noteId").takeIf { it.isNotBlank() },
                         summary = item.optString("summary").takeIf { it.isNotBlank() },
+                        summaryState = SummaryState.entries.find { it.name == item.optString("summaryState") }
+                            ?: if (item.optString("status") == "SUMMARIZED") SummaryState.DONE else SummaryState.NONE,
+                        summaryProgress = item.optInt("summaryProgress").coerceIn(0, 100),
+                        summaryEngine = SummaryEngine.entries.find { it.name == item.optString("summaryEngine") },
+                        title = item.optString("title").takeIf { it.isNotBlank() && it != "null" },
                         transcript = item.optString("transcript").takeIf { it.isNotBlank() },
                         error = item.optString("error").takeIf { it.isNotBlank() && it != "null" },
                         callType = CallType.fromName(item.optString("callType")),
@@ -243,11 +265,5 @@ class RecordingStore(private val context: Context) {
                 item.optString("deviceName").takeIf { it.isNotBlank() && it != "null" }, item.optBoolean("usb"))
         }
         return changes
-    }
-
-    companion object {
-        private val LOCK = Any()
-        private val activePaths = mutableSetOf<String>()
-        private const val KEY_RECORDINGS = "items"
     }
 }

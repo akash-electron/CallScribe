@@ -123,13 +123,6 @@ fun PrivacyScreen(settings: AppSettings, onBack: () -> Unit) {
 }
 
 @Composable
-fun SummarySettingsScreen(settings: AppSettings, onBack: () -> Unit) {
-    SettingsScaffold(stringResource(R.string.settings_summary_sync), onBack) {
-        item { SettingsSection(stringResource(R.string.desktop_connection)) { DesktopPairingCard(settings) } }
-    }
-}
-
-@Composable
 fun NotificationsScreen(settings: AppSettings, onBack: () -> Unit) {
     val context = LocalContext.current
     val navigation = LocalActivity.current ?: context

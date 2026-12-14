@@ -245,6 +245,22 @@ private fun CallScribeApp(notificationIntent: Intent?) {
     val isRecording by RecordingService.isRecording.collectAsStateWithLifecycle()
     val activeCall by RecordingService.activeCall.collectAsStateWithLifecycle()
     val levels by RecordingService.levels.collectAsStateWithLifecycle()
+    fun deleteCalls(calls: List<Recording>, closeDetail: Boolean) {
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) {
+                val manager = androidx.work.WorkManager.getInstance(context)
+                calls.forEach { recording ->
+                    if (RecordingService.activeCall.value?.id == recording.id) return@forEach
+                    manager.cancelUniqueWork("summary-${recording.id}")
+                    manager.cancelUniqueWork("recording-enhance-${recording.id}")
+                    manager.cancelUniqueWork("recording-processing-${recording.id}")
+                    store.delete(recording)
+                    context.getSystemService(android.app.NotificationManager::class.java).cancel("saved-${recording.id}", 18)
+                }
+            } }.onSuccess { refresh++; if (closeDetail) back() }
+                .onFailure { Toast.makeText(context, R.string.call_delete_failed, Toast.LENGTH_LONG).show() }
+        }
+    }
     val waitingForWifi = rememberWaitingForWifi()
     var detectedApps by remember { mutableStateOf(emptySet<CallApp>()) }
     DisposableEffect(store) {
@@ -314,6 +330,7 @@ private fun CallScribeApp(notificationIntent: Intent?) {
                     .onFailure { Toast.makeText(context, R.string.discard_error, Toast.LENGTH_LONG).show() }
             }, onHome = { tab(AppTab.HOME) }, onCalls = { tab(AppTab.CALLS) }, callsOnly = screen == Screen.CALLS,
             detectedApps = detectedApps, levels = levels, waitingForWifi = waitingForWifi,
+            onDeleteCalls = { deleteCalls(it, false) },
             autoRecordStatus = {
                 com.callscribe.app.ui.AutoRecordStatusCard(settings,
                 onFixSetup = { settings.setupStep = 2; show(Screen.ONBOARDING) },
@@ -324,6 +341,7 @@ private fun CallScribeApp(notificationIntent: Intent?) {
         Screen.DETAIL -> DetailScreen(
             recording = recordings.firstOrNull { it.id == selectedId }, active = isRecording && activeCall?.id == selectedId,
             onBack = ::back, onShare = { shareRecording(context, it) },
+            onSummarySettings = { show(Screen.SUMMARY) },
             onSend = { recording ->
                 when {
                     recording.audioDeleted -> Toast.makeText(context, R.string.audio_retained_notes, Toast.LENGTH_SHORT).show()
@@ -340,15 +358,7 @@ private fun CallScribeApp(notificationIntent: Intent?) {
                         if (id != null) store.update(id) { it.copy(actionChecks = it.actionChecks + (key to checked)) }
                     } }.onFailure { Toast.makeText(context, R.string.action_save_failed, Toast.LENGTH_LONG).show() }
                 }
-            }, onDelete = { recording -> scope.launch {
-                runCatching { withContext(Dispatchers.IO) {
-                    androidx.work.WorkManager.getInstance(context).cancelUniqueWork("recording-enhance-${recording.id}")
-                    androidx.work.WorkManager.getInstance(context).cancelUniqueWork("recording-processing-${recording.id}")
-                    store.delete(recording)
-                    context.getSystemService(android.app.NotificationManager::class.java).cancel("saved-${recording.id}", 18)
-                } }.onSuccess { refresh++; back() }
-                    .onFailure { Toast.makeText(context, R.string.call_delete_failed, Toast.LENGTH_LONG).show() }
-            } }
+            }, onDelete = { deleteCalls(listOf(it), true) }
         )
         Screen.SETTINGS -> SettingsScreen(settings, onTab = ::tab,
             onOpen = { destination -> navigation.navigate(destination.route) { launchSingleTop = true } })

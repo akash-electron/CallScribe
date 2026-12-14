@@ -6,6 +6,8 @@ import androidx.work.WorkerParameters
 import com.callscribe.app.core.ApiUrlBuilder
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.RecordingStore
+import com.callscribe.app.data.SummaryState
+import com.callscribe.app.data.SummaryEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -34,12 +36,14 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }.fold(
             onSuccess = { result ->
                 when (result) {
-                    PollResult.NotReady -> if (runAttemptCount < 30) Result.retry() else Result.failure()
+                    PollResult.NotReady -> if (runAttemptCount < 30) Result.retry() else failed(recordingId)
                     is PollResult.Ready -> {
                         val json = runCatching { JSONObject(result.body) }.getOrDefault(JSONObject())
                         val markdown = result.body.takeUnless { it.trimStart().startsWith("{") }
                         store.update(recordingId) { it.copy(
                             status = RecordingStatus.SUMMARIZED,
+                            summaryEngine = SummaryEngine.DESKTOP, summaryState = SummaryState.DONE, summaryProgress = 100,
+                            title = json.optString("title").takeIf { it.isNotBlank() },
                             summary = json.optString("summary").takeIf { it.isNotBlank() } ?: markdown,
                             transcript = json.optString("transcript").takeIf { it.isNotBlank() }
                         ) }
@@ -47,8 +51,13 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }
             },
-            onFailure = { if (runAttemptCount < 3) Result.retry() else Result.failure() }
+            onFailure = { if (runAttemptCount < 3) Result.retry() else failed(recordingId) }
         )
+    }
+
+    private fun failed(id: String): Result {
+        store.update(id) { it.copy(status = RecordingStatus.FAILED, summaryState = SummaryState.FAILED) }
+        return Result.failure()
     }
 
     private sealed interface PollResult {

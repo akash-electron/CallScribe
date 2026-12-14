@@ -55,6 +55,14 @@ import com.callscribe.app.core.TranscriptSpeaker
 import com.callscribe.app.core.TranscriptTurn
 import com.callscribe.app.core.formatCallDuration
 import com.callscribe.app.data.Recording
+import com.callscribe.app.data.AppSettings
+import com.callscribe.app.data.SummaryEngine
+import com.callscribe.app.data.SummaryState
+import com.callscribe.app.summary.SummaryWorker
+import com.callscribe.app.summary.MODELS_AVAILABLE
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.EnhancementStatus
 import com.callscribe.app.enhance.EnhanceWorker
@@ -66,14 +74,27 @@ import java.text.NumberFormat
 @Composable
 fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording) -> Unit,
                  onSend: (Recording) -> Unit, onCheck: (String, Boolean) -> Unit, active: Boolean = false,
-                 onDelete: (Recording) -> Unit = {}) {
+                 onSummarySettings: () -> Unit = {}, onDelete: (Recording) -> Unit = {}) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { AppSettings(context) }
+    val engine = settings.summaryEngine
+    val help = when {
+        engine == SummaryEngine.DESKTOP -> if (runCatching { settings.pairing() }.isFailure) R.string.pair_before_send else null
+        !MODELS_AVAILABLE && recording?.transcript.isNullOrBlank() -> R.string.sum_missing
+        engine == SummaryEngine.OFFLINE && !MODELS_AVAILABLE -> R.string.sum_coming
+        engine == SummaryEngine.CLOUD && !settings.cloud.ready -> R.string.sum_setup
+        else -> null
+    }
     val player = remember(recording?.id) { RecordingPlayer(context) }
     var original by rememberSaveable(recording?.id) { mutableStateOf(false) }
     val playback by player.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.release() }
     DisposableEffect(player) { onDispose { player.close() } }
     DetailPage(recording, playback, active, onBack, onShare, onSend, onCheck,
+        canResummarize = engine == SummaryEngine.CLOUD && recording?.summaryEngine != engine && help == null,
+        summaryHelp = help, onSummarySettings = onSummarySettings,
+        onSummarize = { item -> scope.launch(Dispatchers.IO) { SummaryWorker.enqueue(context, item) } },
         onPlay = { recording?.let { player.toggle(it, original) } }, onSeek = player::seek, onSpeed = player::speed,
         original = original, onOriginal = { if (original != it) { player.release(); original = it } },
         onRetryEnhance = { recording?.let { EnhanceWorker.enqueue(context, it) } },
@@ -86,7 +107,8 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                         onCheck: (String, Boolean) -> Unit = { _, _ -> }, onPlay: () -> Unit = {},
                         onSeek: (Long) -> Unit = {}, onSpeed: (Float) -> Unit = {},
                         original: Boolean = false, onOriginal: (Boolean) -> Unit = {}, onRetryEnhance: () -> Unit = {},
-                        onDelete: (Recording) -> Unit = {}) {
+                        summaryHelp: Int? = null, onSummarySettings: () -> Unit = {}, canResummarize: Boolean = false,
+                        onSummarize: (Recording) -> Unit = {}, onDelete: (Recording) -> Unit = {}) {
     val notes = remember(recording?.summary, recording?.transcript) { CallNotesPresentation.parse(recording?.summary, recording?.transcript) }
     var confirmDelete by rememberSaveable(recording?.id) { mutableStateOf(false) }
     if (confirmDelete && recording != null && !active) MotionAlertDialog(onDismissRequest = { confirmDelete = false },
@@ -133,9 +155,30 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                         Spacer(Modifier.size(AppSpacing.small))
                         Text(stringResource(R.string.share_audio))
                     }
+                    if (!active && (!recording.audioDeleted || !recording.transcript.isNullOrBlank())) {
+                        val state = recording.summaryState
+                        TextButton(onClick = { if (summaryHelp == null) onSummarize(recording) else onSummarySettings() },
+                            enabled = state == SummaryState.NONE || state == SummaryState.FAILED ||
+                                state == SummaryState.DONE && canResummarize) {
+                            Text(when (state) {
+                                SummaryState.NONE -> stringResource(R.string.sum_start)
+                                SummaryState.QUEUED -> stringResource(R.string.sum_queued)
+                                SummaryState.TRANSCRIBING -> stringResource(R.string.sum_progress, recording.summaryProgress)
+                                SummaryState.SUMMARIZING -> stringResource(R.string.sum_running)
+                                SummaryState.DONE -> stringResource(if (canResummarize) R.string.sum_start else R.string.sum_done)
+                                SummaryState.FAILED -> stringResource(R.string.sum_retry)
+                            })
+                        }
+                    }
                     if (!active) TextButton(onClick = { confirmDelete = true }, Modifier.heightIn(min = AppSpacing.touchTarget)) {
                         Text(stringResource(R.string.call_delete))
                     }
+                }
+            }
+            if (!active && summaryHelp != null && recording.summaryState in setOf(SummaryState.NONE, SummaryState.FAILED)) item {
+                AppCard {
+                    Text(stringResource(summaryHelp))
+                    TextButton(onClick = onSummarySettings) { Text(stringResource(R.string.sum_settings)) }
                 }
             }
             item {
@@ -154,7 +197,8 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                     { if (recording.audioDeleted || active) onBack() else onSend(recording) }, error = true)
             }
             if (!active && !recording.audioDeleted && recording.status != RecordingStatus.SUMMARIZED && recording.status != RecordingStatus.FAILED) item {
-                TextButton(onClick = { onSend(recording) }, enabled = recording.status != RecordingStatus.UPLOADING,
+                TextButton(onClick = { onSend(recording) }, enabled = recording.status != RecordingStatus.UPLOADING &&
+                    recording.summaryState !in setOf(SummaryState.QUEUED, SummaryState.TRANSCRIBING, SummaryState.SUMMARIZING),
                     modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.action)) {
                     Icon(AppIcons.Desktop, null)
                     Spacer(Modifier.size(AppSpacing.small))
@@ -165,7 +209,7 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
                 MessageState(AppIcons.Notes, stringResource(if (recording.status == RecordingStatus.UPLOADING) R.string.notes_processing else R.string.notes_empty),
                     stringResource(R.string.back), onBack)
             }
-            if (notes.sections.isNotEmpty()) item { SectionTitle(stringResource(R.string.summary), AppIcons.Notes) }
+            if (notes.sections.isNotEmpty()) item { SectionTitle(recording.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.summary), AppIcons.Notes) }
             itemsIndexed(notes.sections) { sectionIndex, section ->
                 AppCard {
                     SectionTitle(summaryHeading(section.title))

@@ -7,6 +7,8 @@ import com.callscribe.app.core.CallerLabels
 
 enum class RecordingStatus { RECORDED, UPLOADING, SUMMARIZED, FAILED }
 enum class EnhancementStatus { NONE, PENDING, READY, FAILED }
+enum class SummaryEngine { OFFLINE, CLOUD, DESKTOP }
+enum class SummaryState { NONE, QUEUED, TRANSCRIBING, SUMMARIZING, DONE, FAILED }
 
 data class Recording(
     val id: String,
@@ -34,7 +36,11 @@ data class Recording(
     val routeTimeline: List<AudioRouteChange> = emptyList(),
     val callerName: String? = null,
     val callerNumber: String? = null,
-    val importedFileName: String? = null
+    val importedFileName: String? = null,
+    val summaryState: SummaryState = SummaryState.NONE,
+    val summaryProgress: Int = 0,
+    val summaryEngine: SummaryEngine? = null,
+    val title: String? = null
 ) {
     val caller: CallerIdentity get() = CallerIdentity(callerNumber, callerName).keepFirstGood(
         if (callerLabel == "Manual recording") CallerIdentity() else CallerLabels.identity(callerLabel))

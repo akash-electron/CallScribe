@@ -218,7 +218,7 @@ fun MessageState(icon: ImageVector, message: String, action: String? = null, onA
 @Composable
 fun RecordingStatusChip(recording: Recording, waitingForWifi: Boolean = false) {
     val failed = recording.status == RecordingStatus.FAILED
-    val complete = recording.status == RecordingStatus.SUMMARIZED
+    val complete = recording.status == RecordingStatus.SUMMARIZED || recording.summaryState == com.callscribe.app.data.SummaryState.DONE
     val brand = LocalBrandColors.current
     val statusColor = when {
         complete -> brand.success
@@ -241,7 +241,7 @@ fun RecordingStatusChip(recording: Recording, waitingForWifi: Boolean = false) {
 
 @Composable
 fun recordingStatusLabel(recording: Recording): String = stringResource(when (recording.status) {
-    RecordingStatus.RECORDED -> R.string.status_recorded
+    RecordingStatus.RECORDED -> if (recording.summaryState == com.callscribe.app.data.SummaryState.DONE) R.string.status_summarised else R.string.status_recorded
     RecordingStatus.UPLOADING -> if (recording.noteId != null) R.string.status_sent else R.string.status_sending
     RecordingStatus.SUMMARIZED -> R.string.status_summarised
     RecordingStatus.FAILED -> R.string.status_failed

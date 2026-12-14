@@ -7,6 +7,11 @@ import com.callscribe.app.core.CallType
 import com.callscribe.app.core.ShizukuSources
 import com.callscribe.app.core.CallApp
 import com.callscribe.app.core.ContactRule
+import com.callscribe.app.core.AutoSummaryMode
+import com.callscribe.app.core.AutoSummaryRules
+import com.callscribe.app.core.SummaryOverride
+import com.callscribe.app.summary.CloudConfig
+import com.callscribe.app.summary.Preset
 import com.callscribe.app.core.RecordingRules
 import com.callscribe.app.core.RuleMode
 import com.callscribe.app.core.RuleDecision
@@ -37,32 +42,68 @@ class AppSettings(context: Context) {
             prefs.getStringSet("selectedApps", emptySet()).orEmpty().mapNotNull { name -> CallApp.entries.find { it.name == name } }.toSet()
         set(value) = prefs.edit().putStringSet("selectedApps", value.map { it.name }.toSet()).apply()
 
+    var summaryEngine: SummaryEngine
+        get() = SummaryEngine.entries.find { it.name == prefs.getString("summaryEngine", null) } ?: SummaryEngine.OFFLINE
+        set(value) = prefs.edit().putString("summaryEngine", value.name).apply()
+    var summaryCharging: Boolean
+        get() = prefs.getBoolean("summaryCharging", true)
+        set(value) = prefs.edit().putBoolean("summaryCharging", value).apply()
+    var summaryWifi: Boolean
+        get() = prefs.getBoolean("summaryWifi", true)
+        set(value) = prefs.edit().putBoolean("summaryWifi", value).apply()
+    val cloudRevision: String get() = prefs.getString("cloudRevision", null).orEmpty()
+    var cloud: CloudConfig
+        get() {
+            val preset = Preset.entries.find { it.name == prefs.getString("cloudPreset", null) } ?: Preset.GROQ
+            return CloudConfig(preset, prefs.getString("cloudBase", preset.base).orEmpty(),
+                prefs.getString("cloudModel", preset.model).orEmpty(), prefs.getString("cloudKey", null).orEmpty())
+        }
+        set(value) = prefs.edit().putString("cloudPreset", value.preset.name).putString("cloudBase", value.base)
+            .putString("cloudModel", value.model).putString("cloudKey", value.key)
+            .putString("cloudRevision", java.util.UUID.randomUUID().toString()).apply()
+
+    var autoSummary: AutoSummaryRules
+        get() {
+            val json = JSONObject(prefs.getString("autoSummary", "{}").orEmpty())
+            val recording = rules
+            return AutoSummaryRules(AutoSummaryMode.entries.find { it.name == json.optString("mode") } ?: AutoSummaryMode.OFF,
+                json.contacts("selected"), recording.excludedContacts + recording.selectedContacts)
+        }
+        set(value) = prefs.edit().putString("autoSummary", summaryJson(value)).apply()
+
+    private fun summaryJson(value: AutoSummaryRules) = JSONObject().put("mode", value.mode.name)
+        .put("selected", contacts(value.selected)).toString()
+
+    private fun JSONObject.contacts(key: String): List<ContactRule> {
+        val array = optJSONArray(key) ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.let { item ->
+            val name = item.optString("name").takeIf(String::isNotBlank)
+            val number = com.callscribe.app.core.PhoneNumbers.normalize(item.optString("number"))
+            if (name == null && number == null) null else ContactRule(item.optString("id", "legacy-$index"), name, number,
+                SummaryOverride.entries.find { it.name == item.optString("autoSummary") } ?: SummaryOverride.DEFAULT)
+        } }
+    }
+
+    private fun contacts(entries: List<ContactRule>) = JSONArray().apply { entries.forEach {
+        put(JSONObject().put("id", it.id).put("name", it.name.orEmpty()).put("number", it.number.orEmpty())
+            .put("autoSummary", it.autoSummary.name))
+    } }
+
     var rules: RecordingRules
         get() {
             val json = runCatching { JSONObject(prefs.getString("rules", "{}").orEmpty()) }.getOrDefault(JSONObject())
-            fun contacts(key: String): List<ContactRule> {
-                val array = json.optJSONArray(key) ?: return emptyList()
-                return (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.let {
-                    val name = it.optString("name").takeIf(String::isNotBlank)
-                    val number = com.callscribe.app.core.PhoneNumbers.normalize(it.optString("number"))
-                    if (name == null && number == null) null else ContactRule(it.optString("id", "legacy-$index"), name, number)
-                } }
-            }
             val oldMode = RuleMode.entries.find { it.name == json.optString("mode") } ?: RuleMode.EVERYONE
-            val legacy = if (json.optInt("schema") < 2) contacts("entries") else emptyList()
+            val legacy = if (json.optInt("schema") < 2) json.contacts("entries") else emptyList()
             return RecordingRules(
                 mode = if (oldMode == RuleMode.BLOCKLIST) RuleMode.EVERYONE else oldMode,
                 recordUnknown = json.optBoolean("unknown", true),
                 askSeconds = json.optInt("seconds", 10).coerceIn(1, 120),
                 askDefault = if (json.optString("default") == "RECORD") RuleDecision.RECORD else RuleDecision.SKIP,
-                neverRecord = contacts("neverRecord") + if (oldMode == RuleMode.BLOCKLIST) legacy else emptyList(),
-                alwaysRecord = contacts("alwaysRecord") + if (oldMode == RuleMode.ALLOWLIST) legacy else emptyList()
+                neverRecord = json.contacts("neverRecord") + if (oldMode == RuleMode.BLOCKLIST) legacy else emptyList(),
+                alwaysRecord = json.contacts("alwaysRecord") + if (oldMode == RuleMode.ALLOWLIST) legacy else emptyList()
             )
         }
         set(value) {
-            fun contacts(entries: List<ContactRule>) = JSONArray().apply { entries.forEach {
-                put(JSONObject().put("id", it.id).put("name", it.name.orEmpty()).put("number", it.number.orEmpty()))
-            } }
             val json = JSONObject().put("schema", 2)
                 .put("mode", if (value.mode == RuleMode.BLOCKLIST) RuleMode.EVERYONE.name else value.mode.name).put("unknown", value.recordUnknown)
                 .put("seconds", value.askSeconds.coerceIn(1, 120)).put("default", value.askDefault.name)

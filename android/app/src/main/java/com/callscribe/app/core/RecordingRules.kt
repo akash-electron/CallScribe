@@ -60,7 +60,28 @@ enum class RuleMode(val label: String) {
     ALLOWLIST("Only an allowlist"), ASK("Ask me each time")
 }
 
-data class ContactRule(val id: String, val name: String? = null, val number: String? = null) {
+enum class SummaryOverride { DEFAULT, ALWAYS, NEVER }
+enum class AutoSummaryMode { OFF, ALL, ONLY, EXCEPT }
+
+data class AutoSummaryRules(
+    val mode: AutoSummaryMode = AutoSummaryMode.OFF,
+    val selected: List<ContactRule> = emptyList(),
+    val overrides: List<ContactRule> = emptyList()
+) {
+    fun decide(caller: CallerIdentity, app: CallApp): Boolean {
+        val matches = overrides.filter { it.autoSummary != SummaryOverride.DEFAULT && it.matches(caller, app) }
+        if (matches.isNotEmpty()) return matches.none { it.autoSummary == SummaryOverride.NEVER }
+        return when (mode) {
+            AutoSummaryMode.OFF -> false
+            AutoSummaryMode.ALL -> true
+            AutoSummaryMode.ONLY -> selected.any { it.matches(caller, app) }
+            AutoSummaryMode.EXCEPT -> selected.none { it.matches(caller, app) }
+        }
+    }
+}
+
+data class ContactRule(val id: String, val name: String? = null, val number: String? = null,
+                       val autoSummary: SummaryOverride = SummaryOverride.DEFAULT) {
     fun matches(caller: CallerIdentity, app: CallApp, matchPhoneNames: Boolean = false): Boolean {
         val numberMatch = PhoneNumbers.normalize(number)?.let { candidate -> caller.normalizedNumber?.let { it == candidate } } == true
         val nameMatch = (app != CallApp.PHONE || matchPhoneNames) && normalizedCallerName(name)?.let { candidate -> caller.normalizedName?.let { it == candidate } } == true
