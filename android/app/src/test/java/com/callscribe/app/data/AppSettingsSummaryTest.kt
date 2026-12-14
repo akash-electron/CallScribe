@@ -14,9 +14,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 class AppSettingsSummaryTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val desktop = DesktopPairing.manual("localhost:8765", "test-token", "ab".repeat(32))
