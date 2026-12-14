@@ -3,7 +3,7 @@
 Desktop already has this (desktop/callscribe/updates.py). Mirror its safety rules on Android.
 
 ## Rules
-- Check the GitHub latest release API for akash-electron/CallScribe, at most once a day and on manual "Check for updates". Use WorkManager, network required, any network type.
+- Check the GitHub latest release API for akash-electron/CallScribe-releases, at most once a day and on manual "Check for updates". Use WorkManager, network required, any network type.
 - Compare versions: tags look like v0.1.4, and test builds have versionName "test-N"; never offer an update to a test build automatically, only through the manual check. Unit-test the comparison.
 - Download CallScribe-Android.apk and SHA256SUMS.txt from that SAME release.
   - HTTPS only, from github.com / objects.githubusercontent.com redirects; size cap 200 MB.

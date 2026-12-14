@@ -24,7 +24,7 @@ from test_window_api import json_request, server  # noqa: F401
 
 PAYLOAD = b"synthetic installer, never executed" * 30000
 ASSET = "CallScribe-macOS-arm64.dmg"
-PREFIX = updates.REPOSITORY + "/releases/download/v0.1.5/"
+PREFIX = "https://github.com/akash-electron/CallScribe-releases/releases/download/v0.1.5/"
 
 
 def release(**changes):
@@ -147,7 +147,7 @@ def test_launch_ten_seconds_daily_cadence_and_persisted_time(checker):
     checker.now[0] += 1
     checker.tick()
     wait_worker(checker)
-    assert checker.http.calls == [updates.LATEST_URL]
+    assert checker.http.calls == ["https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest"]
     assert checker.snapshot()["version"] == "v0.1.5"
     loaded = Config.load(checker.config.config_path)
     assert loaded.update_last_checked == checker.now[0]

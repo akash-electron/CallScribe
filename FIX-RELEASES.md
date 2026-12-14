@@ -1,6 +1,6 @@
 # Feature: downloadable builds (GitHub Releases), free tools only
 
-Goal: users download ready-to-run files from the GitHub Releases page of akash-electron/CallScribe. No paid services.
+Goal: users download ready-to-run files from the GitHub Releases page of akash-electron/CallScribe-releases. No paid services.
 
 1. Desktop packaging with PyInstaller (GPL with bootloader exception, free):
    - `desktop/packaging/callscribe.spec` (or briefcase if simpler) building a self-contained app that runs `callscribe app` without Python installed. Include the web/ assets. Do NOT bundle Whisper models (downloaded on first run, show progress in the window).

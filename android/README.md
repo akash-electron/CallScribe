@@ -481,7 +481,7 @@ Until accessibility confirms the speaker control, the recording notification say
 
 **Settings → Updates** shows the installed/latest version, the first three nonempty
 release-note lines and **Check now**. **Auto-check for updates** defaults on. A unique
-WorkManager job checks `akash-electron/CallScribe` once per 24 hours on any connected
+WorkManager job checks `akash-electron/CallScribe-releases` once per 24 hours on any connected
 network; the last attempted request is persisted, including failures. Manual checks
 also work with automatic checks off. `test-N` builds only offer stable updates after
 a manual check. Downloading is an explicit action; it can use mobile data.

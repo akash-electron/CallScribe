@@ -147,8 +147,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      # GitHub requires Contents: write to generate notes in the source repo.
       contents: write
     steps:
+      - name: Check releases token
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set RELEASES_TOKEN with Contents read/write on akash-electron/CallScribe-releases.'
+            exit 1
+          fi
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: artifacts
@@ -174,9 +183,18 @@ jobs:
                   checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
               lines.append(f'{checksum}  {name}\n')
           (root / 'SHA256SUMS.txt').write_text(''.join(lines), encoding='utf-8')
-      - name: Attach downloads to the tagged release
+      - name: Generate release notes from the source repository
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" artifacts/CallScribe-* artifacts/SHA256SUMS.txt --verify-tag --title "$RELEASE_TAG" --generate-notes
+        run: |
+          gh api "repos/${{ github.repository }}/releases/generate-notes" \
+            -f tag_name="$RELEASE_TAG" --jq '.body' > "$RUNNER_TEMP/release-notes.md"
+      - name: Attach downloads to the tagged release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: akash-electron/CallScribe-releases
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" artifacts/CallScribe-* artifacts/SHA256SUMS.txt \
+            --target main --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"

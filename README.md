@@ -11,7 +11,8 @@ Free, private call recorder and AI summaries for Mac, Windows and Android. Trans
 
 ## Download
 
-Get ready-to-run files from [the latest GitHub Release](https://github.com/akash-electron/CallScribe/releases/latest).
+Get ready-to-run files from [the latest GitHub Release](https://github.com/akash-electron/CallScribe-releases/releases/latest).
+Downloads for v0.1.0–v0.1.3 are still in the [original repo's Releases](https://github.com/akash-electron/CallScribe/releases) until the owner copies them over.
 Downloads appear after a maintainer configures Android signing and publishes a `v*` tag.
 Desktop downloads include Python, the web interface, FFmpeg and ffprobe; you do not need Python installed.
 Auto-update works from v0.1.4 onward; older versions must install v0.1.4 manually once.
@@ -143,7 +144,7 @@ addresses, tokens, certificate fingerprints and custom device names.
 
 ### डाउनलोड और इंस्टॉल (हिन्दी)
 
-[नवीनतम GitHub Release](https://github.com/akash-electron/CallScribe/releases/latest)
+[नवीनतम GitHub Release](https://github.com/akash-electron/CallScribe-releases/releases/latest)
 से अपने डिवाइस की फ़ाइल डाउनलोड करें। ऐप में Python या कमांड लाइन की ज़रूरत नहीं है।
 
 - **Mac:** Apple Silicon के लिए `CallScribe-macOS-arm64.dmg`, Intel के लिए
@@ -243,5 +244,7 @@ builds both Mac architectures and Windows, requires a real Android signing key, 
 all seven downloads plus checksums only after every build succeeds. Its actions are pinned to
 commit SHAs. It uses standard `macos-15` (ARM) and `macos-15-intel` runners because the older
 `macos-13`/`macos-14` labels are retired; the resulting names still identify the CPU architecture.
+
+Publishing requires the `RELEASES_TOKEN` secret (fine-grained PAT with Contents read/write on `akash-electron/CallScribe-releases` only).
 
 Status: work in progress, personal-use project (not on the Play Store).

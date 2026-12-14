@@ -1,7 +1,7 @@
 # v0.1.4: desktop auto-update (Mac + Windows)
 
 Add an update checker to the desktop app.
-- Once a day, plus 10 s after launch: GET https://api.github.com/repos/akash-electron/CallScribe/releases/latest over HTTPS.
+- Once a day, plus 10 s after launch: GET https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest over HTTPS.
   - Use a timeout, no auth, and the User-Agent "CallScribe-Updater".
   - Compare its tag (vX.Y.Z) with callscribe.__version__ using proper semver comparison; ignore drafts and prereleases.
 - If newer, show it in the window (a banner in the dark style, "Update available · v0.1.5 · What's new · Update") and in the tray menu.

@@ -24,8 +24,8 @@ from . import __version__
 from .config import Config
 
 logger = logging.getLogger(__name__)
-REPOSITORY = "https://github.com/akash-electron/CallScribe"
-LATEST_URL = "https://api.github.com/repos/akash-electron/CallScribe/releases/latest"
+REPOSITORY = "https://github.com/akash-electron/CallScribe-releases"
+LATEST_URL = "https://api.github.com/repos/akash-electron/CallScribe-releases/releases/latest"
 HTTP_TIMEOUT = 15
 DAY = 24 * 60 * 60
 _SEMVER = re.compile(
