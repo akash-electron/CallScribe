@@ -25,15 +25,32 @@ class AppSettings(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = SecureStorage.preferences(context.applicationContext, "settings")
 
+    init {
+        synchronized(prefs) {
+            if (summaryUnset() && desktopAddress.isNotBlank() && runCatching { pairing() }.isSuccess) {
+                prefs.edit().desktopSummaryDefaults().apply()
+            }
+        }
+    }
+
+    // Either saved key counts as a choice, including an explicit OFF or OFFLINE.
+    private fun summaryUnset() = !prefs.contains("autoSummary") && !prefs.contains("summaryEngine")
+
+    private fun SharedPreferences.Editor.desktopSummaryDefaults() =
+        putString("autoSummary", summaryJson(AutoSummaryRules(AutoSummaryMode.ALL)))
+            .putString("summaryEngine", SummaryEngine.DESKTOP.name)
+
     var fingerprint: String
         get() = prefs.getString("fingerprint", "").orEmpty()
         set(value) = prefs.edit().putString("fingerprint", value.trim()).apply()
 
     fun pairing(): DesktopPairing = DesktopPairing.manual(desktopAddress, token, fingerprint)
 
-    fun savePairing(pairing: DesktopPairing) {
-        check(prefs.edit().putString(KEY_ADDRESS, pairing.address).putString(KEY_TOKEN, pairing.token)
-            .putString("fingerprint", pairing.sha256).commit()) { "Could not save pairing" }
+    fun savePairing(pairing: DesktopPairing) = synchronized(prefs) {
+        val editor = prefs.edit().putString(KEY_ADDRESS, pairing.address).putString(KEY_TOKEN, pairing.token)
+            .putString("fingerprint", pairing.sha256)
+        if (summaryUnset()) editor.desktopSummaryDefaults()
+        check(editor.commit()) { "Could not save pairing" }
     }
 
     var selectedApps: Set<CallApp>
@@ -44,7 +61,7 @@ class AppSettings(context: Context) {
 
     var summaryEngine: SummaryEngine
         get() = SummaryEngine.entries.find { it.name == prefs.getString("summaryEngine", null) } ?: SummaryEngine.OFFLINE
-        set(value) = prefs.edit().putString("summaryEngine", value.name).apply()
+        set(value) = synchronized(prefs) { prefs.edit().putString("summaryEngine", value.name).apply() }
     var summaryCharging: Boolean
         get() = prefs.getBoolean("summaryCharging", true)
         set(value) = prefs.edit().putBoolean("summaryCharging", value).apply()
@@ -69,7 +86,7 @@ class AppSettings(context: Context) {
             return AutoSummaryRules(AutoSummaryMode.entries.find { it.name == json.optString("mode") } ?: AutoSummaryMode.OFF,
                 json.contacts("selected"), recording.excludedContacts + recording.selectedContacts)
         }
-        set(value) = prefs.edit().putString("autoSummary", summaryJson(value)).apply()
+        set(value) = synchronized(prefs) { prefs.edit().putString("autoSummary", summaryJson(value)).apply() }
 
     private fun summaryJson(value: AutoSummaryRules) = JSONObject().put("mode", value.mode.name)
         .put("selected", contacts(value.selected)).toString()
