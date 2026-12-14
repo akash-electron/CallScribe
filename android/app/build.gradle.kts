@@ -63,10 +63,18 @@ val releaseKeystore: File? = if (anySigningValue || requireSigning) {
 android {
     namespace = "com.callscribe.app"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     defaultConfig {
         applicationId = "com.callscribe.app"
         minSdk = 26
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         targetSdk = 34
         versionCode = providers.environmentVariable("CALLSCRIBE_VERSION_CODE").orNull?.toInt() ?: 1
         versionName = providers.environmentVariable("CALLSCRIBE_VERSION_NAME").orNull ?: "1.0"
@@ -206,7 +214,7 @@ dependencies {
 
 // Never let call identities, note content or exceptions reach logcat.
 val checkPrivateLogging by tasks.registering {
-    val sources = fileTree("src/main") { include("**/*.kt", "**/*.java") }
+    val sources = fileTree("src/main/java") { include("**/*.kt", "**/*.java") }
     inputs.files(sources)
     doLast {
         val logger = Regex("(?:\\bLog\\s*\\.\\s*(?:[vdiew]|wtf)\\s*\\(|\\bTimber\\s*\\.|\\b(?:print|println|printf|printStackTrace)\\s*\\()")

@@ -11,7 +11,6 @@ import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.enhance.EnhanceWorker
 import com.callscribe.app.summary.SummaryWorker
 import com.callscribe.app.summary.shouldSummarize
-import com.callscribe.app.data.SummaryEngine
 
 /** All finalized recordings use the same paired desktop / configured desktop-cloud pipeline. */
 object RecordingProcessing {
@@ -19,7 +18,7 @@ object RecordingProcessing {
         if (recording.status != RecordingStatus.RECORDED || recording.audioDeleted) return null
         val settings = AppSettings(context)
         val auto = settings.shouldSummarize(recording)
-        val enhance = if (!auto || settings.summaryEngine != SummaryEngine.DESKTOP) EnhanceWorker.enqueue(context, recording) else null
+        val enhance = EnhanceWorker.enqueue(context, recording)
         return if (auto) SummaryWorker.enqueue(context, recording, auto = true) else enhance
     }
 

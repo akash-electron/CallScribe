@@ -50,10 +50,14 @@ recordings can be **deleted**; Settings decide **whose calls are summarized auto
 
 ## Part 2: on-device speech to text (whisper.cpp)
 
-- whisper.cpp via NDK/CMake (pinned release tag), arm64-v8a + x86_64 only; JNI wrapper `WhisperTranscriber`.
-- Model: ggml `base` multilingual q5 (~60 MB) default, `small` q5 (~190 MB) optional "better accuracy". Downloaded from the official Hugging Face ggml repo, SHA-256 pinned.
-- Decode audio with the existing AndroidAudioDecoder to 16 kHz mono; use the enhanced file when READY.
-- Language: Auto / Hindi / English (Hinglish → auto). Progress callback to the worker.
+- [x] whisper.cpp `v1.9.6` (`96ec4d9823e9d0211944172da35f9f29134af990`, Gitee mirror), NDK `28.2.13676358`, CMake `3.22.1`, CPU only, arm64-v8a + x86_64. JNI wrapper `WhisperTranscriber`. Android workflows fetch the submodule.
+- [x] Multilingual ggml downloads on request with Wi-Fi default, storage check, HTTP Range, notification, SHA-256 verification, atomic installation and deletion. Official Hugging Face LFS pointers and pins
+  - [Base q5_1](https://huggingface.co/ggerganov/whisper.cpp/raw/main/ggml-base-q5_1.bin) (default, 59,707,625 bytes) `422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898`
+  - [Small q5_1](https://huggingface.co/ggerganov/whisper.cpp/raw/main/ggml-small-q5_1.bin) (better accuracy, 190,085,487 bytes) `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb`
+- [x] Stream AndroidAudioDecoder output or the READY enhanced WAV through 16 kHz mono conversion and 30-second windows.
+- [x] Auto / Hindi / English (Hinglish → auto), cancellable inference, worker progress and English/Hindi settings.
+- [x] Save local transcripts for Offline and Desktop, or send transcript text to configured Cloud. The existing explicit Send for summary action still shares the recording with the paired desktop.
+- [x] ModelStore, fake native transcription and SummaryWorker regression tests.
 
 ## Part 3: on-device summary (llama.cpp)
 

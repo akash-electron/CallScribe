@@ -7,6 +7,7 @@ dist/
 build/
 # Android / Gradle
 .gradle/
+.cxx/
 **/build/
 local.properties
 .idea/

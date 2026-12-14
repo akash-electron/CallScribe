@@ -10,9 +10,19 @@ import java.nio.ByteOrder
 /** Android's existing platform decoder only unwraps AAC; every enhancement stage is Kotlin. */
 internal object AndroidAudioDecoder {
     fun toWav(input: File, output: File, checkCancelled: () -> Unit) {
+        var writer: WavWriter? = null
+        try {
+            decode(input, checkCancelled) { samples, count, rate, channels, _ ->
+                val target = writer ?: WavWriter(output, rate, channels).also { writer = it }
+                target.write(samples, count)
+            }
+        } finally { writer?.close() }
+    }
+
+    fun decode(input: File, checkCancelled: () -> Unit, consume: (FloatArray, Int, Int, Int, Long) -> Unit) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
-        var writer: WavWriter? = null
+        var started = false
         try {
             extractor.setDataSource(input.absolutePath)
             val track = (0 until extractor.trackCount).firstOrNull {
@@ -20,6 +30,7 @@ internal object AndroidAudioDecoder {
             } ?: error("No audio track")
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
+            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
             val decoder = MediaCodec.createDecoderByType(checkNotNull(format.getString(MediaFormat.KEY_MIME)))
             codec = decoder
             format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -54,7 +65,7 @@ internal object AndroidAudioDecoder {
                 }
                 when (val index = decoder.dequeueOutputBuffer(info, 10_000)) {
                     MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        check(writer == null) { "Audio format changed during decoding" }
+                        check(!started) { "Audio format changed during decoding" }
                         val decoded = decoder.outputFormat
                         rate = decoded.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = decoded.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -72,8 +83,8 @@ internal object AndroidAudioDecoder {
                                 val count = info.size / width
                                 if (buffer.size < count) buffer = FloatArray(count)
                                 for (i in 0 until count) buffer[i] = if (width == 4) data.float else data.short / 32768f
-                                val target = writer ?: WavWriter(output, rate, channels).also { writer = it }
-                                target.write(buffer, count)
+                                started = true
+                                consume(buffer, count, rate, channels, durationUs)
                             }
                             done = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                             lastProgress = System.nanoTime()
@@ -81,12 +92,10 @@ internal object AndroidAudioDecoder {
                     }
                 }
             }
-            check(writer != null) { "Empty decoded audio" }
+            check(started) { "Empty decoded audio" }
         } finally {
-            try { writer?.close() } finally {
-                try { codec?.stop() } catch (_: RuntimeException) { /* configure/start may have failed */ }
-                try { codec?.release() } finally { extractor.release() }
-            }
+            try { codec?.stop() } catch (_: RuntimeException) { /* configure/start may have failed */ }
+            try { codec?.release() } finally { extractor.release() }
         }
     }
 }

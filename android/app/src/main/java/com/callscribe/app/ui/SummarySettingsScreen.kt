@@ -23,7 +23,11 @@ import com.callscribe.app.data.RuleContacts
 import com.callscribe.app.data.SummaryEngine
 import com.callscribe.app.summary.CloudConfig
 import com.callscribe.app.summary.CloudSummarizer
-import com.callscribe.app.summary.MODELS_AVAILABLE
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.callscribe.app.summary.ModelStore
+import com.callscribe.app.summary.ModelDownloadWorker
+import com.callscribe.app.summary.SpeechModel
 import com.callscribe.app.summary.Preset
 import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import com.callscribe.app.ui.theme.MotionTextButton as TextButton
@@ -77,17 +81,9 @@ fun SummarySettingsScreen(settings: AppSettings, onBack: () -> Unit) {
                 } }
             }
         } }
-        if (engine != SummaryEngine.DESKTOP) item { SettingsSection(stringResource(R.string.sum_models)) {
-            listOf(R.string.sum_speech, R.string.sum_model).forEach { label ->
-                Text(stringResource(label))
-                if (!MODELS_AVAILABLE) {
-                    Text(stringResource(R.string.sum_coming))
-                    FlowRow {
-                        OutlinedButton(onClick = {}, enabled = false) { Text(stringResource(R.string.sum_download)) }
-                        TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.call_delete)) }
-                    }
-                }
-            }
+        item { SpeechSettings(settings) }
+        if (engine == SummaryEngine.OFFLINE) item { SettingsSection(stringResource(R.string.sum_model)) {
+            Text(stringResource(R.string.sum_coming))
         } }
         if (engine == SummaryEngine.CLOUD) item { CloudSettings(settings) }
         item { SettingsSection(stringResource(R.string.sum_auto)) {
@@ -124,6 +120,60 @@ fun SummarySettingsScreen(settings: AppSettings, onBack: () -> Unit) {
             }) { Text(stringResource(R.string.remove)) }
         } }
         item { SettingsSection(stringResource(R.string.desktop_connection)) { DesktopPairingCard(settings) } }
+    }
+}
+
+@Composable
+private fun SpeechSettings(settings: AppSettings) {
+    val context = LocalContext.current
+    var model by remember { mutableStateOf(settings.speechModel) }
+    var language by remember { mutableStateOf(settings.speechLanguage) }
+    var wifi by remember { mutableStateOf(settings.modelWifi) }
+    SettingsSection(stringResource(R.string.sum_speech)) {
+        Column(Modifier.selectableGroup()) {
+            SpeechModel.entries.forEach { option ->
+                SettingsRadio(stringResource(if (option == SpeechModel.BASE) R.string.speech_base else R.string.speech_small),
+                    option == model) { model = option; settings.speechModel = option }
+            }
+        }
+        SettingsToggle(stringResource(R.string.speech_wifi), null, wifi) { wifi = it; settings.modelWifi = it }
+        key(model) {
+            val store = remember { ModelStore(context, model) }
+            val manager = remember { WorkManager.getInstance(context) }
+            val work by remember { manager.getWorkInfosForUniqueWorkFlow(ModelDownloadWorker.name(model)) }
+                .collectAsState(initial = emptyList())
+            val active = work.firstOrNull { !it.state.isFinished }
+            val failure = work.firstOrNull { it.state == WorkInfo.State.FAILED }
+            var installed by remember(work) { mutableStateOf(store.installed) }
+            var deleteFailed by remember { mutableStateOf(false) }
+            when {
+                active != null -> {
+                    val percent = active.progress.getInt("percent", (store.offset * 100 / model.bytes).toInt())
+                    Text(stringResource(R.string.speech_downloading, percent))
+                    if (active.state == WorkInfo.State.ENQUEUED) Text(stringResource(if (wifi) R.string.speech_wait_wifi else R.string.sum_queued))
+                    TextButton(onClick = { manager.cancelWorkById(active.id) }) { Text(stringResource(R.string.call_cancel)) }
+                }
+                installed -> {
+                    Text(stringResource(R.string.speech_installed, model.bytes / 1_000_000.0))
+                    if (deleteFailed) Text(stringResource(R.string.speech_delete_failed))
+                    TextButton(onClick = {
+                        runCatching { store.delete() }.onSuccess { installed = false }.onFailure { deleteFailed = true }
+                    }) { Text(stringResource(R.string.call_delete)) }
+                }
+                else -> {
+                    Text(stringResource(if (failure?.outputData?.getBoolean("space", false) == true) R.string.speech_space else R.string.speech_absent))
+                    OutlinedButton(onClick = { ModelDownloadWorker.enqueue(context, model) }) {
+                        Text(stringResource(if (failure != null) R.string.sum_retry else R.string.sum_download))
+                    }
+                }
+            }
+        }
+        Text(stringResource(R.string.speech_language))
+        Column(Modifier.selectableGroup()) {
+            listOf("auto" to R.string.speech_auto, "hi" to R.string.language_hindi, "en" to R.string.language_english).forEach { (code, label) ->
+                SettingsRadio(stringResource(label), language == code) { language = code; settings.speechLanguage = code }
+            }
+        }
     }
 }
 

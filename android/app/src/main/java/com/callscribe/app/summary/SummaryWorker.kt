@@ -24,14 +24,13 @@ import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.SummaryEngine
 import com.callscribe.app.data.SummaryState
 import com.callscribe.app.recording.RecordingService
-import com.callscribe.app.upload.RecordingProcessing
+import com.callscribe.app.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-
-internal const val MODELS_AVAILABLE = false
+import java.io.File
 
 internal fun AppSettings.shouldSummarize(recording: Recording): Boolean {
     val app = CallApp.entries.find { it.name == recording.callApp }
@@ -45,7 +44,12 @@ internal fun Context.callActive(): Boolean = RecordingService.isRecording.value 
 class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private class Deferred : Exception()
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = process({ recording ->
+        RecordingStore(applicationContext).exportAudio(recording, original = recording.enhancementStatus != EnhancementStatus.READY)
+    }, { file, recording, check -> WhisperTranscriber(file, durationMs = recording.durationMs, checkAllowed = check) })
+
+    internal suspend fun process(export: (Recording) -> File,
+                                 create: (File, Recording, () -> Unit) -> Transcriber): Result = withContext(Dispatchers.IO) {
         val id = inputData.getString("id") ?: return@withContext Result.failure()
         val settings = AppSettings(applicationContext)
         val store = RecordingStore(applicationContext)
@@ -71,28 +75,32 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 return@withContext Result.success()
             }
             checkAllowed()
-            if (engine == SummaryEngine.DESKTOP) {
-                settings.pairing()
-                RecordingProcessing.enqueue(applicationContext, recording).result.get()
-                return@withContext Result.success()
-            }
+            val language = speechLanguage(settings.speechLanguage)
             val transcript = recording.transcript?.takeIf { it.isNotBlank() } ?: run {
-                store.update(id) { it.copy(summaryState = SummaryState.TRANSCRIBING) }
-                val transcriber: Transcriber = UnavailableTranscriber
-                // The stub fails before reading audio. Avoid creating a decrypted copy for it.
-                val file = if (MODELS_AVAILABLE) store.exportAudio(recording, original = recording.enhancementStatus != EnhancementStatus.READY)
-                    else java.io.File(recording.filePath)
+                if (recording.enhancementStatus == EnhancementStatus.PENDING && runAttemptCount < 3) throw Deferred()
+                val current = checkNotNull(store.update(id) { it.copy(summaryState = SummaryState.TRANSCRIBING, summaryProgress = 0) })
+                val model = ModelStore(applicationContext, settings.speechModel)
+                if (!model.installed) return@run UnavailableTranscriber.transcribe(model.file, language) {}
+                val transcriber = create(model.file, current, ::checkAllowed)
+                fun notification(progress: Int) = applicationContext.speechNotification(7300 + (id.hashCode() and 0xffff),
+                    applicationContext.getString(R.string.sum_start), applicationContext.getString(R.string.sum_progress, progress), progress)
+                setForeground(notification(0))
+                val file = export(current)
                 try {
-                    transcriber.transcribe(file, "auto") { progress ->
+                    transcriber.transcribe(file, language) { progress ->
                         checkAllowed()
+                        setForegroundAsync(notification(progress))
                         store.update(id) { it.copy(summaryProgress = progress.coerceIn(0, 100)) }
                     }
-                } finally { if (MODELS_AVAILABLE) file.delete() }
+                } finally { file.delete() }
             }
             checkAllowed()
-            check(engine == SummaryEngine.CLOUD)
+            if (engine != SummaryEngine.CLOUD) {
+                store.update(id) { it.copy(summaryState = SummaryState.DONE, summaryProgress = 100, transcript = transcript) }
+                return@withContext Result.success()
+            }
             store.update(id) { it.copy(summaryState = SummaryState.SUMMARIZING, transcript = transcript) }
-            val result = CloudSummarizer(cloud, checkAllowed = ::checkAllowed).summarize(transcript, SummaryMeta())
+            val result = CloudSummarizer(cloud, checkAllowed = ::checkAllowed).summarize(transcript, SummaryMeta(language))
             checkAllowed()
             store.update(id) { it.copy(summaryState = SummaryState.DONE, summaryProgress = 100,
                 title = result.title, summary = result.summary, actionChecks = emptyMap()) }

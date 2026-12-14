@@ -37,3 +37,6 @@
 
 # libphonenumber locates metadata resources relative to these package names.
 -keep class com.google.i18n.phonenumbers.** { *; }
+
+-keep class com.callscribe.app.summary.WhisperNative { *; }
+-keep class com.callscribe.app.summary.SpeechCallback { *; }

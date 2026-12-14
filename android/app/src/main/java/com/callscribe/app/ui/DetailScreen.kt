@@ -59,7 +59,10 @@ import com.callscribe.app.data.AppSettings
 import com.callscribe.app.data.SummaryEngine
 import com.callscribe.app.data.SummaryState
 import com.callscribe.app.summary.SummaryWorker
-import com.callscribe.app.summary.MODELS_AVAILABLE
+import com.callscribe.app.summary.ModelStore
+import com.callscribe.app.summary.ModelDownloadWorker
+import androidx.work.WorkManager
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,10 +82,12 @@ fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording)
     val scope = rememberCoroutineScope()
     val settings = remember { AppSettings(context) }
     val engine = settings.summaryEngine
+    val model = settings.speechModel
+    val work by remember(model) { WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ModelDownloadWorker.name(model)) }
+        .collectAsState(initial = emptyList())
+    val installed = remember(model, work) { ModelStore(context, model).installed }
     val help = when {
-        engine == SummaryEngine.DESKTOP -> if (runCatching { settings.pairing() }.isFailure) R.string.pair_before_send else null
-        !MODELS_AVAILABLE && recording?.transcript.isNullOrBlank() -> R.string.sum_missing
-        engine == SummaryEngine.OFFLINE && !MODELS_AVAILABLE -> R.string.sum_coming
+        !installed && recording?.transcript.isNullOrBlank() -> R.string.sum_missing
         engine == SummaryEngine.CLOUD && !settings.cloud.ready -> R.string.sum_setup
         else -> null
     }
@@ -178,6 +183,13 @@ internal fun DetailPage(recording: Recording?, playback: PlaybackState, active: 
             if (!active && summaryHelp != null && recording.summaryState in setOf(SummaryState.NONE, SummaryState.FAILED)) item {
                 AppCard {
                     Text(stringResource(summaryHelp))
+                    TextButton(onClick = onSummarySettings) { Text(stringResource(R.string.sum_settings)) }
+                }
+            }
+            if (!active && recording.summaryState == SummaryState.DONE && recording.summary.isNullOrBlank() &&
+                !recording.transcript.isNullOrBlank()) item {
+                AppCard {
+                    Text(stringResource(if (recording.summaryEngine == SummaryEngine.DESKTOP) R.string.speech_desktop_ready else R.string.speech_ready))
                     TextButton(onClick = onSummarySettings) { Text(stringResource(R.string.sum_settings)) }
                 }
             }

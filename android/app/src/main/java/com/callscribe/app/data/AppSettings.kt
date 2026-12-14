@@ -12,6 +12,7 @@ import com.callscribe.app.core.AutoSummaryRules
 import com.callscribe.app.core.SummaryOverride
 import com.callscribe.app.summary.CloudConfig
 import com.callscribe.app.summary.Preset
+import com.callscribe.app.summary.SpeechModel
 import com.callscribe.app.core.RecordingRules
 import com.callscribe.app.core.RuleMode
 import com.callscribe.app.core.RuleDecision
@@ -68,6 +69,15 @@ class AppSettings(context: Context) {
     var summaryWifi: Boolean
         get() = prefs.getBoolean("summaryWifi", true)
         set(value) = prefs.edit().putBoolean("summaryWifi", value).apply()
+    var speechModel: SpeechModel
+        get() = SpeechModel.entries.find { it.name == prefs.getString("speechModel", null) } ?: SpeechModel.BASE
+        set(value) = prefs.edit().putString("speechModel", value.name).apply()
+    var speechLanguage: String
+        get() = prefs.getString("speechLanguage", null) ?: "auto"
+        set(value) = prefs.edit().putString("speechLanguage", value).apply()
+    var modelWifi: Boolean
+        get() = prefs.getBoolean("modelWifi", true)
+        set(value) = prefs.edit().putBoolean("modelWifi", value).apply()
     val cloudRevision: String get() = prefs.getString("cloudRevision", null).orEmpty()
     var cloud: CloudConfig
         get() {
