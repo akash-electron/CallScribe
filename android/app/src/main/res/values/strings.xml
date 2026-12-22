@@ -544,9 +544,11 @@
     <string name="update_checking">Checking for updates…</string>
     <string name="update_current_status">No newer stable version is available.</string>
     <string name="update_no_release">No complete stable Android release is available yet.</string>
-    <string name="update_available">An update is available. Download it when you are ready.</string>
-    <string name="update_download">Download update</string>
+    <string name="update_available">An update is available. It downloads and installs inside the app.</string>
+    <string name="update_download">Update now</string>
     <string name="update_downloading">Downloading and verifying the update…</string>
+    <string name="update_installed_title">CallScribe updated</string>
+    <string name="update_installed_text">Version %1$s is installed · tap to open</string>
     <string name="update_ready_notification">Update ready · tap to install</string>
     <string name="update_install_confirmation">Android will ask you to confirm installation.</string>
     <string name="update_install">Install update</string>

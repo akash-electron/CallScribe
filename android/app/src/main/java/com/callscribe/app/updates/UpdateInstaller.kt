@@ -1,6 +1,7 @@
 package com.callscribe.app.updates
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.callscribe.app.BuildConfig
 import com.callscribe.app.R
 import com.callscribe.app.data.AppSettings
 import com.callscribe.app.ui.AppLanguage
@@ -170,10 +172,20 @@ object UpdateInstaller {
     }
 }
 
+/** Android 10+ blocks the replaced app from reopening itself, so offer a tap instead. */
+class UpdateInstalledReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val release = UpdateStore(context).release ?: return
+        if (!UpdatePolicy.newer(release.tag, BuildConfig.VERSION_NAME, true)) UpdateNotifications.installed(context)
+    }
+}
+
 /** Only a deliberate Settings/notification tap creates a session. Android always asks for consent. */
 class UpdateInstallActivity : ComponentActivity() {
     private var working by mutableStateOf(false)
     private var allowed by mutableStateOf(false)
+    private var askedToAllow = false
     private var message by mutableIntStateOf(R.string.update_install_confirmation)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -187,7 +199,7 @@ class UpdateInstallActivity : ComponentActivity() {
                         Text(stringResource(message), style = MaterialTheme.typography.bodyLarge)
                         if (!allowed) Text(stringResource(R.string.update_unknown_sources), style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = {
-                            if (allowed) prepare() else runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            if (allowed) prepare() else runCatching { askedToAllow = true; startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName"))) }.onFailure { message = R.string.update_install_failed }
                         }, enabled = !working, modifier = Modifier.fillMaxWidth().heightIn(min = AppSpacing.touchTarget)) {
                             Text(stringResource(if (working) R.string.update_preparing else if (allowed) R.string.update_install else R.string.update_allow_install))
@@ -200,7 +212,11 @@ class UpdateInstallActivity : ComponentActivity() {
         handle(intent, fresh = savedInstanceState == null)
     }
 
-    override fun onResume() { super.onResume(); allowed = packageManager.canRequestPackageInstalls() }
+    override fun onResume() {
+        super.onResume()
+        allowed = packageManager.canRequestPackageInstalls()
+        if (allowed && askedToAllow) { askedToAllow = false; prepare() }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -232,6 +248,8 @@ class UpdateInstallActivity : ComponentActivity() {
                 store.offered = false
                 store.apk.delete()
                 store.status = UpdateStatus.CURRENT
+                // Bring the new version back where Android allows it (see UpdateInstalledReceiver).
+                startActivity(Intent(this, com.callscribe.app.MainActivity::class.java))
                 finish()
             }
             else -> {

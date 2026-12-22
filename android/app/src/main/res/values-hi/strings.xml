@@ -544,9 +544,11 @@
     <string name="update_checking">अपडेट जाँच रहे हैं…</string>
     <string name="update_current_status">इससे नया स्थिर संस्करण उपलब्ध नहीं है।</string>
     <string name="update_no_release">पूरा स्थिर Android रिलीज़ अभी उपलब्ध नहीं है।</string>
-    <string name="update_available">अपडेट उपलब्ध है। सुविधानुसार डाउनलोड करें।</string>
-    <string name="update_download">अपडेट डाउनलोड करें</string>
+    <string name="update_available">अपडेट उपलब्ध है। यह ऐप के अंदर ही डाउनलोड और इंस्टॉल होगा।</string>
+    <string name="update_download">अभी अपडेट करें</string>
     <string name="update_downloading">अपडेट डाउनलोड करके जाँच रहे हैं…</string>
+    <string name="update_installed_title">CallScribe अपडेट हो गया</string>
+    <string name="update_installed_text">वर्शन %1$s इंस्टॉल हो गया · खोलने के लिए टैप करें</string>
     <string name="update_ready_notification">अपडेट तैयार है · इंस्टॉल करने के लिए टैप करें</string>
     <string name="update_install_confirmation">Android इंस्टॉल करने से पहले आपकी पुष्टि माँगेगा।</string>
     <string name="update_install">अपडेट इंस्टॉल करें</string>

@@ -281,6 +281,20 @@ object UpdateNotifications {
         } catch (_: SecurityException) { return false }
         return true
     }
+    fun installed(context: Context) {
+        com.callscribe.app.notifications.AppNotifications.channels(context)
+        if (!com.callscribe.app.notifications.AppNotifications.allowed(context, CHANNEL)) return
+        val strings = com.callscribe.app.notifications.AppNotifications.localized(context)
+        val open = PendingIntent.getActivity(context, ID + 1, Intent(context, com.callscribe.app.MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try {
+            context.getSystemService(NotificationManager::class.java).notify(ID,
+                NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(strings.getString(R.string.update_installed_title))
+                    .setContentText(strings.getString(R.string.update_installed_text, BuildConfig.VERSION_NAME.removePrefix("v")))
+                    .setContentIntent(open).setAutoCancel(true).build())
+        } catch (_: SecurityException) { }
+    }
     fun ready(context: Context) {
         if (UpdateActivityGuard.busy(context)) throw UpdateDeferred()
         if (!AppSettings(context).updateNotifications) return

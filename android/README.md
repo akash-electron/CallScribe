@@ -484,7 +484,8 @@ release-note lines and **Check now**. **Auto-check for updates** defaults on. A 
 WorkManager job checks `akash-electron/CallScribe-releases` once per 24 hours on any connected
 network; the last attempted request is persisted, including failures. Manual checks
 also work with automatic checks off. `test-N` builds only offer stable updates after
-a manual check. Downloading is an explicit action; it can use mobile data.
+a manual check. **Update now** is an explicit action; it can use mobile data. It
+downloads, verifies and then opens the Android install confirmation by itself.
 
 The updater requires `CallScribe-Android.apk` and `SHA256SUMS.txt` from the same
 complete stable release, HTTPS on `github.com` / `objects.githubusercontent.com`

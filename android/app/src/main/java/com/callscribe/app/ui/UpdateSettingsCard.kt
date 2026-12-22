@@ -12,10 +12,12 @@ import com.callscribe.app.ui.theme.MotionOutlinedButton as OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +49,15 @@ fun UpdateSettingsCard(settings: AppSettings) {
     val release = remember(store, revision) { store.release }
     val ready = remember(store, revision) { store.ready }
     val offered = remember(store, revision) { store.offered }
+    // One tap downloads and then opens the installer; leaving this screen keeps the ready notification.
+    var installWhenReady by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(status, ready) {
+        if (!installWhenReady) return@LaunchedEffect
+        if (status == UpdateStatus.READY && ready) {
+            installWhenReady = false
+            context.startActivity(Intent(context, UpdateInstallActivity::class.java))
+        } else if (status in setOf(UpdateStatus.REJECTED, UpdateStatus.CHECK_FAILED, UpdateStatus.DEFERRED)) installWhenReady = false
+    }
     val working = status in setOf(UpdateStatus.QUEUED, UpdateStatus.CHECKING, UpdateStatus.DOWNLOADING, UpdateStatus.INSTALLING)
     SettingsSection(stringResource(R.string.updates_title)) {
         Text(stringResource(R.string.update_current, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
@@ -92,6 +103,7 @@ fun UpdateSettingsCard(settings: AppSettings) {
         if (offered) Button(onClick = {
             if (ready) context.startActivity(Intent(context, UpdateInstallActivity::class.java))
             else {
+                installWhenReady = true
                 store.status = UpdateStatus.QUEUED
                 UpdateScheduler.enqueue(context, UpdateScheduler.DOWNLOAD)
             }

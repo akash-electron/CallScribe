@@ -20,8 +20,10 @@ Desktop checks for stable releases 10 seconds after launch and once a day (disab
 this in **Settings → About → Check for updates automatically**, or use **Check now**).
 When idle, the window and tray offer **Update** and the release notes. Downloads show
 progress and are verified against the release's `SHA256SUMS.txt` before opening.
-Windows opens the visible installer and quits CallScribe. On Mac, CallScribe opens
-the mounted DMG in Finder and quits; then drag CallScribe to Applications yourself.
+After you press **Update**, CallScribe quits, replaces itself and reopens on Mac and
+Windows; notes and settings stay. If the Mac app cannot replace itself (for example
+when it runs from the disk image), it opens the DMG so you can drag it to Applications.
+The portable Windows ZIP opens the normal installer instead.
 Updates wait until recording and processing finish. Offline/rate-limited checks stay quiet.
 The first launch opens a setup wizard in **English or Hindi**, using your system
 language by default. No Python, command line or developer account is needed.
