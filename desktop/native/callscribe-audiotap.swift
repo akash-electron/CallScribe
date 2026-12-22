@@ -92,9 +92,48 @@ func selectedApplication() -> NSRunningApplication? {
     if pid > 0 { return NSRunningApplication(processIdentifier: pid) }
     let aliases = appAliases(argumentValue("--app", defaultValue: "Call"))
     let matches = NSWorkspace.shared.runningApplications.filter { app in
-        aliases.contains { $0.caseInsensitiveCompare(app.localizedName ?? "") == .orderedSame }
+        // WhatsApp's name starts with an invisible left-to-right mark.
+        let name = String(String.UnicodeScalarView((app.localizedName ?? "").unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        return aliases.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+    if matches.count > 1, #available(macOS 14.4, *) {
+        // Several browsers can be open; the one using the microphone is in the call.
+        let recording = audioProcesses().filter { audioProperty($0, kAudioProcessPropertyIsRunningInput) == 1 }.map(audioProcessID)
+        if let caller = matches.first(where: { app in recording.contains { belongs($0, to: app) } }) { return caller }
     }
     return matches.first(where: { $0.isActive }) ?? matches.first
+}
+
+func audioProcesses() -> [AudioObjectID] {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(1, &address, 0, nil, &size) == noErr else { return [] }
+    var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    let status = processes.withUnsafeMutableBytes { AudioObjectGetPropertyData(1, &address, 0, nil, &size, $0.baseAddress!) }
+    return status == noErr ? processes : []
+}
+
+func audioProperty(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+    var value: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+}
+
+func audioProcessID(_ object: AudioObjectID) -> pid_t {
+    pid_t(bitPattern: audioProperty(object, kAudioProcessPropertyPID) ?? 0)
+}
+
+/// The app itself, a helper inside its bundle, or a system helper working for it (Safari's WebKit processes).
+func belongs(_ pid: pid_t, to app: NSRunningApplication) -> Bool {
+    if pid <= 0 { return false }
+    if pid == app.processIdentifier { return true }
+    var path = [CChar](repeating: 0, count: 4096)
+    let root = app.bundleURL?.path ?? ""
+    if proc_pidpath(pid, &path, UInt32(path.count)) > 0, !root.isEmpty, String(cString: path).hasPrefix(root + "/") { return true }
+    typealias Responsible = @convention(c) (pid_t) -> pid_t
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return false }
+    return unsafeBitCast(symbol, to: Responsible.self)(pid) == app.processIdentifier
 }
 
 @available(macOS 14.4, *)
@@ -109,26 +148,13 @@ final class ProcessTapCapture {
     func start() throws {
         guard let app = selectedApplication() else { throw NSError(domain: "CallScribeAudio", code: 10) }
         // Include the app's audio subprocesses too (Chromium, Teams, Zoom).
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(1, &address, 0, nil, &size) == noErr else { throw NSError(domain: "CallScribeAudio", code: 11) }
-        var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        let status = processes.withUnsafeMutableBytes { AudioObjectGetPropertyData(1, &address, 0, nil, &size, $0.baseAddress!) }
-        guard status == noErr else { throw NSError(domain: "CallScribeAudio", code: Int(status)) }
-        let appRoot = app.bundleURL?.path ?? ""
-        let ids = processes.filter { object in
-            var pid: pid_t = 0
-            var bytes = UInt32(MemoryLayout<pid_t>.size)
-            var pidAddress = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectGetPropertyData(object, &pidAddress, 0, nil, &bytes, &pid) == noErr else { return false }
-            if pid == app.processIdentifier { return true }
+        let ids = audioProcesses().filter { object in
+            let pid = audioProcessID(object)
             // A source-install setup test runs as Python.app. Matching that
             // bundle path would include unrelated Python apps. The generated
             // setup tone belongs only to the requesting parent process.
-            if argumentValue("--app", defaultValue: "") == "CallScribe setup" { return false }
-            var path = [CChar](repeating: 0, count: 4096)
-            let length = proc_pidpath(pid, &path, UInt32(path.count))
-            return length > 0 && !appRoot.isEmpty && String(cString: path).hasPrefix(appRoot + "/")
+            if argumentValue("--app", defaultValue: "") == "CallScribe setup" { return pid == app.processIdentifier }
+            return belongs(pid, to: app)
         }
         guard !ids.isEmpty else { throw NSError(domain: "CallScribeAudio", code: 12) }
         let description = CATapDescription(monoMixdownOfProcesses: ids)
@@ -137,8 +163,8 @@ final class ProcessTapCapture {
         description.muteBehavior = .unmuted
         try checked(AudioHardwareCreateProcessTap(description, &tapID))
         var format = AudioStreamBasicDescription()
-        size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        address.mSelector = kAudioTapPropertyFormat
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         try checked(AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &format))
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceUIDKey: "com.callscribe.audiotap.\(UUID().uuidString)",
@@ -244,6 +270,11 @@ struct AudioTapMain {
     static func main() {
         if CommandLine.arguments.contains("--check") {
             print("CallScribe audio helper OK")
+            return
+        }
+        if CommandLine.arguments.contains("--find-app") {
+            // Diagnostics only: resolve the call app without opening any audio.
+            print(selectedApplication()?.bundleIdentifier ?? "not found")
             return
         }
         signal(SIGPIPE, SIG_IGN)

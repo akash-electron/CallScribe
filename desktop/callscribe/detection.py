@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from .app_catalog import APPS, DEFAULT_APPS, app_for_process
+from .app_catalog import APPS, DEFAULT_APPS, CallApp, app_for_process
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +182,20 @@ def _mac_active_input_apps() -> set[str] | None:
             status = core.AudioObjectGetPropertyData(device, ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(value))
             return value.value if status == 0 else None
 
+        try:
+            responsible = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
+            responsible.argtypes, responsible.restype = [ctypes.c_int], ctypes.c_int
+        except AttributeError:
+            responsible = lambda _pid: 0
+
+        def app_for_pid(pid: int) -> CallApp | None:
+            path = ctypes.create_string_buffer(4096)
+            if pid <= 0 or proc.proc_pidpath(pid, path, len(path)) <= 0:
+                return None
+            parts = path.value.decode("utf-8", "replace").split("/")
+            names = [part[:-4] for part in parts if part.endswith(".app")] + parts[-1:]
+            return next((app for name in names if (app := app_for_process(name, "Darwin"))), None)
+
         address = Address(fourcc("prs#"), fourcc("glob"), 0)
         size = ctypes.c_uint32()
         if core.AudioObjectGetPropertyDataSize(1, ctypes.byref(address), 0, None, ctypes.byref(size)) != 0 or size.value > 65536:
@@ -196,14 +210,11 @@ def _mac_active_input_apps() -> set[str] | None:
             pid = read_uint(process, "ppid")
             if not pid:
                 continue
-            path = ctypes.create_string_buffer(4096)
-            if proc.proc_pidpath(pid, path, len(path)) > 0:
-                parts = path.value.decode("utf-8", "replace").split("/")
-                for name in [part[:-4] for part in parts if part.endswith(".app")] + parts[-1:]:
-                    app = app_for_process(name, "Darwin")
-                    if app:
-                        active.add(app.id)
-                        break
+            # Safari records in a shared WebKit process that belongs to no app
+            # bundle; ask macOS which app that helper works for.
+            app = app_for_pid(pid) or app_for_pid(responsible(pid))
+            if app:
+                active.add(app.id)
         return active
     except (AttributeError, OSError, TypeError):
         return None

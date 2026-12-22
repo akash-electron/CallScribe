@@ -4,19 +4,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import json
+import logging
 import os
 from pathlib import Path
 import subprocess
 import threading
+import time
 from typing import Callable
 
 from .audio import AUDIO_EXTENSIONS, RecordingFiles
 from .config import Config
+from .media import decode_wav, run_tool
 from .notes import audio_duration, split_markdown, write_metadata, read_metadata, write_text_atomic
 from .notifications import notify
 from .privacy import private_copy, private_dir, private_file
 from .summarizer import SummaryGenerator
 from .transcription import Segment, WhisperTranscriber, merge_segments, merge_transcripts, transcriber_for_config
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +76,7 @@ class CallProcessor:
         with private_file(destination):
             pass
         try:
-            subprocess.run(
+            run_tool(
                 [
                     self.ffmpeg,
                     "-y",
@@ -91,7 +97,11 @@ class CallProcessor:
                 stderr=subprocess.PIPE,
             )
         except FileNotFoundError as exc:
-            raise RuntimeError("ffmpeg is required for non-WAV phone recordings") from exc
+            try:
+                with private_file(destination) as output:
+                    decode_wav(source, output, self.config.sample_rate)
+            except ImportError:
+                raise RuntimeError("ffmpeg is required for non-WAV phone recordings") from exc
         return destination
 
     def _markdown(self, summary: str, transcript: str, pending: bool = False) -> str:
@@ -107,13 +117,14 @@ class CallProcessor:
         notify_when_ready: bool = True,
     ) -> ProcessResult:
         app_name = app_name or self.config.app_name
+        created_at = files.created_at or datetime.now()
         self.on_stage("transcribing", app_name)
         segments = self.transcriber.transcribe_channels(files.you, None if files.mic_only else files.them)
         # ``transcribe_channels`` has already attached You/Them labels. Do not
         # pass single_channel=True here or those labels would be flattened to
         # Speaker in the final Markdown.
         transcript = merge_transcripts(segments)
-        path = self._note_path(app_name)
+        path = self._note_path(app_name, created_at)
         # Recordings remain useful for re-transcription, so keep all three
         # channel files beside the Markdown note rather than only in .working.
         retained_files = []
@@ -126,16 +137,16 @@ class CallProcessor:
         duration = audio_duration(files.mixed)
         return self._finish(path, transcript, app_name, note_id, retained_files,
                             duration if duration is not None else max((s.end for s in segments), default=0), notify_when_ready,
-                            warning=files.warning)
+                            created_at, warning=files.warning)
 
     def _finish(
         self, path: Path, transcript: str, app_name: str, note_id: str | None,
         audio_files: list[str], duration: float, notify_when_ready: bool,
-        warning: str | None = None,
+        created_at: datetime, warning: str | None = None,
     ) -> ProcessResult:
         metadata = {
             "note_id": note_id or path.stem, "app_name": app_name,
-            "created_at": datetime.now().isoformat(), "duration": round(duration, 3),
+            "created_at": created_at.isoformat(), "duration": round(duration, 3),
             "audio_files": audio_files, "summary_ready": False,
             "recording_warning": warning,
         }
@@ -161,6 +172,7 @@ class CallProcessor:
         app_name: str | None = None,
         note_id: str | None = None,
         notify_when_ready: bool = True,
+        created_at: datetime | None = None,
     ) -> ProcessResult:
         """Process a single-channel recording, labelling its speaker ``Speaker``."""
 
@@ -168,12 +180,13 @@ class CallProcessor:
         if not source.is_file():
             raise FileNotFoundError(source)
         app_name = app_name or source.stem
+        created_at = created_at or datetime.now()
         self.on_stage("transcribing", app_name)
         work = self.config.working_dir / (note_id or source.stem)
         wav = self._convert_to_wav(source, work.with_suffix(".wav"))
         segments = self.transcriber.transcribe_file(wav, "Speaker")
         transcript = merge_transcripts(segments, single_channel=True)
-        path = self._note_path(app_name)
+        path = self._note_path(app_name, created_at)
         # Keep the source audio next to the note, as requested. Avoid copying a
         # file onto itself when an input already lives in CallNotes.
         retained = path.with_suffix(source.suffix.lower())
@@ -188,7 +201,7 @@ class CallProcessor:
             retained_files.insert(0, playback.name)
         duration = audio_duration(wav)
         return self._finish(path, transcript, app_name, note_id, retained_files,
-                            duration if duration is not None else max((s.end for s in segments), default=0), notify_when_ready)
+                            duration if duration is not None else max((s.end for s in segments), default=0), notify_when_ready, created_at)
 
     def resummarize(self, path: Path) -> ProcessResult:
         """Retry only the summary; preserve the full transcript and audio."""
@@ -224,26 +237,66 @@ class InboxWatcher:
         self.config = config
         self.processor = processor
         self.interval = interval
-        self._seen: set[str] = set()
         self._stop = threading.Event()
+        self._seen: dict[str, str] = {}
+        self._seen_path: Path | None = None
+        self._waiting: dict[str, str] = {}
+        self._failures: dict[str, tuple[int, float]] = {}
+
+    def _load_seen(self) -> None:
+        """Remember processed files across launches, separately for each notes folder."""
+        path = self.config.working_dir / "inbox-seen.json"
+        if path == self._seen_path:
+            return
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            value = {}
+        self._seen = value if isinstance(value, dict) else {}
+        self._seen_path = path
+
+    def _mark_seen(self, key: str, signature: str) -> None:
+        self._seen[key] = signature
+        try:
+            write_text_atomic(self._seen_path, json.dumps(self._seen, ensure_ascii=False) + "\n")
+        except OSError:
+            logger.exception("Could not save the processed inbox files")
 
     def scan_once(self) -> list[ProcessResult]:
+        self._load_seen()
         folders = [self.config.inbox_dir, *self.config.watch_folders]
         results: list[ProcessResult] = []
         for folder in folders:
             if not folder.exists():
                 continue
             for source in sorted(folder.iterdir()):
+                if source.suffix.lower() not in AUDIO_EXTENSIONS or not source.is_file():
+                    continue
                 key = str(source.resolve())
-                if not source.is_file() or source.suffix.lower() not in AUDIO_EXTENSIONS or key in self._seen:
+                try:
+                    stat = source.stat()
+                except OSError:
+                    continue
+                signature = f"{stat.st_mtime_ns}:{stat.st_size}"
+                if self._seen.get(key) == signature:
+                    continue
+                if self._waiting.get(key) != signature:
+                    # New or still being copied: process it once a scan finds it unchanged.
+                    self._waiting[key] = signature
+                    self._failures.pop(key, None)
+                    continue
+                count, retry_at = self._failures.get(key, (0, 0.0))
+                if count and time.monotonic() < retry_at:
                     continue
                 try:
                     result = self.processor.process_file(source)
                 except Exception:
-                    # Keep it unseen so the next scan can retry a file that was
-                    # still being copied or had a transient ffmpeg/model error.
+                    # Retry transient ffmpeg/model errors, less often each time.
+                    self._failures[key] = (count + 1, time.monotonic() + min(3600, 30 * 2 ** min(count, 10)))
                     continue
-                self._seen.add(key)
+                self._waiting.pop(key, None)
+                self._failures.pop(key, None)
+                self._mark_seen(key, signature)
                 results.append(result)
         return results
 

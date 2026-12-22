@@ -6,6 +6,7 @@ import argparse
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -60,10 +61,22 @@ def find_inno_compiler() -> Path:
 
 def windows_app_version() -> str:
     """Get the release tag supplied by Actions, with a local-build fallback."""
-    version = os.environ.get("CALLSCRIBE_APP_VERSION", "0.1.4").strip()
+    version = os.environ.get("CALLSCRIBE_APP_VERSION", "").strip()
     if version.startswith("v") and len(version) > 1 and version[1].isdigit():
         version = version[1:]
-    return version or "0.1.4"
+    return version or source_version()
+
+
+def source_version() -> str:
+    source = (Path(__file__).resolve().parents[1] / "callscribe" / "__init__.py").read_text(encoding="utf-8")
+    return re.search(r'^__version__ = "([^"]+)"$', source, re.M)[1]
+
+
+def check_release_version() -> None:
+    """An app older than its tag would offer users the same update forever."""
+    if os.environ.get("CALLSCRIBE_APP_VERSION", "").strip() and windows_app_version() != source_version():
+        raise SystemExit(f"Release {windows_app_version()} contains version {source_version()}. "
+                         "Update desktop/callscribe/__init__.py and desktop/pyproject.toml, then tag again.")
 
 
 def build_windows_installer(bundle: Path, releases: Path) -> Path:
@@ -103,6 +116,7 @@ def main() -> None:
     system = platform.system()
     if system not in {"Darwin", "Windows"}:
         parser.error("Build on macOS or Windows; PyInstaller does not cross-compile.")
+    check_release_version()
     arch = {"AMD64": "x86_64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
     project = Path(__file__).resolve().parents[1]
     build_root = args.build_root.expanduser().resolve() if args.build_root else project
@@ -118,7 +132,8 @@ def main() -> None:
     icon = project.parent / "assets" / ("CallScribe.icns" if system == "Darwin" else "CallScribe.ico")
     if not icon.is_file():
         raise RuntimeError("Missing branding assets; run scripts/generate_logo_assets.py from the repository root.")
-    env = {**os.environ, "CALLSCRIBE_ICON": str(icon), "CALLSCRIBE_BUILD_ARCH": arch}
+    env = {**os.environ, "CALLSCRIBE_ICON": str(icon), "CALLSCRIBE_BUILD_ARCH": arch,
+           "CALLSCRIBE_BUNDLE_VERSION": source_version()}
     if helper:
         env["CALLSCRIBE_AUDIO_HELPER"] = str(helper)
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",

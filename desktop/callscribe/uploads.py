@@ -15,6 +15,7 @@ from python_multipart import MultipartParser
 from python_multipart.multipart import parse_options_header
 
 from .audio import AUDIO_EXTENSIONS
+from .media import has_audio, run_tool
 from .privacy import private_dir
 
 
@@ -44,13 +45,18 @@ class UploadLimiter:
 
 def probe_audio(path: Path) -> None:
     try:
-        result = subprocess.run(
+        result = run_tool(
             ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-format_whitelist", "wav,mp3,mov,ogg,amr,aac,flac",
              "-show_entries", "stream=codec_type,codec_name", "-of", "json", str(path)],
             capture_output=True, timeout=15, check=False,
         )
     except FileNotFoundError as exc:
-        raise RuntimeError("Install ffmpeg (including ffprobe) to validate audio uploads.") from exc
+        try:
+            if has_audio(path):
+                return
+        except ImportError:
+            raise RuntimeError("Install ffmpeg (including ffprobe) to validate audio uploads.") from exc
+        raise ValueError("The uploaded file does not contain supported audio.") from exc
     except subprocess.TimeoutExpired as exc:
         raise ValueError("Audio validation timed out. Choose a valid audio recording.") from exc
     try:
@@ -148,10 +154,9 @@ def receive_audio(stream: BinaryIO, length: int, content_type: str, directory: P
                 raise ValueError("A complete, non-empty file field is required.")
             output.flush()
             output.close()  # Windows cannot rename/delete an open upload file.
+            temporary = temporary.replace(temporary.with_suffix(suffix))
             probe_audio(temporary)
-            destination = temporary.with_suffix(suffix)
-            temporary.replace(destination)
-            return destination, filename
+            return temporary, filename
         except Exception:
             output.close()
             temporary.unlink(missing_ok=True)

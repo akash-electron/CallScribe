@@ -161,26 +161,41 @@ def mac_capture_modes(version: str | None = None) -> tuple[str, ...]:
             else ("screencapturekit",) if release >= (13, 0) else ())
 
 
-def _resample_pcm(data: bytes, source_rate: int, target_rate: int) -> bytes:
-    if source_rate == target_rate or not data:
-        return data
-    samples = array("h")
-    samples.frombytes(data[:len(data) - len(data) % 2])
-    if sys.byteorder != "little":
-        samples.byteswap()
-    if len(samples) < 2:
-        return data
-    count = max(1, round(len(samples) * target_rate / source_rate))
-    converted = array("h")
-    for index in range(count):
-        position = index * (len(samples) - 1) / max(1, count - 1)
-        left = int(position)
-        right = min(left + 1, len(samples) - 1)
-        fraction = position - left
-        converted.append(round(samples[left] * (1 - fraction) + samples[right] * fraction))
-    if sys.byteorder != "little":
-        converted.byteswap()
-    return converted.tobytes()
+class _Resampler:
+    """Average each output sample over its exact input span, carrying the phase across blocks.
+
+    Rounding every 1024-frame block on its own drifts from the call clock: at
+    48 kHz it lost 0.1%, which the sink filled with 250 ms of silence every
+    few minutes.
+    """
+
+    def __init__(self, source_rate: int, target_rate: int) -> None:
+        self.source_rate, self.target_rate = source_rate, target_rate
+        self._phase = self._total = 0
+
+    def process(self, data: bytes) -> bytes:
+        source, target = self.source_rate, self.target_rate
+        if source == target or not data:
+            return data
+        samples = array("h")
+        samples.frombytes(data[:len(data) - len(data) % 2])
+        if sys.byteorder != "little":
+            samples.byteswap()
+        converted = array("h")
+        phase, total = self._phase, self._total
+        for value in samples:
+            left = target
+            while phase + left >= source:
+                width = source - phase
+                converted.append((total + value * width) // source)
+                left -= width
+                phase = total = 0
+            phase += left
+            total += value * left
+        self._phase, self._total = phase, total
+        if sys.byteorder != "little":
+            converted.byteswap()
+        return converted.tobytes()
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +205,7 @@ class RecordingFiles:
     mixed: Path
     mic_only: bool = False
     warning: str | None = None
+    created_at: datetime | None = None
 
 
 class _WavSink:
@@ -288,6 +304,7 @@ class _SoundDeviceCapture:
         self._stop_event = threading.Event()
         self._monitor: threading.Thread | None = None
         self._opened_rate = sample_rate
+        self._resampler = _Resampler(sample_rate, sample_rate)
         self._last_signal = time.monotonic()
         self.reopen_count = 0
         self.last_reopen_at: float | None = None
@@ -333,7 +350,7 @@ class _SoundDeviceCapture:
         return device, rate, (device, info.get("name"), rate, info.get("max_input_channels"), live.get("id"))
 
     def _callback(self, indata: Any, _frames: int, _time: Any, _status: Any) -> None:
-        data = _resample_pcm(bytes(indata), self._opened_rate, self.sample_rate)
+        data = self._resampler.process(bytes(indata))
         if _level(data) >= 0.001:
             self._last_signal = time.monotonic()
             self._ever_signal = True
@@ -347,6 +364,7 @@ class _SoundDeviceCapture:
         info = sd.query_devices(device, "input")
         self._bluetooth = is_bluetooth_device(info) or _mac_native_inputs().get(str(info.get("name")), {}).get("transport") == "bluetooth"
         self._opened_rate = native_rate
+        self._resampler = _Resampler(native_rate, self.sample_rate)
         self._opened_device = device
         self.stream = sd.RawInputStream(
             samplerate=native_rate,
@@ -712,6 +730,7 @@ class _WindowsCapture:
         from .windows_audio import WasapiStream, call_process_id
 
         stream = None
+        resampler = _Resampler(16000, self.sample_rate)
         initialized = False
         pid = None if self.microphone else call_process_id(self.app_name)
         next_check = last_data = time.monotonic()
@@ -746,7 +765,7 @@ class _WindowsCapture:
                     if data:
                         if _level(data) >= 0.001:
                             last_data = now
-                        data = _resample_pcm(data, 16000, self.sample_rate)
+                        data = resampler.process(data)
                         self.sink.write(data)
                         if self.on_audio:
                             self.on_audio(data)
@@ -836,7 +855,8 @@ class AudioRecorder:
     def start(self, app_name: str | None = None) -> RecordingFiles:
         if self._running:
             raise RuntimeError("recording is already running")
-        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
+        created_at = datetime.now()
+        stamp = created_at.strftime("%Y-%m-%d_%H-%M-%S_%f")
         app_name = app_name or self.app_name
         safe_name = "".join(char if char.isalnum() or char in "-_" else "_" for char in app_name).strip("_") or "Call"
         private_dir(self.output_dir)
@@ -844,6 +864,7 @@ class AudioRecorder:
             self.output_dir / f"{stamp}_{safe_name}_you.wav",
             self.output_dir / f"{stamp}_{safe_name}_them.wav",
             self.output_dir / f"{stamp}_{safe_name}_mixed.wav",
+            created_at=created_at,
         )
         started_at = self.clock()
         you_sink = _WavSink(files.you, self.sample_rate, started_at=started_at, clock=self.clock)

@@ -15,7 +15,7 @@ class FakeProcessor:
     def __init__(self, notes_dir: Path):
         self.notes_dir = notes_dir
 
-    def process_file(self, source, *, app_name=None, note_id=None, notify_when_ready=False):
+    def process_file(self, source, *, app_name=None, note_id=None, notify_when_ready=False, created_at=None):
         path = self.notes_dir / f"{note_id}.md"
         path.write_text("# Call notes\n\nReady", encoding="utf-8")
         return ProcessResult(note_id, path, "[00:00] Speaker: hello", True)

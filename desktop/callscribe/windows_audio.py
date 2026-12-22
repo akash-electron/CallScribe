@@ -271,9 +271,16 @@ def call_process_id(app_name: str) -> int | None:
         more = kernel.Process32FirstW(snapshot, ct.byref(entry))
         while more:
             if entry.exe.casefold() in {name.casefold() for name in app.windows}:
-                candidates.append((entry.pid, entry.parent))
+                candidates.append((entry.pid, entry.parent, entry.exe.casefold()))
             more = kernel.Process32NextW(snapshot, ct.byref(entry))
     finally:
         kernel.CloseHandle(snapshot)
-    pids = {pid for pid, _ in candidates}
-    return next((pid for pid, parent in candidates if parent not in pids), None)
+    return _call_root(candidates)
+
+
+def _call_root(candidates: list[tuple[int, int, str]]) -> int | None:
+    pids = {pid for pid, _, _ in candidates}
+    roots = [(pid, exe) for pid, parent, exe in candidates if parent not in pids]
+    # With Chrome and Edge both open, guessing could record the wrong browser's
+    # silence. None makes the caller record the speaker output instead.
+    return roots[0][0] if len({exe for _, exe in roots}) == 1 else None

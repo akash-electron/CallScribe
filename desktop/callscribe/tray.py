@@ -18,7 +18,7 @@ from .config import Config
 from .detection import AutoDetector, auto_call_active, detected_app_id
 from .app_catalog import app_label
 from .callers import read_caller
-from .notifications import notify
+from .notifications import notify, use_tray
 from .logging_setup import configure_logging, shutdown_logging
 from .processing import CallProcessor, InboxWatcher
 from .server import make_server
@@ -33,6 +33,19 @@ def reveal_file(path: Path) -> None:
         subprocess.run(["explorer", "/select,", str(path)], check=False)
     else:
         subprocess.run(["xdg-open", str(path.parent)], check=True)
+
+
+def show_on_dock_click(app: Any) -> None:
+    """Closing the window only hides it; pywebview does not handle the Dock's reopen event."""
+    import objc
+    from webview.platforms.cocoa import BrowserView
+
+    def reopen(_delegate: Any, _application: Any, _visible: bool) -> bool:
+        app.open_window()
+        return True
+
+    objc.classAddMethods(BrowserView.AppDelegate, [objc.selector(
+        reopen, selector=b"applicationShouldHandleReopen:hasVisibleWindows:", signature=b"Z@:@Z")])
 
 
 class TrayApp:
@@ -72,6 +85,7 @@ class TrayApp:
     def start_services(self, *, watch: bool = True, auto_detect: bool = True) -> None:
         if self.http_thread:
             return
+        self.http_server.resume_pending()
         self.http_server.start_lan()
         self.http_thread = threading.Thread(target=self.http_server.serve_forever, name="callscribe-http", daemon=True)
         self.http_thread.start()
@@ -383,6 +397,10 @@ class TrayApp:
                 pystray.MenuItem("Quit", lambda icon, item: self.quit()),
             ),
         )
+        if platform.system() == "Windows":
+            use_tray(self._icon.notify)
+        elif mac:
+            show_on_dock_click(self)
         return self._icon
 
     def _manual_start(self) -> None:

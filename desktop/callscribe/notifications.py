@@ -5,6 +5,15 @@ from __future__ import annotations
 import platform
 import json
 import subprocess
+from typing import Callable
+
+# Set by the Windows tray icon; stock Windows has no notification command.
+_tray_notify: Callable[[str, str], None] | None = None
+
+
+def use_tray(callback: Callable[[str, str], None] | None) -> None:
+    global _tray_notify
+    _tray_notify = callback
 
 
 def notify(title: str, message: str) -> None:
@@ -23,12 +32,8 @@ def notify(title: str, message: str) -> None:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-        elif system == "Windows":
-            # BurntToast is not assumed; this is a harmless fallback on a stock install.
-            script = (
-                "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, "
-                "ContentType = WindowsRuntime] > $null"
-            )
-            subprocess.run(["powershell", "-NoProfile", "-Command", script], check=False)
-    except (OSError, subprocess.SubprocessError):
+        elif system == "Windows" and _tray_notify:
+            # Shell_NotifyIcon rejects longer text.
+            _tray_notify(message[:255], title[:63])
+    except Exception:
         pass

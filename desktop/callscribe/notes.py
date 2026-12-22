@@ -25,7 +25,7 @@ NOTE_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2})(?:-\d{2})?_(.+)$")
 def write_text_atomic(path: Path, text: str) -> None:
     temporary: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as fh:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as fh:
             temporary = Path(fh.name)
             fh.write(text)
         temporary.replace(path)

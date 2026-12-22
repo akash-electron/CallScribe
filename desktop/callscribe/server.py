@@ -11,6 +11,7 @@ from importlib.resources import files
 import ipaddress
 import json
 import logging
+import os
 from pathlib import Path
 import secrets
 from socketserver import TCPServer
@@ -25,6 +26,7 @@ from .audio import RecordingFiles
 from .config import Config, SettingsValidationError
 from . import diagnostics
 from .notes import NotesRepository
+from .pending import PendingCalls
 from .processing import CallProcessor, ProcessResult
 from .privacy import retain_audio
 from .rules import RecordingRules
@@ -85,7 +87,8 @@ class JobStore:
 
 class CallScribeHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows this option lets two processes share the port, unlike on Unix.
+    allow_reuse_address = os.name != "nt"
     block_on_close = False
 
     def __init__(self, server_address: tuple[str, int], config: Config,
@@ -111,6 +114,8 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self.controller = controller
         self.notes = NotesRepository(config)
         self.jobs = JobStore()
+        self.pending = PendingCalls(config)
+        self._closing = False
         self._processing_lock = threading.Lock()
         self.mutation_lock = threading.RLock()
         self._active_job: str | None = None
@@ -149,6 +154,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         super().shutdown()
 
     def server_close(self) -> None:
+        self._closing = True
         if self.service is self:
             self.updates.stop()
         self.setup_wizard.close()
@@ -162,6 +168,8 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
         self._last_retention = time.monotonic()
         with self.mutation_lock:
             protected = [job.path for job in self.jobs.all() if job.status == "processing"]
+            protected.extend(Path(str(entry[key])) for entry in self.pending.all().values()
+                             for key in ("you", "them", "mixed") if key in entry)
             recorder = getattr(self.controller, "recorder", None)
             if recorder and recorder.is_recording and recorder.files:
                 protected.extend((recorder.files.you, recorder.files.them, recorder.files.mixed))
@@ -197,8 +205,11 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
             try:
                 result = process()
                 self.jobs.update(job.id, status="ready", result=result)
+                self.pending.remove(job.id)
                 return result
             except Exception as exc:
+                if not self._closing:  # Quitting can break a call midway; resume it at the next launch.
+                    self.pending.remove(job.id)
                 logger.exception("Call processing failed")
                 self.jobs.update(job.id, status="error", error=friendly_error(exc, "processing"))
                 return None
@@ -207,13 +218,18 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
                 self.updates.refresh_menu()
 
     def submit_file(self, path: Path, *, app_name: str = "Phone", note_id: str | None = None,
-                    background: bool = True) -> UploadJob:
+                    background: bool = True, created_at: datetime | None = None, resume: bool = False) -> UploadJob:
         with self.mutation_lock:
             self.require_not_installing()
-            job = UploadJob(note_id or uuid.uuid4().hex, path, app_name=app_name)
+            created_at = created_at or datetime.now()
+            job = UploadJob(note_id or uuid.uuid4().hex, path, app_name=app_name, created_at=created_at.isoformat())
             self.jobs.add(job)
+            if background:  # The watcher finds its own unfinished files again.
+                self.pending.add(job.id, {"path": str(path), "app_name": app_name, "created_at": job.created_at})
             self.updates.refresh_menu()
-        process = lambda: self.processor.process_file(path, app_name=app_name, note_id=job.id, notify_when_ready=False)
+        process = lambda: self.processor.process_file(path, app_name=app_name, note_id=job.id, notify_when_ready=False, created_at=created_at)
+        if resume:
+            process = self._resuming(job.id, process)
         if background:
             threading.Thread(target=self._execute, args=(job, process), name=f"callscribe-process-{job.id}", daemon=True).start()
         else:
@@ -222,18 +238,60 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
 
     def process_file(self, source: Path) -> ProcessResult:
         """The watcher uses the same tracked processing queue as the window."""
-        job = self.submit_file(source, app_name=source.stem, background=False)
+        stat = source.stat()
+        # Retries of the same file update one call instead of adding a failed call each time.
+        note_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{source.resolve()}:{stat.st_mtime_ns}:{stat.st_size}").hex
+        job = self.submit_file(source, app_name=source.stem, note_id=note_id, background=False,
+                               created_at=datetime.fromtimestamp(stat.st_mtime), resume=True)
         if job.result is None:
             raise RuntimeError(job.error or "Processing failed.")
         return job.result
 
-    def submit_recording(self, recording: RecordingFiles, app_name: str) -> UploadJob:
+    def _resuming(self, note_id: str, process: Callable[[], ProcessResult]) -> Callable[[], ProcessResult]:
+        """A call interrupted while summarizing already has its transcript; do not write a second note."""
+        def run() -> ProcessResult:
+            try:
+                path = self.notes.find(note_id)
+            except FileNotFoundError:
+                return process()
+            return self.processor.resummarize(path)
+        return run
+
+    def resume_pending(self) -> None:
+        """Continue calls that were still processing when CallScribe last closed."""
+        for note_id, entry in self.pending.all().items():
+            try:
+                app_name, created_at = str(entry["app_name"]), datetime.fromisoformat(entry["created_at"])
+                if "you" in entry:
+                    recording = RecordingFiles(Path(entry["you"]), Path(entry["them"]), Path(entry["mixed"]),
+                                               bool(entry.get("mic_only")), entry.get("warning"), created_at)
+                    available = recording.you.is_file()
+                else:
+                    recording, path = None, Path(entry["path"])
+                    available = path.is_file()
+            except (KeyError, TypeError, ValueError):
+                available = False
+            if not available:
+                self.pending.remove(note_id)
+            elif recording:
+                self.submit_recording(recording, app_name, note_id=note_id, resume=True)
+            else:
+                self.submit_file(path, app_name=app_name, note_id=note_id, created_at=created_at, resume=True)
+
+    def submit_recording(self, recording: RecordingFiles, app_name: str, *, note_id: str | None = None,
+                         resume: bool = False) -> UploadJob:
         with self.mutation_lock:
             self.require_not_installing()
-            job = UploadJob(uuid.uuid4().hex, recording.mixed, app_name=app_name)
+            created_at = recording.created_at or datetime.now()
+            job = UploadJob(note_id or uuid.uuid4().hex, recording.mixed, app_name=app_name, created_at=created_at.isoformat())
             self.jobs.add(job)
+            self.pending.add(job.id, {"you": str(recording.you), "them": str(recording.them), "mixed": str(recording.mixed),
+                                      "mic_only": recording.mic_only, "warning": recording.warning,
+                                      "app_name": app_name, "created_at": job.created_at})
             self.updates.refresh_menu()
         process = lambda: self.processor.process_channels(recording, app_name=app_name, note_id=job.id)
+        if resume:
+            process = self._resuming(job.id, process)
         threading.Thread(target=self._execute, args=(job, process), name="callscribe-process-recording", daemon=True).start()
         return job
 
@@ -812,8 +870,17 @@ class CallScribeRequestHandler(BaseHTTPRequestHandler):
             self.app.config.working_dir / "uploads", self.app.config.upload_max_mb * 1024 * 1024)
         with self.app.mutation_lock:
             note_id = uuid.uuid4().hex
-            self.app.submit_file(destination, app_name=Path(filename).stem if desktop else "Phone", note_id=note_id)
+            self.app.submit_file(destination, app_name=Path(filename).stem if desktop else "Phone", note_id=note_id,
+                                 created_at=self._call_time())
         self._json(200, {"id": note_id})
+
+    def _call_time(self) -> datetime | None:
+        """When the phone recorded the call (Unix ms); older apps do not send it."""
+        try:
+            value = int(self.headers.get("X-CallScribe-Created-At", "")) / 1000
+            return datetime.fromtimestamp(value) if 0 < value <= time.time() + 86400 else None
+        except (ValueError, OverflowError, OSError):
+            return None
 
     def _upload_preflight(self) -> bool:
         try:
@@ -863,6 +930,7 @@ def make_server(config: Config | None = None, processor: CallProcessor | None = 
 
 def serve(config: Config | None = None, processor: CallProcessor | None = None) -> None:
     server = make_server(config, processor)
+    server.resume_pending()
     server.start_lan()
     try:
         server.serve_forever()

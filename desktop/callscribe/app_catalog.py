@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import re
+import unicodedata
 
 
 @dataclass(frozen=True)
@@ -14,7 +15,7 @@ class CallApp:
 
 
 APPS = (
-    CallApp("whatsapp", "WhatsApp Desktop", ("WhatsApp",), ("WhatsApp.exe",), ("5319275A.WhatsAppDesktop_", "5319275A.WhatsApp_")),
+    CallApp("whatsapp", "WhatsApp Desktop", ("WhatsApp",), ("WhatsApp.exe", "WhatsApp.Root.exe"), ("5319275A.WhatsAppDesktop_", "5319275A.WhatsApp_")),
     CallApp("meet", "Google Meet", ("Google Chrome", "Microsoft Edge", "Safari", "Arc", "Firefox"),
             ("chrome.exe", "msedge.exe", "safari.exe", "arc.exe", "firefox.exe")),
     CallApp("zoom", "Zoom", ("zoom.us", "Zoom", "CptHost"), ("Zoom.exe", "CptHost.exe")),
@@ -31,7 +32,9 @@ DEFAULT_APPS = tuple(app.id for app in APPS if app.id != "other")
 
 
 def app_for_process(process: str, system: str) -> CallApp | None:
-    basename = re.split(r"[\\/#]", process)[-1].casefold()
+    # WhatsApp for Mac calls itself "\u200eWhatsApp", with an invisible direction mark.
+    visible = "".join(char for char in process if unicodedata.category(char) != "Cf")
+    basename = re.split(r"[\\/#]", visible)[-1].casefold()
     for app in APPS:
         aliases = app.mac if system == "Darwin" else app.windows
         if basename in {name.casefold() for name in aliases}:

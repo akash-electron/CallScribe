@@ -60,8 +60,8 @@ if sys.platform == "darwin":
         bundle_identifier="com.callscribe.desktop",
         info_plist={
             "CFBundleDisplayName": "CallScribe",
-            "CFBundleShortVersionString": "0.1.4",
-            "CFBundleVersion": "0.1.4",
+            "CFBundleShortVersionString": os.environ.get("CALLSCRIBE_BUNDLE_VERSION", "0.0.0"),
+            "CFBundleVersion": os.environ.get("CALLSCRIBE_BUNDLE_VERSION", "0.0.0"),
             "NSHighResolutionCapable": True,
              "NSMicrophoneUsageDescription": "CallScribe records your side of calls after you choose to record.",
              "NSAudioCaptureUsageDescription": "CallScribe captures the selected calling app audio after you choose to record.",

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
+from .single_instance import SingleInstance
 from .tray import TrayApp
 
 
@@ -18,6 +19,12 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
             import webview
         except ImportError as exc:
             raise RuntimeError("Install window dependencies with: pip install 'callscribe[ui]'") from exc
+    instance = None
+    if not headless and not check:
+        config = application.config if application else config or Config.load()
+        instance = SingleInstance(config.config_path)
+        if not instance.acquire():
+            return
     app = application or TrayApp(config)
     try:
         if not headless:
@@ -40,6 +47,8 @@ def run_app(config: Config | None = None, *, show: bool = True, headless: bool =
             return False
 
         app.window.events.closing += on_closing
+        if instance:
+            instance.listen(app.open_window)
         # Cocoa and WinForms both need the main thread. pystray's detached
         # integration shares that native event loop with pywebview.
         app._icon.run_detached()

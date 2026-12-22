@@ -15,6 +15,7 @@ from typing import Any, Iterable, Iterator
 
 from .model_downloads import DownloadProgress, whisper_model_path
 from .cloud import OpenAICompatibleClient
+from .privacy import private_file
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +312,8 @@ class WhisperTranscriber:
 
 
 class OpenAICompatibleTranscriber:
+    PART_SECONDS = 300
+
     def __init__(self, base_url: str, model: str = "whisper-1", language: str | None = None, client: Any = None) -> None:
         self.client = client or OpenAICompatibleClient(base_url, model)
         self.language = "hi" if language == "hinglish" else language
@@ -320,8 +323,34 @@ class OpenAICompatibleTranscriber:
         level = wav_level(path)
         if level is not None and level.silent:
             return []
-        text = self.client.transcribe(path, self.language)
-        return [Segment(0, 0, text, channel)] if text.strip() else []
+        output = []
+        with tempfile.TemporaryDirectory(prefix="callscribe-cloud-") as directory:
+            for start, end, part in self._parts(Path(path), Path(directory)):
+                level = wav_level(part)
+                text = "" if level is not None and level.silent else self.client.transcribe(part, self.language)
+                if text.strip():
+                    output.append(Segment(start, end, text, channel))
+        return output
+
+    def _parts(self, path: Path, directory: Path) -> Iterator[tuple[float, float, Path]]:
+        """Providers commonly reject files over 25 MB, about 13 minutes of our WAV."""
+        try:
+            source = wave.open(str(path), "rb")
+        except (EOFError, wave.Error):
+            yield 0, 0, path
+            return
+        with source:
+            rate, position = source.getframerate(), 0
+            if source.getnframes() <= rate * self.PART_SECONDS:
+                yield 0, 0, path
+                return
+            part = directory / "part.wav"
+            while data := source.readframes(rate * self.PART_SECONDS):
+                with private_file(part) as raw, wave.open(raw, "wb") as output:
+                    output.setparams(source.getparams())
+                    output.writeframes(data)
+                start, position = position, position + len(data) // (source.getsampwidth() * source.getnchannels())
+                yield start / rate, position / rate, part
 
     def transcribe_channels(self, you_path: str | Path | None, them_path: str | Path | None) -> list[Segment]:
         you = self.transcribe_file(you_path, "You") if you_path else []
