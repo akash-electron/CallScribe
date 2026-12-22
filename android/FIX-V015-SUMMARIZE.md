@@ -56,7 +56,7 @@ recordings can be **deleted**; Settings decide **whose calls are summarized auto
   - [Small q5_1](https://huggingface.co/ggerganov/whisper.cpp/raw/main/ggml-small-q5_1.bin) (better accuracy, 190,085,487 bytes) `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb`
 - [x] Stream AndroidAudioDecoder output or the READY enhanced WAV through 16 kHz mono conversion and 30-second windows.
 - [x] Auto / Hindi / English (Hinglish → auto), cancellable inference, worker progress and English/Hindi settings.
-- [x] Save local transcripts for Offline and Desktop, or send transcript text to configured Cloud. The existing explicit Send for summary action still shares the recording with the paired desktop.
+- [x] Save local transcripts for Offline, or send transcript text to configured Cloud. Desktop sends the recording to the paired desktop, automatically or with Send for summary.
 - [x] ModelStore, fake native transcription and SummaryWorker regression tests.
 
 ## Part 3: on-device summary (llama.cpp)

@@ -5,11 +5,13 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -24,6 +26,7 @@ import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.SummaryEngine
 import com.callscribe.app.data.SummaryState
 import com.callscribe.app.recording.RecordingService
+import com.callscribe.app.upload.RecordingProcessing
 import com.callscribe.app.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +57,8 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val settings = AppSettings(applicationContext)
         val store = RecordingStore(applicationContext)
         val recording = store.all().find { it.id == id } ?: return@withContext Result.failure()
+        // Enqueue resets this to QUEUED; still failed means the last run hit Android's background time limit.
+        if (recording.summaryState == SummaryState.FAILED) return@withContext Result.failure()
         val engine = recording.summaryEngine ?: return@withContext Result.failure()
         val cloud = settings.cloud
         val job = currentCoroutineContext()
@@ -69,12 +74,19 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 if (network.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) throw Deferred()
             }
         }
+        var foreground = true
         try {
             if (inputData.getBoolean("auto", false) && !settings.shouldSummarize(recording)) {
                 store.update(id) { it.copy(summaryState = SummaryState.NONE) }
                 return@withContext Result.success()
             }
             checkAllowed()
+            if (engine == SummaryEngine.DESKTOP) {
+                check(!recording.audioDeleted)
+                settings.pairing()
+                RecordingProcessing.enqueue(applicationContext, recording).result.get()
+                return@withContext Result.success()
+            }
             val language = speechLanguage(settings.speechLanguage)
             val transcript = recording.transcript?.takeIf { it.isNotBlank() } ?: run {
                 if (recording.enhancementStatus == EnhancementStatus.PENDING && runAttemptCount < 3) throw Deferred()
@@ -84,12 +96,12 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 val transcriber = create(model.file, current, ::checkAllowed)
                 fun notification(progress: Int) = applicationContext.speechNotification(7300 + (id.hashCode() and 0xffff),
                     applicationContext.getString(R.string.sum_start), applicationContext.getString(R.string.sum_progress, progress), progress)
-                setForeground(notification(0))
+                foreground = tryForeground(notification(0))
                 val file = export(current)
                 try {
                     transcriber.transcribe(file, language) { progress ->
                         checkAllowed()
-                        setForegroundAsync(notification(progress))
+                        if (foreground) setForegroundAsync(notification(progress))
                         store.update(id) { it.copy(summaryProgress = progress.coerceIn(0, 100)) }
                     }
                 } finally { file.delete() }
@@ -105,7 +117,12 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             store.update(id) { it.copy(summaryState = SummaryState.DONE, summaryProgress = 100,
                 title = result.title, summary = result.summary, actionChecks = emptyMap()) }
             Result.success()
-        } catch (cancelled: CancellationException) { throw cancelled }
+        } catch (cancelled: CancellationException) {
+            // Restarting a long call from zero every ten minutes would never finish. Retry with the app open instead.
+            if (!foreground && Build.VERSION.SDK_INT >= 31 && stopReason == WorkInfo.STOP_REASON_TIMEOUT)
+                store.update(id) { it.copy(summaryState = SummaryState.FAILED) }
+            throw cancelled
+        }
         catch (_: Deferred) {
             store.update(id) { it.copy(summaryState = SummaryState.QUEUED) }
             Result.retry()

@@ -363,7 +363,7 @@
     <string name="expanded">खुला हुआ</string>
     <string name="collapsed">बंद</string>
     <string name="hide_background_help">बैकग्राउंड निर्देश छिपाएँ</string>
-    <string name="privacy_storage_help">ऑडियो, नोट्स और सेटिंग इस फ़ोन पर एन्क्रिप्टेड हैं। केवल आपकी भेजी रिकॉर्डिंग पेयर किए डेस्कटॉप तक जाती है।</string>
+    <string name="privacy_storage_help">ऑडियो, नोट्स और सेटिंग्स इस फ़ोन पर एन्क्रिप्टेड हैं। जोड़े गए डेस्कटॉप को रिकॉर्डिंग तभी मिलती है जब आप उसे भेजें या डेस्कटॉप सारांश चालू करें। क्लाउड सारांश में सिर्फ़ ट्रांसक्रिप्ट आपके प्रदाता को भेजी जाती है।</string>
     <string name="app_version">वर्ज़न %1$s</string>
     <string name="licences">ओपन-सोर्स लाइसेंस</string>
     <string name="licences_body">CallScribe में AndroidX / Compose, Kotlin, kotlinx.coroutines, WorkManager, Jetpack Security, Google Tink, libphonenumber, ZXing, Shizuku और Conscrypt Apache License 2.0 के तहत हैं। ऐप का ADB प्रोटोकॉल AOSP/BoringSSL (Apache 2.0) पर आधारित है; EdDSA-Java CC0 के तहत है। Material Symbols © Google, Apache 2.0 के तहत हैं। सिस्टम फ़ॉन्ट Android देता है। पूरी कानूनी जानकारी नीचे है।</string>

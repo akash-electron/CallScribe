@@ -26,7 +26,7 @@ object RecordingProcessing {
         val upload = OneTimeWorkRequestBuilder<UploadWorker>().setConstraints(UploadWorker.constraints())
             .setInputData(Data.Builder().putString(UploadWorker.KEY_RECORDING_ID, recording.id).build())
             .addTag("callscribe-upload-${recording.id}").build()
-        val poll = OneTimeWorkRequestBuilder<NotePollWorker>()
+        val poll = OneTimeWorkRequestBuilder<NotePollWorker>().setConstraints(UploadWorker.constraints())
             .setInputData(Data.Builder().putString(NotePollWorker.KEY_RECORDING_ID, recording.id).build())
             .addTag("callscribe-note-${recording.id}").build()
         val manager = WorkManager.getInstance(context)

@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.NetworkType
 import androidx.work.WorkerParameters
 import com.callscribe.app.core.ApiUrlBuilder
+import com.callscribe.app.data.EnhancementStatus
 import com.callscribe.app.data.RecordingStatus
 import com.callscribe.app.data.RecordingStore
 import com.callscribe.app.data.SummaryEngine
@@ -30,7 +31,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         runCatching {
             val boundary = "CallScribe-${System.currentTimeMillis()}"
-            val plain = store.exportAudio(recording)
+            val plain = store.exportAudio(recording, original = recording.enhancementStatus == EnhancementStatus.FAILED)
             try {
                 val connection = PinnedDesktopClient.open(ApiUrlBuilder.upload(pairing.address), pairing)
                 try {
@@ -41,6 +42,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     val ending = "\r\n--$boundary--\r\n"
                     connection.setFixedLengthStreamingMode(partHeader.toByteArray(Charsets.UTF_8).size.toLong() + plain.length() + ending.toByteArray(Charsets.UTF_8).size)
                     connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    connection.setRequestProperty("X-CallScribe-Created-At", recording.createdAt.toString())
                     DataOutputStream(connection.outputStream).use { output ->
                         output.write(partHeader.toByteArray(Charsets.UTF_8))
                         plain.inputStream().use { it.copyTo(output) }

@@ -31,7 +31,8 @@ class EnhanceWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 RecordingStore(applicationContext).update(id) { it.copy(enhancementStatus = EnhancementStatus.FAILED) }
-                if (runAttemptCount < 2) Result.retry() else Result.failure()
+                // Enhancement is optional: a failure must not cancel the desktop upload chained after it.
+                if (runAttemptCount < 2) Result.retry() else Result.success()
             }
         }
     }

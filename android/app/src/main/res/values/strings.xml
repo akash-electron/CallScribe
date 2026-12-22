@@ -363,7 +363,7 @@
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
     <string name="hide_background_help">Hide background guidance</string>
-    <string name="privacy_storage_help">Audio, notes and settings are encrypted on this phone. Only recordings you send are shared with your paired desktop.</string>
+    <string name="privacy_storage_help">Audio, notes and settings are encrypted on this phone. Your paired desktop gets a recording only when you send it or turn on Desktop summaries. With Cloud summaries, only the transcript is sent to your provider.</string>
     <string name="app_version">Version %1$s</string>
     <string name="licences">Open-source licences</string>
     <string name="licences_body">CallScribe uses AndroidX / Compose, Kotlin, kotlinx.coroutines, WorkManager, Jetpack Security, Google Tink, libphonenumber, ZXing, Shizuku and Conscrypt under Apache License 2.0. Built-in ADB protocol references are AOSP/BoringSSL (Apache 2.0); EdDSA-Java is CC0. Material Symbols are © Google, Apache 2.0. Android supplies system fonts. Full notices follow.</string>

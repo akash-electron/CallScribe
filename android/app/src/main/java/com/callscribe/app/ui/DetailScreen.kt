@@ -87,6 +87,7 @@ fun DetailScreen(recording: Recording?, onBack: () -> Unit, onShare: (Recording)
         .collectAsState(initial = emptyList())
     val installed = remember(model, work) { ModelStore(context, model).installed }
     val help = when {
+        engine == SummaryEngine.DESKTOP -> R.string.pair_before_send.takeIf { runCatching { settings.pairing() }.isFailure }
         !installed && recording?.transcript.isNullOrBlank() -> R.string.sum_missing
         engine == SummaryEngine.CLOUD && !settings.cloud.ready -> R.string.sum_setup
         else -> null

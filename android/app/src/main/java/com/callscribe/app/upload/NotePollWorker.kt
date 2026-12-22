@@ -10,6 +10,7 @@ import com.callscribe.app.data.SummaryState
 import com.callscribe.app.data.SummaryEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.HttpURLConnection
 import org.json.JSONObject
 
@@ -36,7 +37,7 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }.fold(
             onSuccess = { result ->
                 when (result) {
-                    PollResult.NotReady -> if (runAttemptCount < 30) Result.retry() else failed(recordingId)
+                    PollResult.NotReady -> if (runAttemptCount < MAX_POLLS) Result.retry() else failed(recordingId)
                     is PollResult.Ready -> {
                         val json = runCatching { JSONObject(result.body) }.getOrDefault(JSONObject())
                         val markdown = result.body.takeUnless { it.trimStart().startsWith("{") }
@@ -51,7 +52,7 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }
             },
-            onFailure = { if (runAttemptCount < 3) Result.retry() else failed(recordingId) }
+            onFailure = { if (retryPoll(it, runAttemptCount)) Result.retry() else failed(recordingId) }
         )
     }
 
@@ -67,5 +68,9 @@ class NotePollWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         const val KEY_RECORDING_ID = "recordingId"
+        private const val MAX_POLLS = 30
+
+        /** Waiting for a long call uses up attempts, so an unreachable desktop gets the same limit as an unfinished note. */
+        internal fun retryPoll(failure: Throwable, attempts: Int) = attempts < if (failure is IOException) MAX_POLLS else 3
     }
 }

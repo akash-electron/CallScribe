@@ -32,6 +32,12 @@ internal fun Context.speechNotification(id: Int, title: String, text: String, pe
         else ForegroundInfo(id, notification)
 }
 
+/** Android 12+ may refuse a foreground notification from the background; the work itself can still run. */
+internal suspend fun CoroutineWorker.tryForeground(info: ForegroundInfo): Boolean =
+    try { setForeground(info); true }
+    catch (cancelled: CancellationException) { throw cancelled }
+    catch (_: IllegalStateException) { false }
+
 class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private class WaitingForWifi : IOException()
 
@@ -58,7 +64,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
                 if (percent != last) {
                     checkNetwork()
                     last = percent
-                    setForeground(context.speechNotification(7200 + model.ordinal, context.getString(R.string.sum_speech),
+                    tryForeground(context.speechNotification(7200 + model.ordinal, context.getString(R.string.sum_speech),
                         context.getString(R.string.speech_downloading, percent), percent))
                     setProgress(workDataOf("percent" to percent))
                 }
