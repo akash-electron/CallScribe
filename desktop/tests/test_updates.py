@@ -334,13 +334,13 @@ def test_installer_reservation_blocks_new_recording_and_processing(server):
 
 
 @pytest.mark.parametrize("system", ["Windows", "Darwin"])
-def test_native_handoff_visible_installer_or_finder_then_quit(tmp_path, monkeypatch, system):
+def test_handoff_without_an_installed_app_opens_wizard_or_finder_then_quits(tmp_path, monkeypatch, system):
     events = []
     application = TrayApp.__new__(TrayApp)
     application.quit = lambda: events.append(("quit",))
     application.http_server = SimpleNamespace(updates=SimpleNamespace(installing=True))
     monkeypatch.setattr("callscribe.tray.platform.system", lambda: system)
-    monkeypatch.setattr("callscribe.tray.subprocess.Popen", lambda command, **kwargs: events.append(("spawn", command, kwargs)))
+    monkeypatch.setattr("callscribe.self_update.subprocess.Popen", lambda command, **kwargs: events.append(("spawn", command, kwargs)))
     volume = str(tmp_path / "mounted-update")
     def run(command, **kwargs):
         assert kwargs["check"] and kwargs["timeout"] > 0

@@ -52,6 +52,7 @@ def test_macos_tray_menu_updates_are_dispatched_to_the_main_loop(tmp_path, monke
     monkeypatch.setitem(sys.modules, "pystray", SimpleNamespace(Icon=Icon, Menu=lambda *items: items, MenuItem=lambda *args, **kwargs: None))
     monkeypatch.setitem(sys.modules, "PyObjCTools", SimpleNamespace(AppHelper=SimpleNamespace(callAfter=scheduled.append)))
     monkeypatch.setattr("callscribe.tray.platform.system", lambda: "Darwin")
+    monkeypatch.setattr("callscribe.tray.show_on_dock_click", lambda _app: None)  # needs macOS
     app = TrayApp(Config(call_notes_dir=tmp_path, server_host="127.0.0.1", server_port=0, ui_language="en"))
     try:
         icon = app.create_icon()

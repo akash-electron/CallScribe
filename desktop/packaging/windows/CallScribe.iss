@@ -21,6 +21,7 @@ WizardStyle=modern
 SetupIconFile=..\..\..\assets\CallScribe.ico
 UninstallDisplayIcon={app}\CallScribe.exe
 Uninstallable=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -37,3 +38,37 @@ Name: "{autodesktop}\CallScribe"; Filename: "{app}\CallScribe.exe"; WorkingDir: 
 
 [Run]
 Filename: "{app}\CallScribe.exe"; Description: "Launch CallScribe"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; An in-app update runs silently, so it reopens CallScribe itself.
+Filename: "{app}\CallScribe.exe"; WorkingDir: "{app}"; Flags: nowait; Check: Relaunch
+
+[Code]
+function OpenProcess(Access: LongWord; Inherit: LongWord; ProcessId: LongWord): LongWord;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: LongWord; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: LongWord): LongWord;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+{ The app being updated is still quitting: its files are locked until it has gone. }
+function InitializeSetup: Boolean;
+var
+  ProcessId: Integer;
+  Handle: LongWord;
+begin
+  ProcessId := StrToIntDef(ExpandConstant('{param:UPDATEPID|0}'), 0);
+  if ProcessId > 0 then
+  begin
+    Handle := OpenProcess($00100000, 0, ProcessId);
+    if Handle <> 0 then
+    begin
+      WaitForSingleObject(Handle, 60000);
+      CloseHandle(Handle);
+    end;
+  end;
+  Result := True;
+end;

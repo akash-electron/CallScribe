@@ -241,7 +241,7 @@ function renderUpdates(update) {
   $("update-check-status").textContent = update.state === "deferred" ? t("Update checks and installation will continue when CallScribe is idle.") : "";
   if (update.busy && $("update-notes-dialog").open) $("update-notes-dialog").close();
   if (!visible) return;
-  const label = { downloading: "Downloading update…", verifying: "Verifying update…", installing: "Opening installer…" }[update.state] || "Update available";
+  const label = { downloading: "Downloading update…", verifying: "Verifying update…", installing: "Installing update…" }[update.state] || "Update available";
   $("update-heading").textContent = t(label) + (update.version ? ` · ${update.version}` : "");
   $("update-message").textContent = update.error ? t(update.error) : update.state === "downloading" ? `${(update.completed / 1048576).toFixed(1)}${update.total ? ` / ${(update.total / 1048576).toFixed(1)}` : ""} MB` : "";
   $("update-message").hidden = !$("update-message").textContent;

@@ -6,7 +6,7 @@ const hindiStrings = {
   "Check for updates automatically": "अपडेट अपने आप जाँचें", "Check now": "अभी जाँचें",
   "Checks 10 seconds after launch and once a day. Updates wait until recording and processing finish.": "ऐप खुलने के 10 सेकंड बाद और रोज़ अपडेट जाँचे जाते हैं। रिकॉर्डिंग और प्रोसेसिंग पूरी होने पर अपडेट होगा।",
   "Update available": "अपडेट उपलब्ध है", "What's new": "नया क्या है", "Update": "अपडेट करें",
-  "Downloading update…": "अपडेट डाउनलोड हो रहा है…", "Verifying update…": "अपडेट की जाँच हो रही है…", "Opening installer…": "इंस्टॉलर खुल रहा है…",
+  "Downloading update…": "अपडेट डाउनलोड हो रहा है…", "Verifying update…": "अपडेट की जाँच हो रही है…", "Installing update…": "अपडेट इंस्टॉल हो रहा है…",
   "Last checked: {time}": "आखिरी जाँच: {time}", "Last checked: Never": "आखिरी जाँच: अभी नहीं हुई",
   "Update checks and installation will continue when CallScribe is idle.": "रिकॉर्डिंग और प्रोसेसिंग पूरी होने पर अपडेट की जाँच और इंस्टॉलेशन आगे बढ़ेगा।",
   "Update download": "अपडेट डाउनलोड", "No release notes provided.": "इस अपडेट की जानकारी नहीं दी गई है।",

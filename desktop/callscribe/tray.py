@@ -6,8 +6,8 @@ import os
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
+import logging
 import platform
-import plistlib
 import subprocess
 import threading
 import time
@@ -23,7 +23,10 @@ from .logging_setup import configure_logging, shutdown_logging
 from .processing import CallProcessor, InboxWatcher
 from .server import make_server
 from .rules import Caller, ConsentGate, DetectedCall
+from .self_update import installed_mac_app, mount, replace_mac_app, run_windows_setup
 from .errors import friendly_error
+
+logger = logging.getLogger(__name__)
 
 
 def reveal_file(path: Path) -> None:
@@ -281,23 +284,22 @@ class TrayApp:
 
     def install_update(self, path: Path, tag: str) -> None:
         if platform.system() == "Windows":
-            # A visible per-user installer; never request a silent installation.
-            subprocess.Popen([str(path)], cwd=str(path.parent))
+            run_windows_setup(path)
         elif platform.system() == "Darwin":
-            mounted = subprocess.run(
-                ["hdiutil", "attach", "-readonly", "-nobrowse", "-plist", str(path)],
-                check=True, capture_output=True, timeout=60,
-            )
-            volumes = [entity["mount-point"] for entity in plistlib.loads(mounted.stdout).get("system-entities", [])
-                       if entity.get("mount-point")]
-            if not volumes:
-                raise RuntimeError("The update disk image could not be mounted.")
-            subprocess.run(["open", "-a", "Finder", volumes[0]], check=True, timeout=15)
-            # A dialog stays visible after the app quits, including when system
-            # notifications are disabled. No app files are copied or replaced.
-            message = f"CallScribe will now quit. After it quits, drag CallScribe {tag} from the open disk image to Applications, then reopen CallScribe."
-            import json
-            subprocess.Popen(["osascript", "-e", f'display dialog {json.dumps(message)} with title "CallScribe update" buttons {{"OK"}} default button "OK"'])
+            app = installed_mac_app()
+            try:
+                if app:
+                    replace_mac_app(path, tag, app)
+            except (OSError, subprocess.SubprocessError):
+                logger.info("Could not update in place; opening the disk image instead")
+                app = None
+            if not app:
+                subprocess.run(["open", "-a", "Finder", mount(path)], check=True, timeout=15)
+                # A dialog stays visible after the app quits, including when system
+                # notifications are disabled. No app files are copied or replaced.
+                message = f"CallScribe will now quit. After it quits, drag CallScribe {tag} from the open disk image to Applications, then reopen CallScribe."
+                import json
+                subprocess.Popen(["osascript", "-e", f'display dialog {json.dumps(message)} with title "CallScribe update" buttons {{"OK"}} default button "OK"'])
         else:
             raise RuntimeError("Desktop updates require macOS or Windows.")
         self.quit()

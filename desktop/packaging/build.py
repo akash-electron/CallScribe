@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from smoke import smoke
 
@@ -79,6 +80,34 @@ def check_release_version() -> None:
                          "Update desktop/callscribe/__init__.py and desktop/pyproject.toml, then tag again.")
 
 
+def check_windows_update(installer: Path, install_dir: Path) -> None:
+    """Run Setup as an in-app update does: wait for the old app, replace it, reopen it."""
+    # Reopening starts the real app, so only do that on a disposable CI computer.
+    relaunch = bool(os.environ.get("GITHUB_ACTIONS"))
+    marker = install_dir / "CallScribe.exe"
+    os.utime(marker, (0, 0))
+    old_app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+    run(str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={install_dir}",
+        f"/UPDATEPID={old_app.pid}", f"/RELAUNCH={int(relaunch)}")
+    if old_app.poll() is None:
+        old_app.kill()
+        raise RuntimeError("Setup did not wait for the running app to quit")
+    if marker.stat().st_mtime < 86400 * 365:
+        raise RuntimeError("Setup did not replace the installed app")
+    if not relaunch:
+        return
+    for _ in range(60):
+        tasks = subprocess.run(["tasklist", "/FI", "IMAGENAME eq CallScribe.exe"], capture_output=True, text=True).stdout
+        if "CallScribe.exe" in tasks:
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("Setup did not reopen CallScribe after the update")
+    print("Windows in-app update check passed", flush=True)
+    subprocess.run(["taskkill", "/F", "/T", "/IM", "CallScribe.exe"], check=False)
+    time.sleep(5)  # Windows releases the files shortly after the process ends.
+
+
 def build_windows_installer(bundle: Path, releases: Path) -> Path:
     """Compile and smoke-test the per-user Inno Setup installer."""
     script = Path(__file__).with_name("windows") / "CallScribe.iss"
@@ -102,6 +131,7 @@ def build_windows_installer(bundle: Path, releases: Path) -> Path:
             # This uses a fresh HOME and file-backed diagnostics, just like the
             # direct onedir smoke above, and never starts the listener on 8765.
             smoke(install_dir)
+            check_windows_update(installer, install_dir)
         finally:
             if uninstaller.is_file():
                 run(str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")

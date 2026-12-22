@@ -9,7 +9,7 @@ Add an update checker to the desktop app.
   - Download the right asset for the platform: CallScribe-macOS-arm64.dmg, or CallScribe-macOS-x86_64.dmg by platform.machine(), or CallScribe-Windows-Setup.exe.
   - Download to a temp dir with progress. Verify the SHA-256 against SHA256SUMS.txt from the same release, and refuse on mismatch.
   - Windows: launch the Setup.exe (/SILENT is not needed; let the user see the installer), then quit the app.
-  - Mac: open the mounted dmg in Finder and tell the user to drag CallScribe to Applications after the app quits. Never replace files silently.
+  - Mac: open the mounted dmg in Finder and tell the user to drag CallScribe to Applications after the app quits. Never replace files silently. (Changed 23 Dec 2026, owner request: after the user presses Update, the app replaces itself and reopens; the DMG steps remain only as the fallback.)
 - Never offer or start an update while recording or processing; defer it until idle.
 - Settings → About: "Check for updates automatically" (default on), "Check now", and the last-checked time.
 - Offline or a rate limit must fail silently, with a log line only.

@@ -195,7 +195,7 @@ class CallScribeHTTPServer(ThreadingHTTPServer):
 
     def require_not_installing(self) -> None:
         if self.updates.installing:
-            raise RuntimeError("CallScribe is quitting to install an update. Reopen it after installation.")
+            raise RuntimeError("CallScribe is quitting to install an update. Try again when it reopens.")
 
     def _execute(self, job: UploadJob, process: Callable[[], ProcessResult]) -> ProcessResult | None:
         # Whisper and its model cache are shared by uploads, the watcher and
